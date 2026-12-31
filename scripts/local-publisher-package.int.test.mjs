@@ -14,6 +14,7 @@ import { identityOf } from "../cli/src/factory/run/confidential-record.mjs";
 
 import { problems } from "../cli/src/harness/custom/schema.mjs";
 import { resultFits, TOOL_REASONS } from "../cli/src/host-check.mjs";
+import { BUILD_STAGE } from "../cli/src/security/eligibility.mjs";
 import { STARTER_VAR } from "../cli/src/host-starter.mjs";
 import { passed, refused, resultOf } from "./host-check-fixtures.mjs";
 import {
@@ -115,6 +116,13 @@ describe("a delivery with a package that stays good", () => {
     }
     assert.equal(lines.length, 3);
     assert.ok(!lines.join().includes("/"));
+  });
+
+  it("is dormant at the build's stage before any check", async (t) => {
+    const h = hostWith(t);
+    const got = await call(h.host, { stage: BUILD_STAGE });
+    assert.deepEqual([got.exit, got.lines], [1, ["security publish-local: refused dormant"]]);
+    assert.deepEqual(h.tool.calls(), []);
   });
 
   it("asks no tool while there is no request to try", async (t) => {

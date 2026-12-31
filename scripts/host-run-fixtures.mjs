@@ -4,7 +4,16 @@
 
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -22,12 +31,17 @@ import {
   NONCE,
   SOURCE,
 } from "./execution-authority-fixtures.mjs";
+import { resultOf } from "./host-check-fixtures.mjs";
 
 export { BASE, CONFIRMED, DESTINATION, HEAD, ISSUE, NONCE, SOURCE };
 export const ARCHIVE = createHash("sha256").update("a made-up archive").digest("hex");
 export const KEY = `orchestrate:${SOURCE}:${NONCE}`;
 export const ME = process.getuid();
 export const PUBLISHER = ME + 1;
+/** The line of a passed check that names the archive, `over` changing it. */
+export const checkOf = (over) => resultOf({ archive: { sha256: ARCHIVE }, ...over });
+/** The note that the publisher's account writes beside a receipt. */
+export const noteOf = (over) => ({ version: 1, result: checkOf(), after: "passed", ...over });
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** The receipt of the run, or of the one that `over` makes of its execution. */
@@ -63,8 +77,10 @@ function handedOver(word) {
 /**
  * A host whose run ended with `word` and was delivered. `left` changes what the
  * audit left before the engine writes the run's end, and `record` the record after it.
+ * `result` is the line of the package checks of both accounts.
  */
-export function makeHost(t, { word = "clean", left = () => {}, record = {} } = {}) {
+export function makeHost(t, over = {}) {
+  const { word = "clean", left = () => {}, record = {}, result = checkOf() } = over;
   const root = mkdtempSync(join(tmpdir(), "host-run-"));
   t.after(() => {
     chmodSync(join(root, "receipts"), 0o700);
@@ -99,13 +115,20 @@ export function makeHost(t, { word = "clean", left = () => {}, record = {} } = {
     ...endOf(running, folder, { ended: true, now: AT }),
     plaintext_gone: true,
     handed_over: true,
+    package: { result, after: "passed" },
     ...record,
   };
   const host = {
     at,
     recordPath: join(folder, "record.json"),
     receiptPath: at("receipts", sha256(KEY)),
+    notePath: at("receipts", `${sha256(KEY)}.package`),
+    stored,
     record: (value) => writeFileSync(host.recordPath, value),
+    note(value) {
+      writeFileSync(host.notePath, typeof value === "string" ? value : JSON.stringify(value));
+      chmodSync(host.notePath, 0o640);
+    },
     receipt(value) {
       writeFileSync(host.receiptPath, typeof value === "string" ? value : JSON.stringify(value));
       chmodSync(host.receiptPath, 0o640);
@@ -129,14 +152,48 @@ export function makeHost(t, { word = "clean", left = () => {}, record = {} } = {
         age: at("age"),
         group: statSync(at("receipts")).gid,
       },
-      checked: { archive: { sha256: ARCHIVE } },
     },
   };
   // A field that is undefined goes, as it does in the engine's own file.
   host.record(JSON.stringify(stored));
   host.receipt(receiptOf());
+  host.note(noteOf({ result }));
   return host;
 }
+
+const recordWith = (change) => (host) =>
+  host.record(JSON.stringify({ ...host.stored, package: change(host.stored.package) }));
+const noteWith = (value) => (host) => host.note(value);
+
+/** Each condition of the package proof, broken alone. */
+export const SPOILS = {
+  "a record without the check": recordWith(() => undefined),
+  "a record whose check after the run failed": recordWith((p) => ({ ...p, after: "failed" })),
+  "a record whose check after the run is missing": recordWith((p) => ({ ...p, after: "missing" })),
+  "a record without the check after the run": recordWith(({ result }) => ({ result })),
+  "no note": (host) => rmSync(host.notePath),
+  "a note that is no JSON": noteWith("{"),
+  "a note with one key more": noteWith(noteOf({ more: 1 })),
+  "a note of another version": noteWith(noteOf({ version: 2 })),
+  "a note that says failed": noteWith(noteOf({ after: "failed" })),
+  "a note that says missing": noteWith(noteOf({ after: "missing" })),
+  "a note that passed with no result": noteWith(noteOf({ result: null })),
+  "a note whose result is out of form": noteWith(
+    noteOf({ result: { archive: { sha256: ARCHIVE } } }),
+  ),
+  "a note for another archive": noteWith(
+    noteOf({ result: checkOf({ archive: { sha256: "9".repeat(64) } }) }),
+  ),
+  "a note with another mode": (host) => chmodSync(host.notePath, 0o644),
+  "a note that is a link": (host) => {
+    renameSync(host.notePath, host.at("receipts", "elsewhere"));
+    symlinkSync("elsewhere", host.notePath);
+  },
+  "a note that is a folder": (host) => {
+    rmSync(host.notePath);
+    mkdirSync(host.notePath);
+  },
+};
 
 /** Shows the receipts folder, and what is in it, as the publisher's. `over` changes single paths. */
 export const lookOf =

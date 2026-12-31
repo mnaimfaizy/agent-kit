@@ -432,9 +432,9 @@ export function putReceived({ root }, name, value) {
 }
 
 /** The world's run is delivered: its receipt, the note on its package and then the note `done`. */
-export function putDelivered(world) {
+export function putDelivered(world, note = { made: "up" }) {
   putReceived(world, requestOf(world.claim), receiptOf(world));
-  putReceived(world, `${requestOf(world.claim)}.package`, { made: "up" });
+  putReceived(world, `${requestOf(world.claim)}.package`, note);
   putReceived(world, `${requestOf(world.claim)}.done`, "");
 }
 

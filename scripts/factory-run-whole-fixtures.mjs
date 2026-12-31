@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { renderClaimComment } from "../cli/src/factory/sweep/markers.mjs";
+import { POLICY_PATH } from "../cli/src/security/policy-at.mjs";
 import { CLI_VERSION } from "../cli/src/tags.mjs";
 import { fixture } from "./audit-payload-fixtures.mjs";
 import { createStandIn } from "./factory-github-stand-in.mjs";
@@ -42,7 +43,22 @@ const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 
 /** A GitHub with a control issue and one task that is built and through QA. */
-function github({ openClaim } = {}) {
+/** What GitHub says of the reporting policy on the default branch and at a commit. */
+function policyServed(path, text) {
+  if (path === `repos/${REPO}/contents/.github/agent-kit`) {
+    return ok(
+      JSON.stringify([{ name: "reporting-policy.json", type: "file", sha: "c".repeat(40) }]),
+    );
+  }
+  if (path === `repos/${REPO}/git/blobs/${"c".repeat(40)}`) {
+    const content = Buffer.from(text).toString("base64");
+    return ok(JSON.stringify({ encoding: "base64", content }));
+  }
+  return undefined;
+}
+
+function github(state = {}) {
+  const { openClaim, queued } = state;
   const built = {
     engine: "orchestrate",
     claim: "build7",
@@ -86,10 +102,16 @@ function github({ openClaim } = {}) {
         ],
         pulls: [pull],
       },
+      // A second task, for another Stage of the same run.
+      ...(queued
+        ? [{ number: queued, labels: ["factory:queued", "ready-for-agent"], comments: [] }]
+        : []),
     ],
     statuses: { [HEAD]: statuses },
     nowIso: iso(NOW),
     onCall({ method, path, target, fields }) {
+      const served = state.policy !== undefined && policyServed(path, state.policy);
+      if (served) return served;
       if (/\/contents\/|\/git\/blobs\//.test(target)) {
         return { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
       }
@@ -140,6 +162,16 @@ function github({ openClaim } = {}) {
       const control = { number: 1, user: { login: DEV }, body: "<!-- factory:control -->" };
       return ok(JSON.stringify([[control]]));
     }
+    // What a plan Stage reads of its task before it starts.
+    if (joined.includes("issue(number: $number) { labels(first: 50)")) {
+      const issue = {
+        labels: { nodes: [] },
+        subIssues: { totalCount: 0 },
+        timelineItems: { nodes: [] },
+        parent: null,
+      };
+      return ok(JSON.stringify({ data: { repository: { issue } } }));
+    }
     // The Engine lease's comments, which are the control issue's.
     if (args[1] === "graphql" && args.includes("number=1")) {
       const nodes = lease.map((body, i) => ({
@@ -166,12 +198,17 @@ function github({ openClaim } = {}) {
       file === null ? args : args.map((arg, i) => (i === at + 1 ? "-" : arg)),
       written,
     );
-    for (const comment of standIn.commentsOf(ISSUE)) comment.author = DEV;
+    for (const number of state.queued ? [ISSUE, state.queued] : [ISSUE]) {
+      for (const comment of standIn.commentsOf(number)) comment.author = DEV;
+    }
     return answer;
   };
 }
 
-/** A runner over the stand-ins for GitHub and git; `note` gets each call. */
+/**
+ * A runner over the stand-ins for GitHub and git; `note` gets each call. `state.policy` is the
+ * text of the reporting policy that git shows, when the repository has one.
+ */
 export function wholeRunner(note = () => {}, state = {}) {
   const gh = github(state);
   const runner = (cmd, args) => {
@@ -179,6 +216,10 @@ export function wholeRunner(note = () => {}, state = {}) {
     if (cmd === "gh") return gh(args);
     if (cmd !== "git") return { status: null, stdout: "", stderr: `${cmd}: ENOENT` };
     if (args.includes("rev-parse")) return ok(`${HEAD}\n`);
+    if (state.policy !== undefined) {
+      const said = policyRead(args, state.policy);
+      if (said !== null) return said;
+    }
     if (args.includes("show")) return ok(`made up: ${args.at(-1).split(":")[1]}\n`);
     if (args.includes("diff")) {
       return ok(args.includes("--name-only") ? "src/app.js\n" : "diff --git a/x b/x\n+x\n");
@@ -193,6 +234,17 @@ export function wholeRunner(note = () => {}, state = {}) {
   return runner;
 }
 
+/** What Git says of a repository that holds this reporting policy, or null for another call. */
+function policyRead(args, text) {
+  if (args.includes("ls-tree")) {
+    const path = args.at(-1);
+    const entry = path === POLICY_PATH ? "100644 blob policy" : "040000 tree folder";
+    return ok(`${entry}\t${path}\0`);
+  }
+  if (args.includes("cat-file")) return { status: 0, stdout: Buffer.from(text), stderr: "" };
+  return null;
+}
+
 /** Every file under `home`, by its path there, with its text. */
 function filesUnder(home) {
   return readdirSync(home, { recursive: true, withFileTypes: true })
@@ -205,16 +257,17 @@ function filesUnder(home) {
 /**
  * One run of `factory run` and everything it did, as `[kind, ...words]`. With
  * `stop` it stays up and gets one SIGINT at its first wait between sweeps.
- * `env` adds to the engine's environment.
+ * `env` adds to the engine's environment, `state` to what the stand-ins hold, and `accounts`
+ * is the engine's seam for the host.
  */
-export async function recordWhole(main, { stop = false, env = {} } = {}) {
+export async function recordWhole(main, { stop = false, env = {}, state, accounts } = {}) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "factory-run-whole-")));
   try {
     const cwd = join(home, "clone");
     mkdirSync(cwd);
     const record = [];
     const note = (...entry) => record.push(entry);
-    const runner = wholeRunner(note);
+    const runner = wholeRunner(note, state);
     const launch = async ({ signal: _, ...opts }) => {
       note("launch", JSON.stringify(opts));
       if (opts.resultPath !== undefined) {
@@ -243,6 +296,7 @@ export async function recordWhole(main, { stop = false, env = {} } = {}) {
         alive: () => true,
         platform: "linux",
         launch,
+        ...(accounts ? { accounts } : {}),
         sleep: async () => {
           if (stop && waits === 0) signals.emit("SIGINT");
           // A run that no stop ends would sweep without end: end it, and fail.

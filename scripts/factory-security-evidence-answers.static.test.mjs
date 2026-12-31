@@ -470,7 +470,6 @@ function host(answer = foundOf(), over = {}) {
     running: () => false,
     stateDir: "/made/up/state",
     settings: { receipts: "/made/up/receipts" },
-    checked: { archive: { sha256: ARCHIVE } },
     ...over,
   };
 }
@@ -490,7 +489,6 @@ test("the Orchestrate engine reads its own computer, and nothing of the reposito
       revision: { mode: "pr", head: HEAD, base: BASE },
       stateDir: "/made/up/state",
       host: { receipts: "/made/up/receipts" },
-      checked: { archive: { sha256: ARCHIVE } },
     },
   ]);
   assert.equal(onHost(host(foundOf({ result: "held" }))).answer.result, "held");
@@ -522,37 +520,38 @@ test("the host's held answers: teardown waits, another is final", () => {
   assert.deepEqual(onHost(held("record-missing")).answer, final("record-missing"));
 });
 
-test("a package check in a wrong form does not throw, and gives no expected version", () => {
-  for (const checked of [{}, { archive: null }, { archive: { sha256: 1 } }, "passed"]) {
-    const engine = host(
-      {
-        state: "held",
-        reason: "implementation-unproven",
-        item: itemOf({ implementation: "unproven" }),
-        receipt,
-        destination: DESTINATION,
-      },
-      { checked },
-    );
-    assert.equal(onHost(engine).answer.reason, "execution-mismatch", JSON.stringify(checked));
+test("an item without a digest is asked for as `none`, completed or not, and never progresses", () => {
+  for (const implementation of ["unproven", undefined, ARCHIVE]) {
+    for (const completed of [true, false]) {
+      const item = itemOf({ implementation, completed });
+      const engine = host(foundOf({ item }));
+      const { answer } = onHost(engine, { now: EXPIRES + TWO_HOURS });
+      assert.notEqual(answer.result, "pass", `${implementation} ${completed}`);
+      assert.notEqual(answer.reason, "progress", `${implementation} ${completed}`);
+    }
   }
+});
+
+test("on the host the item's own digest is asked for: its reader proved the version", () => {
+  const item = itemOf({ implementation: `sha256:${"e6".repeat(32)}` });
+  assert.deepEqual(onHost(host(foundOf({ item }))).answer, PASS);
 });
 
 test("an audit without a package check is unattributed, and its delivery is not shown as missing", () => {
   const item = itemOf({ implementation: "unproven" });
   const unproven = (over) =>
-    host(
-      {
-        state: "held",
-        reason: "implementation-unproven",
-        item,
-        receipt,
-        destination: DESTINATION,
-        ...over,
-      },
-      { checked: null },
-    );
-  assert.deepEqual(onHost(unproven()).answer, {
+    host({
+      state: "held",
+      reason: "implementation-unproven",
+      item,
+      receipt,
+      destination: DESTINATION,
+      ...over,
+    });
+  // The publisher's note may still come, so a receipt is not judged at once either.
+  assert.deepEqual(onHost(unproven()).answer, wait(false));
+  assert.deepEqual(onHost(unproven(), { now: ENDED + TWO_HOURS - 1 }).answer, wait(false));
+  assert.deepEqual(onHost(unproven(), { now: ENDED + TWO_HOURS }).answer, {
     ...PASS,
     authority: "unattributed",
     result: "no-pass",
@@ -699,7 +698,6 @@ test("each input of a good evidence broken alone gives no pass, on the Orchestra
     "another head": { item: itemOf({ head: UNLIKE }) },
     "another base": { item: itemOf({ base: UNLIKE }) },
     "another run": { item: itemOf({ key: "exec-other" }) },
-    "another archive": { item: itemOf({ implementation: `sha256:${"e6".repeat(32)}` }) },
     "a second attempt": { item: itemOf({ attempt: 2 }) },
     "not completed": { item: itemOf({ completed: false }) },
     "ended after the claim": { item: itemOf({ at: EXPIRES + 1 }) },
@@ -711,10 +709,6 @@ test("each input of a good evidence broken alone gives no pass, on the Orchestra
   })) {
     const answer = onHost(host(foundOf(found))).answer;
     assert.notEqual(answer.result, "pass", label);
-  }
-  const other = { archive: { sha256: "e6".repeat(32) } };
-  for (const checked of [null, other]) {
-    assert.notEqual(onHost(host(foundOf(), { checked })).answer.result, "pass");
   }
 });
 

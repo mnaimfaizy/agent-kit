@@ -216,7 +216,7 @@ it("two rows that fail give the earlier reason", (t) => {
     ["record-foreign", () => ({ input: { issue: ISSUE + 1 } })],
     ["teardown", null],
     ["receipt-unsafe", (h) => h.receipt("{")],
-    ["implementation-unproven", () => ({ input: { checked: null } })],
+    ["implementation-unproven", (h) => h.note("{")],
   ];
   for (let first = 0; first < breaks.length; first += 1) {
     for (let second = first + 1; second < breaks.length; second += 1) {
@@ -234,7 +234,8 @@ describe("an input out of its form", () => {
   const FORMS = {
     "no input": () => undefined,
     "one key more": (input) => ({ ...input, more: 1 }),
-    "one key less": ({ checked: _, ...input }) => input,
+    "one key less": ({ stateDir: _, ...input }) => input,
+    "the result of a package check": (input) => ({ ...input, checked: null }),
     "a Claim of the other engine": over("claim", { engine: "workflow" }),
     "a Claim of another Stage": over("claim", { stage: "review" }),
     "a Claim that is a path": over("claim", { claim: "../other" }),

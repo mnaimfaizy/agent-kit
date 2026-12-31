@@ -71,6 +71,7 @@ test("the module exports its reader alone, and takes only what reads and compare
         "readPlainFile",
         "readRecord",
       ],
+      "./host-package-proof.mjs": ["packageProof"],
     },
   );
   assert.equal(source.match(/^import\b/gm).length, imports.length);
@@ -80,4 +81,19 @@ test("the module has no clock, process, network, log or write", () => {
   for (const banned of ["process.", "fetch(", "console.", "Date.now", "globalThis", "Sync("]) {
     assert.ok(!source.includes(banned), `${banned} in the module`);
   }
+});
+
+test("the package proof is the reader's alone, and only reads", () => {
+  const proof = read("cli/src/factory/security/host-package-proof.mjs");
+  const users = codeFiles().filter((f) => /from "[^"]*host-package-proof\.mjs"/.test(read(f)));
+  assert.deepEqual(users.sort(), [MODULE, "scripts/factory-host-run-missing.int.test.mjs"]);
+  assert.deepEqual(
+    [...proof.matchAll(/^export (.+?)[({=]/gm)].map((m) => m[1]),
+    ["function packageProof"],
+  );
+  for (const banned of ["process.", "fetch(", "console.", "Date.now", "globalThis"]) {
+    assert.ok(!proof.includes(banned), `${banned} in the module`);
+  }
+  // The one read at the module's start is of its own schema.
+  assert.deepEqual(proof.match(/\b\w+Sync\(/g), ["readFileSync("]);
 });
