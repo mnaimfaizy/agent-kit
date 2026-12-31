@@ -119,7 +119,7 @@ Report what you find on either, with the engine's log, so a recipe can be proven
 
 ## Confidential audits: the administrator's set-up
 
-**The path this sets up is dormant.** In this build [Reporting eligibility](../design/reporting-eligibility.md) refuses every confidential audit before a sandbox or a model starts, so nothing is handed over to a [second account](../design/local-publication.md), and `publish-local` refuses every call. The checks around each audit and each delivery do not exist yet: what follows checks the CLI when the engine or the publisher starts, and nothing calls it but the units below. Nothing here was run on a real host. A repository without a confidential policy needs none of it, and the recipe above stays as it is.
+**The path this sets up is dormant.** In this build [Reporting eligibility](../design/reporting-eligibility.md) refuses every confidential audit before a sandbox or a model starts, so nothing is handed over to a [second account](../design/local-publication.md), and `publish-local` refuses every call. What follows checks the CLI when the engine or the publisher starts. Both also [check it around each audit and each delivery](../design/local-publication.md#the-package-check-on-this-path). Nothing here was run on a real host. A repository without a confidential policy needs none of it, and the recipe above stays as it is.
 
 It puts a [checked CLI package](../design/host-package.md) in one place that only root can change, and starts both programs through the tool there. It does not set up the two accounts, their group, the shared folders, the App or the keys ([local publication](../design/local-publication.md#two-accounts)).
 
@@ -245,6 +245,8 @@ systemctl --user stop agent-kit-factory.service
 
 Once the new file of secrets is in place, and any setting in `~/.config/agent-kit-factory/env` that is no secret is an `Environment=` line of the new unit, remove that file. Otherwise an unchecked engine can go on.
 
+**The engine's `WorkingDirectory` is your repository's clone, its top folder.** Each confidential audit compares that clone with the package ([how](../design/host-package.md#check)), and an engine in a folder below the top is refused as `consumer`.
+
 **Both units are system units that belong to root** and name their account with `User=`. A user unit belongs to the account it runs as, which could take the tool out of it.
 
 The units name two files that this page does not make: `/etc/agent-kit-confidential/host.json`, [the host's settings](../design/local-publication.md#the-hosts-settings), and the publisher's `settings.json`, [its settings](../design/local-publication.md#its-settings).
@@ -266,7 +268,7 @@ Environment=AGENT_KIT_CONFIDENTIAL_HOST=/etc/agent-kit-confidential/host.json
 ExecStart=/usr/bin/env node /opt/agent-kit-confidential/agent-kit/scripts/host-package.mjs engine --environment /home/ENGINE/.config/agent-kit-factory/secrets -- --repo OWNER/NAME --once
 # The stop goes to the tool, which passes it on once.
 KillMode=mixed
-# The drain (10 minutes), the removal of the sandboxes and the checks.
+# The drain (10 minutes), the removal of the sandboxes and the checks, each at most 2 minutes.
 TimeoutStopSec=20min
 ```
 
@@ -284,7 +286,7 @@ User=PUBLISHER
 UMask=0022
 ExecStart=/usr/bin/env node /opt/agent-kit-confidential/agent-kit/scripts/host-package.mjs publisher -- --settings /home/PUBLISHER/.config/agent-kit-publisher/settings.json
 KillMode=mixed
-# The publisher's 35 minutes (its own limit and the token) and the checks.
+# The publisher's 35 minutes (its own limit and the token) and the check after it, at most 2 minutes.
 TimeoutStopSec=40min
 ```
 
@@ -311,3 +313,62 @@ sudo systemctl enable --now agent-kit-engine.timer agent-kit-publisher.timer
 The engine runs `--once`, so it is checked at each start. `sudo journalctl -u agent-kit-engine.service` shows a refusal as one line, `host-package: refused <reason>: <detail>`. In this build the publisher's unit ends with `security publish-local: refused` each time, as it must.
 
 What `KillMode=mixed` does to a tool that is killed is in [Stops](../design/host-package.md#stops).
+
+**A check that fails while the engine runs** also ends it with exit 1, after a drain, and the journal holds `Confidential audit: the package check failed: <reason>.` A service manager restarts it: here the timer does, a minute later, and that start goes through the tool again. A Consumer that does not fit (`consumer`) refuses that audit alone, and the engine goes on. A publisher whose check fails prints `package` and exits 1, and its timer starts it again too.
+
+### Updating the package
+
+A new version needs a new approval, a clone at its verifier commit and a new install. **Until the three fit together, everything refuses.** Nothing here was tried on a real host. Keep this order.
+
+1. Stop the engine. It drains, as at any stop:
+
+   ```bash
+   sudo systemctl stop agent-kit-engine.timer agent-kit-engine.service
+   ```
+
+2. Let the publisher deliver the open requests, and read what is left:
+
+   ```bash
+   sudo systemctl start agent-kit-publisher.service
+   sudo journalctl -u agent-kit-publisher.service -n 50
+   ```
+
+3. Stop the publisher:
+
+   ```bash
+   sudo systemctl stop agent-kit-publisher.timer agent-kit-publisher.service
+   ```
+
+4. Merge your repository's own update to the same version. In its clone, make the change, open its pull request, merge it and pull:
+
+   ```bash
+   npx @mnaimfaizy/agent-kit@VERSION upgrade --tag vVERSION
+   ```
+
+5. Set the clone to the new verifier commit. For a candidate, also fetch its commit as in [step 1](#1-the-clone-at-the-verifier-commit):
+
+   ```bash
+   sudo sh -c 'umask 022 && git -C /opt/agent-kit-confidential/agent-kit fetch --tags origin && git -C /opt/agent-kit-confidential/agent-kit checkout --detach VERIFIER_COMMIT'
+   ```
+
+6. Install the new package beside the old one, with the command of [step 3](#3-the-package). The new approval is not in the place yet, so `--expected` names the new `expected.json` or Candidate manifest where you keep it.
+7. Exchange the approval. Empty the folder, then make [step 2](#2-the-approval) again, its comparison and `approve-check` included:
+
+   ```bash
+   sudo find /opt/agent-kit-confidential/approval -mindepth 1 -delete
+   ```
+
+8. Run [`check` as each account](#4-check-as-each-account-the-way-the-unit-runs).
+9. Start both services:
+
+   ```bash
+   sudo systemctl start agent-kit-engine.timer agent-kit-publisher.timer
+   ```
+
+**A request that is still open** after step 2 is delivered by the new version, and its audit then never [counts](../design/local-publication.md#what-the-package-proves): the report arrives, and no pass follows from it. A request has 72 hours, which go on during the update.
+
+Old installs stay in `packages/` until you remove them by hand:
+
+```bash
+sudo rm -rf /opt/agent-kit-confidential/packages/OLD_EXPECTED_SHA256
+```

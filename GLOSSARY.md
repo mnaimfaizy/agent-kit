@@ -150,7 +150,7 @@ The file that records a person's approval of one Candidate manifest for named Re
 _Avoid_: approval record, Release approval (a published release's approval)
 
 **Host candidate approval**:
-The file by which a person approves one Candidate manifest for one local host, for at most 14 days, until it expires or is revoked. It lies in the host's protected place with the manifest, names the verifier's commit, and qualifies nothing ([design](docs/design/host-package.md#the-approval)). The tool that reads it is built and not called. It has nothing to do with a **Host candidate**, a hosted address a QA config lists.
+The file by which a person approves one Candidate manifest for one local host, for at most 14 days, until it expires or is revoked. It lies in the host's protected place with the manifest, names the verifier's commit, and qualifies nothing ([design](docs/design/host-package.md#the-approval)). The tool that reads it is built, and only the dormant local publication path calls it. It has nothing to do with a **Host candidate**, a hosted address a QA config lists.
 _Avoid_: Candidate admission (a candidate's approval for Resolver regions), Release approval, host approval
 
 **Prepare transformation**:
