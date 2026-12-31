@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { main } from "../cli/src/cli.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
 import { openKitRepo, openKitTag } from "../cli/src/kit-tag.mjs";
+import { pageCaller } from "./release-approval-compare-fixtures.mjs";
 import {
   SKIP,
   contentsOf,
@@ -162,24 +163,7 @@ nodeTest("upgrade moves the tag of a check that was added by hand", { skip: SKIP
   commit();
   const plain = await agentKit("doctor", "--ci");
   const path = ".github/workflows/approval-check.yml";
-  const text = (tag) =>
-    [
-      "name: Release approval check",
-      "on:",
-      "  pull_request_target:",
-      "    types: [opened, reopened, synchronize, edited]",
-      "    branches: [main]",
-      "permissions:",
-      "  contents: read",
-      "concurrency:",
-      "  group: release-approval-check-${{ github.event.pull_request.number }}",
-      "  cancel-in-progress: true",
-      "jobs:",
-      "  check:",
-      `    uses: mnaimfaizy/agent-kit/${CHECK}@${tag}`,
-      "",
-    ].join("\n");
-  writeSet(root, { [path]: text(FROM) }, consumer.repo);
+  writeSet(root, { [path]: pageCaller(FROM) }, consumer.repo);
   commit();
   const held = await agentKit("doctor", "--ci");
   const complaints = ({ text: lines }) => lines.split("\n").filter((l) => /^(?:FAIL|WARN)/.test(l));
@@ -187,7 +171,7 @@ nodeTest("upgrade moves the tag of a check that was added by hand", { skip: SKIP
   assert.equal(held.code, plain.code);
   const moved = await agentKit("upgrade", "--tag", TO, "--yes");
   assert.equal(moved.code, 0, moved.text);
-  assert.equal(readFileSync(join(consumer.repo, path), "utf8"), text(TO));
+  assert.equal(readFileSync(join(consumer.repo, path), "utf8"), pageCaller(TO));
   assert.deepEqual(complaints(await agentKit("doctor", "--ci")), complaints(plain));
 });
 

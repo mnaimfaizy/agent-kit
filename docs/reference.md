@@ -341,7 +341,7 @@ No secrets.
 
 **It serves the confidential path alone, which is not in use.** No Caller uses this workflow.
 
-`uses: mnaimfaizy/agent-kit/.github/workflows/release-approval-check-reusable.yml@<tag>` — guide: [design/release-approval.md](design/release-approval.md)
+`uses: mnaimfaizy/agent-kit/.github/workflows/release-approval-check-reusable.yml@<tag>` — guide: [design/release-approval.md#the-check-before-a-merge](design/release-approval.md#the-check-before-a-merge)
 
 **Caller permissions:** `contents: read`
 

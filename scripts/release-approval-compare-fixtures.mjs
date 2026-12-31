@@ -43,6 +43,18 @@ export const TAKEN_IN = ".github/agent-kit/approved-release";
 const calling = (file, ref) =>
   `on: x\njobs:\n  one:\n    uses: ${KIT}/.github/workflows/${file}@${ref}\n    with: {}\n`;
 export const callerText = (ref) => calling("release-approval-check-reusable.yml", ref);
+
+const PAGE = fileURLToPath(new URL("../docs/design/release-approval.md", import.meta.url));
+
+/** The Caller that the page tells a Consumer to add, with the page's tag or another. */
+export function pageCaller(ref) {
+  const blocks = readFileSync(PAGE, "utf8").match(/^```yaml\n[\s\S]*?^```$/gm);
+  const callers = blocks.filter((block) => /^on:$/m.test(block));
+  assert.equal(callers.length, 1);
+  const text = callers[0].replace(/^```yaml\n/, "").replace(/```$/, "");
+  return ref ? text.replace(/@v\S+$/m, `@${ref}`) : text;
+}
+
 export const auditText = (ref) => calling("security-confidential-reusable.yml", ref);
 
 export const V1 = "7.1.0-beta.1";

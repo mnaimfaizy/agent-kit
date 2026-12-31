@@ -1,6 +1,6 @@
 # The Release approval
 
-**Built, not in use.** A [Release approval](../../GLOSSARY.md#what-ships) is the file by which the maintainer approves one published release for confidential use. `scripts/release-approval.mjs` is maintainer tooling that writes one, with the files it names, and checks one. **One workflow reads an approval, the [confidential audit](workflow-publication.md#the-checks-of-the-cli). No Caller uses that workflow, nothing compares an approval before a merge by itself, and none exists.** The comparison before a merge is later work of [#1210](https://github.com/mnaimfaizy/agent-kit/issues/1210).
+**Built, not in use.** A [Release approval](../../GLOSSARY.md#what-ships) is the file by which the maintainer approves one published release for confidential use. `scripts/release-approval.mjs` is maintainer tooling that writes one, with the files it names, and checks one. **One workflow reads an approval, the [confidential audit](workflow-publication.md#the-checks-of-the-cli). No Caller uses that workflow, and no approval exists.** A second workflow, the [check before a merge](#the-check-before-a-merge), compares a set that a pull request proposes with the published one. No Consumer uses it either ([#1210](https://github.com/mnaimfaizy/agent-kit/issues/1210)).
 
 An ordinary release needs none of this, and a Consumer without a confidential policy sees none of it.
 
@@ -151,7 +151,7 @@ From then on `check` refuses the set `withdrawn`, and so does every comparison w
 
 ## Taking a set in
 
-A Consumer copies the published folder, byte for byte, to `.github/agent-kit/approved-release/` in a reviewed change. Nothing compares it before the merge by itself, so a person does, from a fresh and full clone of this repository at its `main`:
+A Consumer copies the published folder, byte for byte, to `.github/agent-kit/approved-release/` in a reviewed change. Where the repository has the [check before a merge](#the-check-before-a-merge), that compares it. For the first set, for any set before the check is there, and in a repository without the check, a person does, from a fresh and full clone of this repository at its `main`:
 
 ```bash
 git clone https://github.com/mnaimfaizy/agent-kit.git <clone>
@@ -163,11 +163,117 @@ It must exit 0, and the second path it prints must be the clone's. This runs nei
 
 **A formatter or a hook in the Consumer's repository may rewrite the files,** and Git may convert their line ends. Every such change is refused. Exclude the folder there, for example with `/.github/agent-kit/approved-release/** -text` in `.gitattributes` and an entry in the formatter's ignore file.
 
+## The check before a merge
+
+A reusable workflow, `release-approval-check-reusable.yml`, compares the set that a pull request proposes with the published one, before the merge. **It is built and not in use: no Consumer calls it.** `init` and `upgrade` do not add it, and `doctor` does not ask for it. A repository without a confidential policy needs none of this.
+
+It reads the pull request's files as data through GitHub's API, with a token that may only read. It holds no secret, takes no input, checks nothing out, and runs nothing from the pull request.
+
+### What a public repository must allow
+
+**Since 2 December 2026 GitHub blocks `pull_request_target` in public repositories, unless an Actions policy of the repository, the organisation or the enterprise allows it.** A policy can name one workflow file. Private and internal repositories are not affected ([GitHub's text](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution)). So a public repository allows exactly its one Caller file of this check, and no other.
+
+`pull_request` is no way out. A pull request could then change its own check, and the check refuses that event.
+
+What a check that a rule demands shows while the event is blocked is not known.
+
+### The Caller
+
+Add this file by hand, for example as `.github/workflows/release-approval-check.yml`, in a pull request that a person reviews:
+
+<!-- prettier-ignore -->
+```yaml
+name: release-approval-check
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+    # This must be the repository's default branch.
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-approval-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    uses: mnaimfaizy/agent-kit/.github/workflows/release-approval-check-reusable.yml@v1.0.0-beta.25
+```
+
+- **The tag must be a release that holds this workflow.** Look for the file at that tag before you add the Caller; an older release does not have it. `agent-kit upgrade` then moves the tag with the other pins.
+- **`branches` must name the default branch.** The filter keeps a second pull request with the same head, into another branch, from putting a green result beside a refusal. If the default branch gets another name, change it here too. With a wrong name no run starts, and nobody sees that unless a rule demands the check.
+- **After the set-up, look whether the next pull request shows a run.**
+- **The check stops a merge only where the repository's own rules demand it.** Protect the workflow files by a review of code owners as well.
+
+The pull request that adds the Caller is not checked by it, and neither is a set that comes before it or with it. A person compares that one, [with the command above](#taking-a-set-in).
+
+### What it compares
+
+It compares the merge base of the pull request and the default branch with the pull request's head, at three places: the Caller, `.github/workflows/factory-security.yml` and `.github/agent-kit/approved-release/`. If neither the set nor the called version changes, there is nothing to compare. Otherwise it reads the published set at the tip of `main` of this repository, which it knows by its name and its numeric ID, and compares every file byte for byte.
+
+**The line that counts** is the one in `factory-security.yml` that calls the confidential audit, in this form and with nothing after it:
+
+```yaml
+uses: mnaimfaizy/agent-kit/.github/workflows/security-confidential-reusable.yml@v<version>
+```
+
+Any other line that names that file is refused: a branch, a commit, another repository, quotes, a comment behind the tag, a second call. A comment line of its own may name it, unless it holds a carriage return before its end or one of the line breaks U+0085, U+2028 and U+2029, behind which a call could hide.
+
+### What it refuses
+
+A refusal is one line, `refused: <word>`, as an error of the run and in its summary, and the run fails. The first word that fits is the one it gives. It prints no file name and no content.
+
+| Word          | When                                                                                                                                                                             | What to do                                                                                                                                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unpublished` | no set is published for the version that the proposed `approval.json` names                                                                                                      | Do not merge the set. Take one of a version in `release-approvals/`, or wait until this one is published                                                                               |
+| `differs`     | a file is not the published one, byte for byte                                                                                                                                   | Copy the published folder again. If a formatter, a hook or Git's line ends changed it, [exclude the folder](#taking-a-set-in). If neither explains it, treat the set as forged         |
+| `version`     | the set is the published one, but `factory-security.yml` calls another version                                                                                                   | Take the set of the called version, or move the line in the same pull request                                                                                                          |
+| `withdrawn`   | the published approval was withdrawn, whatever the proposed copy says                                                                                                            | Do not merge it. Remove the set, and wait for another approved release                                                                                                                 |
+| `set-files`   | the set is not exactly the [seven files](#the-set), each a regular file within its limit, or a link stands in place of its folder or of one above it                             | Copy the published folder whole, with nothing beside it                                                                                                                                |
+| `approval`    | the proposed `approval.json` names no version of the Release line                                                                                                                | Copy the published folder again                                                                                                                                                        |
+| `pin`         | `factory-security.yml` is a link, no regular file or over 1 MiB, or a line in it names the confidential audit in another form                                                    | Write the one line as above                                                                                                                                                            |
+| `caller`      | the pull request changes the Caller of this check in more than its tag, removes or renames it, or makes it a link or larger than 64 KiB                                          | Leave the Caller as it is. A repository that wants another Caller, or none, merges that change with its own bypass, after a person has read it                                         |
+| `published`   | the published set itself is not whole, or its approval names another version or an unknown state                                                                                 | Nothing in your repository is wrong. Do not merge the set, and tell the maintainer                                                                                                     |
+| `event`       | the run was not started by `pull_request_target` for a pull request into the default branch, or the Caller does not lie in this repository's `.github/workflows/` at that branch | Compare the Caller with the text above, first its event and its `branches`                                                                                                             |
+| `read`        | GitHub gave no whole answer, or a program of the runner failed                                                                                                                   | The word gives no cause. Repeat the run once. If it stays, look at [GitHub's status](https://www.githubstatus.com), and then at the size and the form of the files at the three places |
+
+The rows are sorted by how likely a person meets them. The check itself goes in this order: `event`, `caller`, `pin`, `set-files`, `approval`, `unpublished`, `published`, `withdrawn`, `differs`, `version`. `read` can come at any place.
+
+The rows from `set-files` on apply when the set changes, and also to an unchanged set when a line that calls the confidential audit is new or moves, unless that set is for another version: such a merge would switch the set on.
+
+### What passes
+
+| When                                                                              | What the run says                                                                                                        |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| neither the set nor the called version changes                                    | a note: there is nothing to compare                                                                                      |
+| the proposed set is the published one and has the called version                  | a note with the version and the commit of `main` at which it was read                                                    |
+| the same, but no line calls the confidential audit                                | also a note that the version was not compared                                                                            |
+| the line that called the confidential audit is gone                               | a note: no confidential audit is called from there                                                                       |
+| the set is removed, or a line is new or moves and no set is there                 | a warning: the confidential path refuses until a set is there                                                            |
+| only the line is new or moves, and the set there is for another version           | a warning with both versions: the confidential path refuses until the set of the new version is there. It may come later |
+| the Caller of the check moves to another release tag, and changes in nothing else | a warning with both versions: nothing compared the new version of the check. The rest is then judged as above            |
+
+A warning does not fail the run. Read it before the merge.
+
+### What a green check does not say
+
+- **It compares the head commit, not the merged result.** If the default branch took in another set meanwhile, Git reports a conflict in `approval.json`. The run's own checks refuse a set whose files do not fit together.
+- **It sees nothing that comes after it was green:** a withdrawal, or a moved `main`.
+- **It does not say that a version is the newest.** An older approved set passes.
+- **It reads one line in one file.** A call from another workflow file passes as "no line". So does a line that YAML reads but this text does not show, for example with an escape inside a quoted value, or in a file in another text encoding. A person reads every change of a workflow file.
+- **A rule names a check by its name.** A person who may push a branch can add a workflow whose job has the same name. That is why workflow files need the review of code owners.
+- **Two pull requests can share one head commit, and results stand on the commit.** The `branches` filter keeps another base from giving a green one.
+- **A move of the check to another release takes any tag of the right form,** also an older one, or one that does not hold this workflow. The warning names both versions; a person looks at the direction.
+- **A merge queue starts no `pull_request_target`.** A repository that uses one cannot demand this check.
+
 ## What the workflow does with a set
 
 Both jobs of the confidential audit that run the CLI read the set from the Git objects of the trusted commit, at each install and at each check. What they judge, in which order and with which words is on [the resolver's page](cli-resolver.md#an-approved-release).
 
-**What a run cannot check.** It has no history of this repository: not that the two commits exist, nor their order, nor that the verifier files are those of the verifier's commit. It cannot see that the set is the published one, or that a published approval was withdrawn since. So the comparison above, by a person, is what stands between a forged set and a run.
+**What a run cannot check.** It has no history of this repository: not that the two commits exist, nor their order, nor that the verifier files are those of the verifier's commit. It cannot see that the set is the published one, or that a published approval was withdrawn since. So the comparison before the merge, by the [check](#the-check-before-a-merge) or by a person, is what stands between a forged set and a run.
 
 **Between an update of the Kit and the set that fits it, the confidential path refuses.** An update moves the version that the workflow installs, and the set names one version. Until the matching set is taken in, every run stops with `pin`; without any set it stops with `absent`. Both stop before any secret of the job that installs, although the job `start` has by then used the start key and asked for an identity token. Nothing else of the Kit is affected. The set may come in a later change than the update, or in the same one.
 
@@ -178,6 +284,7 @@ Both jobs of the confidential audit that run the CLI read the set from the Git o
 - **That the record is accepted.** The person who runs `make` says so.
 - **That the release's commit is on `main`, or that a tag points at it.** The clone only has to hold the commit, and the clone of a pull request's CI run also holds that pull request's own commits. The accepted record and the review of the pull request show it.
 - **That the verifier's commit was reviewed.** An ancestor of the release need not have been. The person who approves looks at that.
+- **The check before a merge, on GitHub.** Its script ran as written against a stand-in for `gh` with made-up repositories. Not shown: a run that an event started, a real approval, and a public repository with the policy set. Also not shown: that `GITHUB_WORKFLOW_REF` names the Caller, that a Consumer's token reads this repository and the head of a fork, that the `branches` filter follows a changed base, which result a rule takes when a commit has several, and how a check that a rule demands behaves.
 - **That a withdrawal is known.** See [above](#withdrawing-an-approval).
 - **What `--without-history` leaves out.** A made-up commit passes there.
 - **That a damaged clone is named as such.** A damaged schema that the tool reads itself ends in `failed: unexpected error`. A file that a module parses or imports as it loads, such as `scripts/candidate-manifest.schema.json`, ends in Node's own message, before the tool can print anything. Both exit 1, and neither is a pass.
@@ -188,22 +295,30 @@ Both jobs of the confidential audit that run the CLI read the set from the Git o
 
 Every release, record, approval and commit is made up, and no test reaches a network. The clone is a temporary repository that holds the tool's files.
 
-| Suite                                                     | What it shows                                                                                                                                                                 |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/release-approval.static.test.mjs`                | what the tool loads, that `git` is its only program and only reads, its copies of other modules' rules, the five paths, the schema, and that nothing under `cli/` names a set |
-| `scripts/release-approval-check.int.test.mjs`             | the usage of `check`, what a pass prints and what it does not show                                                                                                            |
-| `scripts/release-approval-files.int.test.mjs`             | row 2                                                                                                                                                                         |
-| `scripts/release-approval-form.int.test.mjs`              | rows 3 to 5: each key changed, missing and added alone                                                                                                                        |
-| `scripts/release-approval-identity.int.test.mjs`          | rows 6 and 7                                                                                                                                                                  |
-| `scripts/release-approval-history.int.test.mjs`           | rows 8 and 9, each unfit clone, and `--without-history`                                                                                                                       |
-| `scripts/release-approval-published.int.test.mjs`         | row 10 and the forged sets                                                                                                                                                    |
-| `scripts/release-approval-order.int.test.mjs`             | where two rows fit, the earlier one wins                                                                                                                                      |
-| `scripts/release-approval-make.int.test.mjs`              | `make`: each reason, and that a refusal leaves nothing                                                                                                                        |
-| `scripts/release-approval-check-all.int.test.mjs`         | `check-all`                                                                                                                                                                   |
-| `scripts/release-approval-planted.int.test.mjs`           | planted programs and files that never run, and the fixed words of an unexpected error                                                                                         |
-| `scripts/release-approval-release.int.test.mjs`           | the whole way, from a made-up release through `published`, `record` and `make` to `check`                                                                                     |
-| `scripts/release-approval-consumer.int.test.mjs`          | that `init`, `doctor` and `upgrade` neither name nor write a set or the workflow that reads one, and that no example or Factory Caller names them                             |
-| `scripts/security-confidential-package-sets.int.test.mjs` | good and bad sets, each by the workflow's text and by `check`, and where the two differ                                                                                       |
-| `scripts/release-approval-exceptions.int.test.mjs`        | who leaves the published sets alone, and that the folders beside them are still checked                                                                                       |
+| Suite                                                     | What it shows                                                                                                                                                                                                                |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/release-approval.static.test.mjs`                | what the tool loads, that `git` is its only program and only reads, its copies of other modules' rules, the five paths, the schema, and that nothing under `cli/` names a set                                                |
+| `scripts/release-approval-check.int.test.mjs`             | the usage of `check`, what a pass prints and what it does not show                                                                                                                                                           |
+| `scripts/release-approval-files.int.test.mjs`             | row 2                                                                                                                                                                                                                        |
+| `scripts/release-approval-form.int.test.mjs`              | rows 3 to 5: each key changed, missing and added alone                                                                                                                                                                       |
+| `scripts/release-approval-identity.int.test.mjs`          | rows 6 and 7                                                                                                                                                                                                                 |
+| `scripts/release-approval-history.int.test.mjs`           | rows 8 and 9, each unfit clone, and `--without-history`                                                                                                                                                                      |
+| `scripts/release-approval-published.int.test.mjs`         | row 10 and the forged sets                                                                                                                                                                                                   |
+| `scripts/release-approval-order.int.test.mjs`             | where two rows fit, the earlier one wins                                                                                                                                                                                     |
+| `scripts/release-approval-make.int.test.mjs`              | `make`: each reason, and that a refusal leaves nothing                                                                                                                                                                       |
+| `scripts/release-approval-check-all.int.test.mjs`         | `check-all`                                                                                                                                                                                                                  |
+| `scripts/release-approval-planted.int.test.mjs`           | planted programs and files that never run, and the fixed words of an unexpected error                                                                                                                                        |
+| `scripts/release-approval-release.int.test.mjs`           | the whole way, from a made-up release through `published`, `record` and `make` to `check`                                                                                                                                    |
+| `scripts/release-approval-consumer.int.test.mjs`          | that `init`, `doctor` and `upgrade` neither name nor write a set, the workflow that reads one or the check, that no example or Factory Caller names them, and that `upgrade` moves the tag of a check that was added by hand |
+| `scripts/release-approval-compare.static.test.mjs`        | the check before a merge: its form, its rights, its programs, that the pull request's files are only read as data, and that its paths, limits and version form are the tool's                                                |
+| `scripts/release-approval-compare-set.int.test.mjs`       | which proposed sets it refuses, by which word, and which word wins                                                                                                                                                           |
+| `scripts/release-approval-compare-line.int.test.mjs`      | the two lines it reads: the Caller's own and the confidential audit's                                                                                                                                                        |
+| `scripts/release-approval-compare-passes.int.test.mjs`    | what passes and what the run says, and the order of merges                                                                                                                                                                   |
+| `scripts/release-approval-compare-failures.int.test.mjs`  | each answer of GitHub that is missing, cut or of another form                                                                                                                                                                |
+| `scripts/release-approval-compare-programs.int.test.mjs`  | each program that fails, at each of its starts                                                                                                                                                                               |
+| `scripts/release-approval-compare-hostile.int.test.mjs`   | that nothing of a hostile pull request is printed or run, and that only two repositories are read                                                                                                                            |
+| `scripts/release-approval-compare-caller.int.test.mjs`    | the Caller's text on this page, and that the check takes it                                                                                                                                                                  |
+| `scripts/security-confidential-package-sets.int.test.mjs` | good and bad sets, each by the workflow's text and by `check`, and where the two differ                                                                                                                                      |
+| `scripts/release-approval-exceptions.int.test.mjs`        | who leaves the published sets alone, and that the folders beside them are still checked                                                                                                                                      |
 
 `scripts/release-tooling-contract.test.py` runs a release bump over a made-up set and finds every byte unchanged, and holds the CI step in its place.

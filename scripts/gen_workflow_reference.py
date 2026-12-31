@@ -34,7 +34,7 @@ FLOWS = [
     (
         "release-approval-check-reusable.yml",
         "Release approval check",
-        "design/release-approval.md",
+        "design/release-approval.md#the-check-before-a-merge",
     ),
 ]
 

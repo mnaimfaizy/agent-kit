@@ -162,7 +162,7 @@ The record, linked to a Qualification record, that compares a published release 
 _Avoid_: release record, provenance, Release approval
 
 **Release approval**:
-The file by which the maintainer approves one published release for confidential use. It names the release's commit, the digests of its expected identity and of its accepted Publication record, and the verifier's commit and files, and it is `approved` or `withdrawn`. It travels with the files it names as an **approval set**, which is outside the CLI archive and is not a Kit-owned path. `scripts/release-approval.mjs` writes and checks one ([The Release approval](docs/design/release-approval.md)). The confidential audit workflow installs only what one names; no Caller uses that workflow, and no approval exists. It grants no authority to publish.
+The file by which the maintainer approves one published release for confidential use. It names the release's commit, the digests of its expected identity and of its accepted Publication record, and the verifier's commit and files, and it is `approved` or `withdrawn`. It travels with the files it names as an **approval set**, which is outside the CLI archive and is not a Kit-owned path. `scripts/release-approval.mjs` writes and checks one ([The Release approval](docs/design/release-approval.md)). The confidential audit workflow installs only what one names, and a second workflow compares a proposed set with the published one [before a merge](docs/design/release-approval.md#the-check-before-a-merge); no Caller uses either, and no approval exists. It grants no authority to publish.
 _Avoid_: Candidate admission (a candidate's approval), Publication record (its evidence), release sign-off
 
 ### Gates and trust
