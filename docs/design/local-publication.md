@@ -287,7 +287,7 @@ For a delivered request the order is: the receipt, the check after use, the priv
 
 - **A receipt without the publisher's note stays `missing` for good,** also when the package never changed. So does a run whose engine was killed during its audit: nothing makes a check up later.
 - **The 72 hours of a request go on while the check refuses,** also when only the approval has ended. An administrator has to repair the package or renew the approval within that time.
-- **A check that fails before a delivery** is reported as `package` without the reason. [`check`](host-package.md#check), run under the publisher's account, gives the tool's own. `starter`, `other-root` and `no-answer` come from the CLI, not the tool: when `check` passes, one of these is the cause.
+- **A check that fails before a delivery** is reported as `package` without the reason. [`check`](host-package.md#check), run under the publisher's account, gives the tool's own. `starter`, `other-root` and `no-answer` come from the CLI, not the tool: when `check` passes, one of these is the cause, if it ran [as the unit does](../factory/host.md#4-check-as-each-account-the-way-the-unit-runs) and nothing changed since the call.
 - [The limits of the tool](host-package.md#what-it-cannot-show) hold here too.
 
 Setting up the accounts, the group, the service, the folders, the App and the keys is not part of this. The steps are in the [host recipe](../factory/host.md#confidential-audits-the-administrators-set-up).
