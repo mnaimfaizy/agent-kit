@@ -53,7 +53,7 @@ function blocks(op, values = {}) {
 }
 
 function run(command) {
-  const result = spawnSync("sh", ["-c", command], {
+  const result = spawnSync("bash", ["-c", command], {
     encoding: "utf8",
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
     cwd: root,
@@ -102,16 +102,25 @@ test("find-pull-request reads a merge request the person named", () => {
   assert.equal(found.headRefOid, "a".repeat(40));
 });
 
-test("closes_issues lists the closed issues", () => {
-  fixture("projects/:id/merge_requests/7/closes_issues", [{ iid: 12 }, { iid: 14 }]);
-  assert.deepEqual(JSON.parse(run(blocks("find-pull-request", { pr: "7" })[2]).out), [
-    { number: 12 },
-    { number: 14 },
-  ]);
+const CLOSES = "projects/:id/merge_requests/7/closes_issues?per_page=100";
+const ndjson = (items) => items.map((item) => JSON.stringify(item)).join("\n");
+
+test("closes_issues lists the closed issues, every page of them", () => {
+  fixture(CLOSES, ndjson([{ iid: 12 }, { iid: 14 }]));
+  const [, , command] = blocks("find-pull-request", { pr: "7" });
+  assert.match(command, /--paginate/);
+  assert.deepEqual(JSON.parse(run(command).out), [{ number: 12 }, { number: 14 }]);
+});
+
+test("a closes_issues read that fails exits non-zero, whatever it printed", () => {
+  const failed = run(blocks("find-pull-request", { pr: "31" })[2]);
+  assert.notEqual(failed.status, 0);
+  const descriptionFailed = run(blocks("find-pull-request", { pr: "31" })[3]);
+  assert.notEqual(descriptionFailed.status, 0);
 });
 
 test("with closes_issues empty, the description names each issue once", () => {
-  fixture("projects/:id/merge_requests/7/closes_issues", []);
+  fixture(CLOSES, "");
   assert.equal(run(blocks("find-pull-request", { pr: "7" })[2]).out.trim(), "[]");
   const out = run(blocks("find-pull-request", { pr: "7" })[3]).out;
   assert.deepEqual(JSON.parse(out), [{ number: 12 }, { number: 13 }]);
@@ -157,8 +166,10 @@ test("child-issues reports none on GitLab Free, with no command", () => {
   assert.match(FILE, /GitLab Free has no sub-issues/);
 });
 
+const PIPELINES = "projects/:id/merge_requests/7/pipelines?per_page=1";
+
 test("pull-checks maps the newest pipeline's jobs to checks", () => {
-  fixture("projects/:id/merge_requests/7/pipelines", [{ id: 99 }, { id: 90 }]);
+  fixture(PIPELINES, [{ id: 99 }]);
   fixture(
     "projects/:id/pipelines/99/jobs?per_page=100",
     [
@@ -172,11 +183,12 @@ test("pull-checks maps the newest pipeline's jobs to checks", () => {
       .map(([name, status, allow_failure]) => JSON.stringify({ name, status, allow_failure }))
       .join("\n"),
   );
-  const [first, second] = blocks("pull-checks", { pr: "7", "pipeline id": "99" });
-  assert.equal(run(first).out.trim(), "99");
+  fixture("projects/:id/pipelines/99/bridges?per_page=100", "");
+  const result = run(blocks("pull-checks", { pr: "7" })[0]);
+  assert.equal(result.status, 0, result.err);
   const states = Object.fromEntries(
-    run(second)
-      .out.trim()
+    result.out
+      .trim()
       .split("\n")
       .map((line) => JSON.parse(line))
       .map((job) => [job.name, job.state]),
@@ -191,14 +203,66 @@ test("pull-checks maps the newest pipeline's jobs to checks", () => {
   });
 });
 
-test("pull-checks prints no pipeline id for a merge request without one", () => {
-  fixture("projects/:id/merge_requests/9/pipelines", []);
-  assert.equal(run(blocks("pull-checks", { pr: "9" })[0]).out, "");
+test("pull-checks reads a child pipeline through its bridge, named under the bridge", () => {
+  fixture("projects/:id/merge_requests/8/pipelines?per_page=1", [{ id: 60 }]);
+  fixture(
+    "projects/:id/pipelines/60/jobs?per_page=100",
+    JSON.stringify({ name: "build", status: "success", allow_failure: false }),
+  );
+  fixture(
+    "projects/:id/pipelines/60/bridges?per_page=100",
+    JSON.stringify({
+      name: "child",
+      status: "failed",
+      allow_failure: false,
+      downstream_pipeline: { id: 61 },
+    }),
+  );
+  fixture(
+    "projects/:id/pipelines/61/jobs?per_page=100",
+    JSON.stringify({ name: "unit", status: "failed", allow_failure: false }),
+  );
+  fixture("projects/:id/pipelines/61/bridges?per_page=100", "");
+  const result = run(blocks("pull-checks", { pr: "8" })[0]);
+  assert.equal(result.status, 0, result.err);
+  assert.deepEqual(
+    result.out
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line)),
+    [
+      { name: "build", state: "pass" },
+      { name: "child", state: "fail" },
+      { name: "child / unit", state: "fail" },
+    ],
+  );
+});
+
+test("pull-checks prints nothing, and exits 0, for a merge request without a pipeline", () => {
+  fixture("projects/:id/merge_requests/9/pipelines?per_page=1", []);
+  const result = run(blocks("pull-checks", { pr: "9" })[0]);
+  assert.equal(result.out, "");
+  assert.equal(result.status, 0);
+});
+
+test("pull-checks that fails anywhere prints no check at all and exits non-zero", () => {
+  fixture("projects/:id/merge_requests/10/pipelines?per_page=1", [{ id: 70 }]);
+  fixture(
+    "projects/:id/pipelines/70/jobs?per_page=100",
+    JSON.stringify({ name: "lint", status: "success", allow_failure: false }),
+  );
+  // No `bridges` answer: the stub answers 404, as GitLab does where the route is gone.
+  const bridgesGone = run(blocks("pull-checks", { pr: "10" })[0]);
+  assert.notEqual(bridgesGone.status, 0);
+  assert.equal(bridgesGone.out, "");
+  const noPipelines = run(blocks("pull-checks", { pr: "11" })[0]);
+  assert.notEqual(noPipelines.status, 0);
+  assert.equal(noPipelines.out, "");
 });
 
 test("read-comments gives {id, body, user} lines and skips system notes", () => {
   fixture(
-    "projects/:id/merge_requests/7/notes",
+    "projects/:id/merge_requests/7/notes?sort=asc&order_by=created_at&per_page=100",
     [
       { id: 1, body: "added a commit", system: true, author: { username: "ci" } },
       {
@@ -265,4 +329,47 @@ test("write-plan-issue edits with PUT, or creates with POST and the rule's label
   assert.deepEqual(log[0].slice(0, 4), ["api", "-X", "PUT", "projects/:id/issues/20"]);
   assert.equal(log[1][2], "POST");
   assert.ok(log[1].includes("labels=qa-plan"));
+});
+
+test("find-plan-issue and read-comments exit non-zero when a read fails, so no second plan is made", () => {
+  for (const command of [
+    ...blocks("find-plan-issue", { label: "none-such" }),
+    ...blocks("read-comments", { pr: "41" }),
+  ]) {
+    assert.match(command, /^set -o pipefail\n/);
+    const failed = run(command);
+    assert.notEqual(failed.status, 0, command);
+    assert.equal(failed.out, "");
+  }
+});
+
+test("open-pull-request sends the checked description from a file, into the base branch, as a draft", () => {
+  assert.doesNotMatch(FILE, /glab mr create|--fill/);
+  const [command] = blocks("open-pull-request", {
+    branch: "feat",
+    base: "feature-base",
+    title: "T",
+    file: "d.md",
+  });
+  writeFileSync(calls, "");
+  run(command);
+  const [call] = readFileSync(calls, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(call, [
+    "api",
+    "-X",
+    "POST",
+    "projects/:id/merge_requests",
+    "-F",
+    "source_branch=feat",
+    "-F",
+    "target_branch=feature-base",
+    "-F",
+    "title=Draft: T",
+    "-F",
+    "description=@d.md",
+  ]);
+  assert.match(FILE, /node "<skill>\/note\.mjs" check <file>/);
 });

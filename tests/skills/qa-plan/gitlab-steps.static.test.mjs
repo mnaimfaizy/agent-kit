@@ -34,7 +34,7 @@ test("trackers/gitlab.md points at no other skill", () => {
 
 test("step 1 stops on no open merge request and a head that differs, naming a glab next step", () => {
   const one = step(1);
-  assert.match(one, /no open pull request[\s\S]*`glab mr create`/);
+  assert.match(one, /no open pull request[\s\S]*`open-pull-request`, a `glab` call/);
   assert.match(one, /not the pull request's head commit[\s\S]*On GitLab, `git push`/);
 });
 
@@ -69,4 +69,15 @@ test("no tracker file leaves a part to #1230", () => {
   for (const tracker of ["github", "gitlab"])
     assert.doesNotMatch(readFileSync(join(SKILL, "trackers", `${tracker}.md`), "utf8"), /#1230/);
   assert.doesNotMatch(text, /#1230/);
+});
+
+test("the tracker file is chosen once, by step 1's rule, for every step: none or no tracker decides nothing", () => {
+  assert.doesNotMatch(text, /with `none` or no `tracker`, \[trackers\/github\.md\]/);
+  assert.match(text, /The file step 1 chose is the file for every operation of every step/);
+  assert.match(text, /a repository on GitLab never goes back to `gh`/);
+  assert.match(step(1), /\(`none` and no `tracker` decide nothing\)/);
+});
+
+test("a failed `pull-checks` read is no list of checks, and the plan says so", () => {
+  assert.match(text, /A read of `pull-checks` that fails is no list of checks: say so in the plan/);
 });

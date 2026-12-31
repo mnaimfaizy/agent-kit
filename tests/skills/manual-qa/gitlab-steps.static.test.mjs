@@ -67,7 +67,12 @@ test("the report's Build check names `glab`", () => {
 test("the tracker file is chosen as `qa-plan` does, and the GitLab file points at no other skill", () => {
   assert.match(
     text,
-    /effective\.plan\.tracker[\s\S]*`gitlab` in its name[\s\S]*`glab auth status`, then `gh auth status`/,
+    /effective\.plan\.tracker[\s\S]*`github\.com`[\s\S]*a host with `gitlab` in its name[\s\S]*auth status --hostname <host>/,
+  );
+  assert.doesNotMatch(text, /any other host/);
+  assert.match(
+    text,
+    /When none decides, there is no tracker file: step 3 goes on to its next check, and nothing is asked/,
   );
   assert.doesNotMatch(readFileSync(join(SKILL, "trackers", "gitlab.md"), "utf8"), /orchestrate/);
 });
