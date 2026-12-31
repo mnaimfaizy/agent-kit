@@ -14,6 +14,9 @@ const SECURITY_HOLD_VALUE = "[A-Za-z0-9._:+-]+";
 const CLAIM_HEAD_LINE = new RegExp(
   `^<!-- factory:claim-head${VERSION_PATTERN} head=(${SECURITY_HOLD_SHA}) -->$`,
 );
+const CLAIM_DELIVERY_LINE = new RegExp(
+  `^<!-- factory:claim-delivery${VERSION_PATTERN} confidential base=(${SECURITY_HOLD_SHA}) -->$`,
+);
 const SECURITY_HOLD_MARKER = new RegExp(
   `^<!-- factory:hold${VERSION_PATTERN} kind=(technical|delivery|unattributed|usage) claim=(${SECURITY_HOLD_VALUE}) head=(${SECURITY_HOLD_SHA}|none) readds=(0|[1-9][0-9]*) -->`,
 );
@@ -33,6 +36,11 @@ export function renderClaimHead(head) {
 /** The head on line 2 of a Claim comment, or undefined: a line anywhere else records none. */
 export function parseClaimHead(body) {
   return CLAIM_HEAD_LINE.exec(String(body ?? "").split("\n", 3)[1] ?? "")?.[1];
+}
+
+/** The base on line 3 of a Claim comment, or undefined: the Claim was started for no confidential audit. */
+export function parseClaimBase(body) {
+  return CLAIM_DELIVERY_LINE.exec(String(body ?? "").split("\n", 4)[2] ?? "")?.[1];
 }
 
 /** A security Claim comment: the marker, the head line, then one line for a person. */

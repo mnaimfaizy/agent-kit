@@ -12,8 +12,9 @@ import { pathToFileURL } from "node:url";
 import { BUNDLE_PATH, ENTRY, REPO_ROOT } from "../cli/src/factory/bundle.mjs";
 import * as evidence from "./execution-authority-fixtures.mjs";
 import { createStandIn } from "./factory-github-stand-in.mjs";
-import { APPROVAL_AT, approvalBytes, fileAnswer } from "./trusted-reads-fixtures.mjs";
-import { input, ISSUE, RUN, SOURCE, WORKFLOW_AT, world } from "./workflow-run-fixtures.mjs";
+import { policyText } from "./reporting-eligibility-fixtures.mjs";
+import { APPROVAL_AT, approvalBytes, fileAnswer, POLICY_AT } from "./trusted-reads-fixtures.mjs";
+import { DESTINATION, input, ISSUE, SOURCE, WORKFLOW_AT, world } from "./workflow-run-fixtures.mjs";
 
 const bundle = readFileSync(join(REPO_ROOT, BUNDLE_PATH), "utf8");
 const parts = bundle.split(`\n// ---- ${ENTRY}\n`);
@@ -21,28 +22,22 @@ assert.equal(parts.length, 2, "the entry is the bundle's last part, and there on
 const folder = mkdtempSync(join(tmpdir(), "security-evidence-bundle-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
 const file = join(folder, "modules.mjs");
-writeFileSync(file, `${parts[0]}\nexport { securityEvidence };\n`);
-const { securityEvidence } = await import(pathToFileURL(file).href);
+writeFileSync(file, `${parts[0]}\nexport { securityEvidence, createEvidenceReads };\n`);
+const { securityEvidence, createEvidenceReads } = await import(pathToFileURL(file).href);
 
-const facts = () => {
-  const given = evidence.valid("workflow");
-  return {
-    ...given,
-    implementation: WORKFLOW_AT,
-    execution: [evidence.status()],
-    delivery: evidence.receipt({
-      execution: evidence.identity({ key: `workflow:${SOURCE}:${RUN}` }),
-    }),
-  };
-};
+const BODY = [
+  "<!-- factory:claim -->",
+  `<!-- factory:claim-head v=1 head=${evidence.HEAD} -->`,
+  `<!-- factory:claim-delivery v=1 confidential base=${evidence.BASE} -->`,
+].join("\n");
 
 test("the bundle's function reads the run and judges it, and holds no profile as shown", () => {
   const given = input();
   const { runs, history, approvals } = world();
   const atCommit = Object.fromEntries(
-    Object.entries(approvals).map(([commit, release]) => [
-      commit,
-      { [APPROVAL_AT]: approvalBytes(release) },
+    Object.entries({ ...approvals, main: WORKFLOW_AT }).map(([ref, release]) => [
+      ref,
+      { [APPROVAL_AT]: approvalBytes(release), [POLICY_AT]: policyText() },
     ]),
   );
   const standIn = createStandIn({
@@ -53,22 +48,42 @@ test("the bundle's function reads the run and judges it, and holds no profile as
     nowIso: new Date(evidence.CREATED).toISOString(),
     onCall: ({ target }) => fileAnswer(atCommit, target),
   });
+  const wait = () => assert.fail("no read is tried again");
+  const { gh } = standIn;
+  const lines = [];
   const answer = securityEvidence(
-    { gh: standIn.gh, wait: () => assert.fail("no read is tried again") },
-    { run: given, facts: facts() },
+    {
+      gh,
+      wait,
+      reads: createEvidenceReads({ gh, wait }, given.repository),
+      now: evidence.CREATED + 3_600_000,
+      log: (line) => lines.push(line),
+    },
+    {
+      repository: given.repository,
+      source: SOURCE,
+      branch: "main",
+      issue: ISSUE,
+      claim: given.claim,
+      body: BODY,
+      head: evidence.HEAD,
+      status: { targetUrl: `https://example.invalid/r#${evidence.NONCE}` },
+      policy: { state: "confidential", destination: DESTINATION },
+      carry: null,
+    },
   );
   assert.deepEqual(standIn.unknown, []);
-  // Nine of the reader, and a folder and a blob for the approval at each run's commit.
-  assert.equal(standIn.calls.length, 13);
-  assert.equal(answer.run.state, "found");
-  assert.equal(answer.run.result, "pass");
-  assert.equal(answer.run.item.key, `workflow:${SOURCE}:${RUN}`);
-  assert.equal(facts().task.issue, ISSUE);
-  assert.deepEqual(answer.authority, {
-    version: 1,
-    decision: "hold",
-    reason: "attribution-unshown",
+  // Nine of the reader, a folder and a blob for the approval at each run's commit and at the
+  // default branch, and two for the policy at the audit run's commit.
+  assert.equal(standIn.calls.length, 17);
+  // The made-up receipt is another delivery's, so it is refused.
+  assert.deepEqual(answer, {
+    state: "judged",
     authority: "unattributed",
-    delivery: "confirmed",
+    delivery: "unconfirmed",
+    completed: true,
+    executed: null,
+    result: "no-pass",
+    reason: "foreign-receipt",
   });
 });

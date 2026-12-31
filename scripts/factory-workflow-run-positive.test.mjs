@@ -78,10 +78,10 @@ const RECEIPT = {
 };
 const assertFound = (
   { answer },
-  { result = "pass", receipt = RECEIPT, commit = MIDDLE, ...item } = {},
+  { result = "pass", ended = true, receipt = RECEIPT, commit = MIDDLE, ...item } = {},
   label,
 ) => {
-  const expected = { state: "found", item: { ...ITEM, ...item }, result, receipt, commit };
+  const expected = { state: "found", item: { ...ITEM, ...item }, ended, result, receipt, commit };
   assert.deepEqual(answer, expected, label);
   assert.ok(Object.isFrozen(answer.item));
   if (answer.receipt !== null) {
@@ -192,6 +192,7 @@ test("a run that has not ended is found, not completed, at its last update, and 
         completed: false,
         at: Date.parse(world().run.updated_at),
         receipt: null,
+        ended: false,
       },
       status,
     );

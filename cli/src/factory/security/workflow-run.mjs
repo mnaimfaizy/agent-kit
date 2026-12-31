@@ -381,7 +381,7 @@ function found(deps, input) {
     completed,
     at,
   });
-  return Object.freeze({ state: "found", item, result, receipt, commit: run.head_sha });
+  return Object.freeze({ state: "found", item, ended, result, receipt, commit: run.head_sha });
 }
 
 /**
@@ -395,7 +395,7 @@ function found(deps, input) {
  *   claim: { engine: string, claim: string, stage: string, attempt: number, run: string },
  *   revision: { mode: "pr", head: string, base: string } }} input
  *   `source` is the repository's id, `claim` is as `claimsOf` gives it.
- * @returns {{ state: "found", item: object, result: "pass" | "no-pass", receipt: object | null, commit: string }
+ * @returns {{ state: "found", item: object, ended: boolean, result: "pass" | "no-pass", receipt: object | null, commit: string }
  *   | { state: "held", reason: string }}
  */
 export function readWorkflowRun(deps, input) {
