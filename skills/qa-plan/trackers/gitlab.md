@@ -30,7 +30,7 @@ glab api "projects/:id/merge_requests/<pr>" | jq -c '{number: .iid, url: .web_ur
 glab api "projects/:id/merge_requests/<pr>/closes_issues" | jq -c '[.[] | {number: .iid}]'
 ```
 
-GitLab closes an issue only on a merge into the default branch, so for another target branch this list can be empty whatever the description says. Then read the description: GitLab closes an issue by a closing word in it, and a merge into another branch closes nothing, so the list says nothing there.
+GitLab closes an issue only on a merge into the default branch, so for another target branch this list can be empty whatever the description says. Then read the description for a closing word.
 
 ```bash
 glab api "projects/:id/merge_requests/<pr>" | jq -c '[(.description // "") | match("\\b(?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?):? +(?:issues? +)?#[0-9]+(?:(?:, *| +and +)#[0-9]+)*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber] | unique | map({number: .})'
