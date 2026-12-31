@@ -268,7 +268,7 @@ describe("a check that fails while a clean-up runs", () => {
     };
     const delivered = {
       destination: 1,
-      transfer_key: `age1-${"a".repeat(8)}`,
+      transfer_key: `sha256:${"a".repeat(64)}`,
       state: "cancelled",
       ended_at: NOW,
       plaintext_gone: true,
@@ -284,6 +284,7 @@ describe("a check that fails while a clean-up runs", () => {
     let stage;
     let broke = false;
     let release;
+    let leftWhenItBroke;
     const signals = { on: () => {}, off: () => {} };
     const code = await runFactoryRun({
       repo: "o/r",
@@ -312,6 +313,9 @@ describe("a check that fails while a clean-up runs", () => {
         look(path, info) {
           if (path === hostFile && stage !== undefined && !broke) {
             broke = true;
+            leftWhenItBroke = unadmitted.filter((claim) =>
+              existsSync(join(confidentialDir, claim)),
+            );
             env[STARTER] = "1";
             stage.checkBefore().then(() => release());
           }
@@ -322,9 +326,59 @@ describe("a check that fails while a clean-up runs", () => {
       err: (line) => lines.push(line),
     });
     assert.equal(broke, true);
+    assert.deepEqual(leftWhenItBroke, unadmitted, "it failed before the clean-up was done");
     assert.equal(code, 1, lines.join("\n"));
     assert.equal(times(lines, FAILED), 1);
     assert.equal(times(lines, SWEPT), 1, "no sweep after it");
     for (const claim of unadmitted) assert.ok(!existsSync(join(confidentialDir, claim)), claim);
+  });
+});
+
+describe("a check that fails while the engine waits for its next sweep", () => {
+  it("wakes it, and no clean-up and no sweep follow", async () => {
+    const home = newHome();
+    const hostFile = join(home, "host.json");
+    writeFileSync(hostFile, "{}");
+    chmodSync(hostFile, 0o600);
+    const env = { ...ENV, [HOST]: hostFile, [STARTER]: String(process.ppid) };
+    const lines = [];
+    let failed = false;
+    let looks = 0;
+    const code = await runFactoryRun({
+      repo: "o/r",
+      cwd: home,
+      runner: wholeRunner(),
+      env,
+      clock: () => NOW,
+      nonce: (issue, attempt) => `claim-${issue}-${attempt}`,
+      signals: { on: () => {}, off: () => {} },
+      host: "alpha",
+      home,
+      pid: process.pid,
+      uuid: () => "me",
+      platform: "linux",
+      // Only an abort ends a wait: nothing else wakes the engine here.
+      sleep: (_, signal) => sleep(60_000, undefined, { signal }).catch(() => {}),
+      pipelines: {
+        async security({ confidential }) {
+          // Work for a next clean-up, which would look at the settings file.
+          mkdirSync(join(stateDirOf(home, "o/r"), "confidential"), { recursive: true });
+          env[STARTER] = "1";
+          await confidential.checkBefore();
+          failed = true;
+        },
+      },
+      accounts: {
+        look(path, info) {
+          if (failed) looks += 1;
+          return info;
+        },
+      },
+      out: (line) => lines.push(line),
+      err: (line) => lines.push(line),
+    });
+    assert.equal(code, 1, lines.join("\n"));
+    assert.equal(looks, 0, "no clean-up after it");
+    assert.equal(times(lines, SWEPT), 1);
   });
 });

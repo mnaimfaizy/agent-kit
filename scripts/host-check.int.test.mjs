@@ -22,8 +22,22 @@ const KILLED_WITHIN = 120_000;
 
 const folder = mkdtempSync(join(tmpdir(), "host-check-suite-"));
 let count = 0;
-const toolOf = (...plan) => standInTool(folder, plan, `tool-${++count}.mjs`);
-after(() => rmSync(folder, { recursive: true, force: true }));
+const made = [];
+const toolOf = (...plan) => {
+  const tool = standInTool(folder, plan, `tool-${++count}.mjs`);
+  made.push(tool);
+  return tool;
+};
+// Also after a test that failed: no process of a tool stays.
+after(() => {
+  for (const tool of made) {
+    const kept = `${tool.path}.kept`;
+    const pids = tool.calls().map((call) => call.pid);
+    if (existsSync(kept)) pids.push(Number(readFileSync(kept, "utf8")));
+    for (const pid of pids.filter(alive)) process.kill(pid, "SIGKILL");
+  }
+  rmSync(folder, { recursive: true, force: true });
+});
 
 const before_ = (tool, over = {}) => checkBeforeUse({ env: ENV, hostTool: tool.path, ...over });
 const ask = (answer, over) => before_(toolOf(answer), over);
@@ -123,6 +137,8 @@ describe("the tool's answer", () => {
     "an empty line": { stdout: "\n" },
     "a second line": { stdout: `${line}\n${line}\n` },
     "a second line without an end": { stdout: `${line}\nx` },
+    "an empty second line": { stdout: `${line}\n\n` },
+    "a second line of spaces": { stdout: `${line}\n \n` },
     "a line before it": { stdout: `x\n${line}\n` },
     "no JSON": { stdout: "made up\n" },
     "another exit": { stdout: `${line}\n`, status: 1 },
@@ -194,8 +210,11 @@ describe("the time limit", () => {
       const asked = before_(tool).then((value) => (got = value));
       await until(() => existsSync(`${tool.path}.${ready}`), ready);
       mock.timers.tick(KILLED_WITHIN - 1);
-      for (let i = 0; i < 100; i++) await new Promise((resolve) => setImmediate(resolve));
+      // Long enough for a kill to take effect: the real clock is not mocked.
+      const end = process.hrtime.bigint() + 500_000_000n;
+      while (process.hrtime.bigint() < end) await new Promise((resolve) => setImmediate(resolve));
       assert.equal(got, undefined, "not before the two minutes");
+      if (answer.hang) assert.ok(alive(tool.calls()[0].pid), "not killed before them");
       mock.timers.tick(1);
       await asked;
       return { got, tool, kept };
