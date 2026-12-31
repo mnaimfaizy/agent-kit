@@ -6,7 +6,7 @@
 
 ```bash
 node scripts/verify-cli-package.mjs install --expected <file> --expected-sha256 <hex> --archive <file> --prefix <dir>
-node scripts/verify-cli-package.mjs check --expected <file> --expected-sha256 <hex> --prefix <dir>
+node scripts/verify-cli-package.mjs check --expected <file> --expected-sha256 <hex> --prefix <dir> [--owner root]
 ```
 
 - `install` checks the archive, installs it into `--prefix` and checks the install. `check` checks an install already in `--prefix` again, so a caller can repeat the check right before a secret becomes reachable.
@@ -18,6 +18,12 @@ node scripts/verify-cli-package.mjs check --expected <file> --expected-sha256 <h
 - It uses Node built-ins only. From the builder it imports `readArchive`, `compareArchive`, `manifestProblem` and `serialise`, and from the CLI it imports only `problems` in `cli/src/harness/custom/schema.mjs`, which has no imports of its own. It never imports or runs code from the archive or the install.
 
 The issue lets the verifier import only `readArchive`, `compareArchive`, `manifestProblem` and `serialise` from the builder. The builder exports neither `DEP_FIELDS` nor `HOOKS`, and it does not export its emptying of filter drivers before `git status`. So the verifier keeps its own copies of both lists, and writes the driver parse and the emptying in full. `scripts/verify-cli-package.static.test.mjs` parses both sources and fails unless the lists are equal, or if it cannot find or parse either one.
+
+## The option `--owner root`
+
+`check --owner root` is for a [local host](host-package.md), where the install belongs to no account that runs it. It takes no other value, and `install` has no such option. Without it nothing below changes.
+
+With it, step 1 uses another rule in place of "owned by the running user": the account is an ordinary one that holds no capability, and `--prefix`, the verifier's own checkout and the found `node`, `npm` and `git`, with every folder above them and all that a folder holds, belong to root and cannot be written by this account ([who may change it](host-package.md#who-may-change-it)). A breach is `prefix-permissions`. Where the checkout meets the rule, `git` gets `-c safe.directory=<the checkout>` for it. The result line has no new key.
 
 ## The expected identity
 

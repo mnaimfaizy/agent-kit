@@ -6,7 +6,9 @@ It uses Node built-ins only and runs from a checkout of this repository, never f
 
 - `execute`, `checkPrefixPermissions`, `readExpected` and `Refusal` from `scripts/verify-cli-package.mjs`;
 - `serialise` from `scripts/candidate-manifest.mjs`;
-- `parseKitOwnedManifest` (`cli/src/kit-owned-paths.mjs`), `findKitPins` (`cli/src/callers.mjs`), `checkPins` (`cli/src/checks/pins.mjs`), `cliPinsOf` (`cli/src/factory/doctor/files.mjs`) and `versionForTag` (`cli/src/tags.mjs`).
+- `checkConsumer` from `scripts/consumer-compatibility.mjs`.
+
+The comparison with the Consumer is a module of its own, which the [host tool](host-package.md) uses too. It starts no process: its caller gives it the function that runs `git`. From the CLI it imports `parseKitOwnedManifest` (`cli/src/kit-owned-paths.mjs`), `findKitPins` (`cli/src/callers.mjs`), `checkPins` (`cli/src/checks/pins.mjs`), `cliPinsOf` (`cli/src/factory/doctor/files.mjs`) and `versionForTag` (`cli/src/tags.mjs`).
 
 The verifier does not export its `PATH` search, its child environment or its working-tree walk. So the script keeps copies of `TEMP_ROOT`, `SEARCH`, `SEARCH_PATH`, `childEnv`, `onPath` and `inWorkingTree`, and of the verifier's option loop. `scripts/bind-cli-package.static.test.mjs` fails unless each copy equals the verifier's own text.
 

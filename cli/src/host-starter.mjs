@@ -7,7 +7,7 @@ export const STARTER_VAR = "AGENT_KIT_HOST_PACKAGE";
 const EVERY_MS = 2000;
 
 /**
- * Calls `gone` once, when the process that `env` names is no longer the parent.
+ * Calls `gone` once, when the parent is not the process that `env` names.
  * Without the variable it does nothing.
  * @param {Record<string, string | undefined>} env
  * @param {() => void} gone

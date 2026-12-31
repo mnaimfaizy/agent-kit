@@ -83,7 +83,7 @@ These stay open. None is claimed as proven or decided.
 - Whether this repository's own `git archive` install can be shown equivalent to the packed archive.
 - Whether packing is reproducible enough for the qualified digest to stand for the published one.
 - How `init`, `upgrade` and `doctor` read Kit-owned paths for a candidate that has no tag yet. ADR 0001 keeps the tag as their source until a scoped amendment of it says otherwise.
-- Whether each platform keeps credentials apart from installers, caches, audited checkouts and model execution.
+- Whether each platform keeps credentials apart from installers, caches, audited checkouts and model execution. **Noted 2026-12-31 ([#1235](https://github.com/mnaimfaizy/agent-kit/issues/1235)):** for a Linux host with two accounts, a tool now checks the installed package from a place that only root can change, and only then reads the engine's secrets and starts the package ([design](../design/host-package.md)). Nothing calls it yet, it has not run on a real host, and there is no check around an audit or a delivery, so this mechanism and the others here stay open.
 
 ### Held at acceptance
 
