@@ -166,12 +166,12 @@ A refusal prints `host-package: refused <reason>: <detail>` and exits 1. The det
 - **That a withdrawal is known.** See above.
 - **What a program of the same account does.** A hostile process of the engine's account can read the engine's memory, change its environment or start another program. The check finds a wrong or changed package. It does not contain an account.
 - **What happens between two checks.** An approval that ends or is withdrawn, or a file that changes, is noticed at the next check only: around an audit, before a hand-over, around a delivery, or at a start. Until then the engine's other Stages go on. An engine that runs one sweep for each start (`--once`) is checked at each sweep.
-- **An engine that is started without `AGENT_KIT_CONFIDENTIAL_HOST`,** also on a host that is set up. It runs unchecked, and starts no confidential audit.
+- **An engine that is started without `AGENT_KIT_CONFIDENTIAL_HOST`,** also on a host that is set up. When the tool starts it, it is checked at that start; only without the tool does it run unchecked. It starts no confidential audit either way.
 - **What an interrupted run left, while the tool refuses the start.** The engine then does not run, so plaintext and a sandbox can stay until the check passes again. An administrator should repair the package or renew the approval soon.
 - **What was changed and changed back** between two checks. Only an administrator could do it.
 - **Node.js, npm, Git and the system** beyond their owner and mode. The result does not say that they are the right ones. The other programs that the engine starts, such as `gh`, `op`, `docker` and `sbx`, are not looked at, and some of them get a secret.
 - **That the approver did not build the manifest, and that somebody reviewed the verifier's commit.** No file proves either.
-- **A real host.** The suites have no second account. They use made-up owners and modes, and real files of root for the simplest cases, and for the checks around a use a made-up tool. That two real accounts are kept out, that the engine and `publish-local` can run the tool as their accounts, that the two minutes are enough, that systemd stops and restarts both services as described, and that the set-up and [an update](../factory/host.md#updating-the-package) work on a real host is left to qualification.
+- **A real host.** The suites have no second account. They use made-up owners and modes, and real files of root for the simplest cases, and for the checks around a use a made-up tool; one suite also runs the real tool on a made-up place. That two real accounts are kept out, that the engine and `publish-local` can run the tool as their accounts, that the two minutes are enough, that systemd stops and restarts both services as described, and that the set-up and [an update](../factory/host.md#updating-the-package) work on a real host is left to qualification.
 
 ## The tests
 

@@ -233,7 +233,7 @@ The last reason comes last so that it hides neither a teardown that is not done 
 
 Without a receipt the record alone decides. The run then gets no `pass` in any case, and one that is not delivered yet stays visible as such. The note is read after the receipt, which the publisher writes first, so a receipt that arrives meanwhile does not count without its note.
 
-So a killed engine, a killed publisher call, a changed package and a missing note never count, and neither does a delivery by another approved version than the audit's. The evidence function [waits](security-evidence.md#the-answers) two hours for a note that is not there yet. It cannot tell a check that failed from one whose note has not come.
+So an engine killed during an audit, a publisher call killed between its count and its published note, a changed package and a missing note never count, and neither does a delivery by another approved version than the audit's. The evidence function [waits](security-evidence.md#the-end-of-the-wait) for a note that is not there yet until two hours after the end of the run, not after the delivery. So after that, an answer that is asked for between a receipt and its note is final and gives no pass. The function cannot tell a check that failed from one whose note has not come.
 
 ## The package check on this path
 
@@ -264,7 +264,7 @@ A check that fails prints `Confidential audit: the package check failed: <reason
 - **Before:** no audit starts.
 - **After:** the report is handed over all the same, and the run never [counts](#what-the-package-proves). If the record cannot take the answer, nothing is handed over until a start or a sweep writes `missing`.
 
-**The engine then stops,** after every reason but `consumer`: a Consumer that does not fit says nothing against the host and refuses that audit alone. The engine takes no new Claim, lets the running Stages end within the drain time, releases what the drain cut short, and exits 1. This is no signal: a first Ctrl-C after it is still the first one, and a second one ends it at once with 130. Where the Engine lease was lost or is about to lapse, the engine leaves without releasing anything, since another engine may hold its Claims.
+**The engine then stops,** after every reason but `consumer`: a Consumer that does not fit says nothing against the host and refuses that audit alone. The engine takes no new Claim, lets the running Stages end within the drain time, releases what the drain cut short, and exits 1. This is no signal: a first Ctrl-C after it is still the first one, and a second one ends it at once with 130. It drains like this also when the Engine lease is lost or about to lapse, but then renews nothing. Before it releases, it asks for the lease once more: when another engine holds it, or it cannot be read, or it was lost before, the engine releases no Claim, moves no task back and says so in one line, since another engine may hold them.
 
 ### Around a delivery
 
@@ -287,7 +287,7 @@ For a delivered request the order is: the receipt, the check after use, the priv
 
 - **A receipt without the publisher's note stays `missing` for good,** also when the package never changed. So does a run whose engine was killed during its audit: nothing makes a check up later.
 - **The 72 hours of a request go on while the check refuses,** also when only the approval has ended. An administrator has to repair the package or renew the approval within that time.
-- **A check that fails before a delivery** is reported as `package` without the tool's reason. [`check`](host-package.md#check), run under the publisher's account, gives it.
+- **A check that fails before a delivery** is reported as `package` without the reason. [`check`](host-package.md#check), run under the publisher's account, gives the tool's own. `starter`, `other-root` and `no-answer` come from the CLI, not the tool: when `check` passes, one of these is the cause.
 - [The limits of the tool](host-package.md#what-it-cannot-show) hold here too.
 
 Setting up the accounts, the group, the service, the folders, the App and the keys is not part of this. The steps are in the [host recipe](../factory/host.md#confidential-audits-the-administrators-set-up).

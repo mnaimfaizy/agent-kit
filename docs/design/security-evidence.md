@@ -90,7 +90,7 @@ In row 14:
 
 ## The end of the wait
 
-Two hours after the run's end when it has ended, otherwise two hours after the Claim's `expires`. After it, what still waits in rows 6, 8 and 9 is final, and row 13 is judged with what is there. Rows 7 and 11, a read that fails, and row 4 have no end here.
+Two hours after the run's end when it has ended, otherwise two hours after the Claim's `expires`. After it, what still waits in rows 6, 8 and 9 is final, and row 13 is judged with what is there. The two hours do not start again at a delivery: on the Orchestrate engine, an answer asked for after them, between a receipt and [its package note](local-publication.md#around-a-delivery), is final and gives no pass. Rows 7 and 11, a read that fails, and row 4 have no end here.
 
 **The times come from different clocks,** nothing corrects for that, and no bound on how far they differ is known: a run's end is GitHub's time, on the Orchestrate engine the end in the Host run record is that computer's, a Claim's `expires` is the clock of the sweep that wrote it, and the reader compares them with its own. A clock that is off by some amount ends the wait that much earlier or later.
 
