@@ -27,13 +27,16 @@ function codeFiles(dir = ROOT) {
   return found;
 }
 
-test("only its suites and their fixtures name the module or its reader, so it stays dormant", () => {
+test("only the evidence module, the bundle, its suites and their fixtures name the module or its reader", () => {
   const users = codeFiles().filter((f) => {
     if (f === MODULE) return false;
     const text = read(f);
     return /[/"'`]workflow-run\.mjs/.test(text) || text.includes("readWorkflowRun");
   });
   assert.deepEqual(users.sort(), [
+    ".github/agent-factory/sweep.mjs",
+    "cli/src/factory/security/evidence.mjs",
+    "scripts/factory-security-evidence.static.test.mjs",
     "scripts/factory-workflow-run-missing.test.mjs",
     "scripts/factory-workflow-run-positive.test.mjs",
     "scripts/factory-workflow-run.static.test.mjs",

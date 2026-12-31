@@ -9,6 +9,7 @@ import { mergeFromConfig } from "../gate/config.mjs";
 import { sweepKnobsFromConfig } from "./knobs.mjs";
 import { repairSupportOf } from "./repair-support.mjs";
 import { securityStartsOf } from "./security-starts.mjs";
+import { createTrustedReads } from "../security/trusted-reads.mjs";
 import { TRIP_EVIDENCE_DAYS } from "../gate/trip-reads.mjs";
 import { createWorkflowEngine, WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { readTracker } from "../report/reads.mjs";
@@ -20,6 +21,19 @@ import { runSweep } from "./shell.mjs";
 export const SWEEP_CONFIG_PATH = ".github/factory/config.json";
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+const waitForTrusted = (tried) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, tried * 500);
+
+/** The default branch's reporting policy, for a sweep that runs from no checkout of it. */
+function deliveryOfBranch({ gh, slug }) {
+  try {
+    const { state } = createTrustedReads({ gh, wait: waitForTrusted }, slug).policyAt();
+    return state === "unread" ? "unreadable" : state;
+  } catch {
+    return "unreadable";
+  }
+}
 
 /**
  * @param {{
@@ -34,7 +48,8 @@ const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
  *   engine?: object,
  *   out: (line: string) => void,
  *   err: (line: string) => void,
- *   reporting?: { delivery: () => string, caller: () => string | null, append: (line: string) => void },
+ *   reporting?: { delivery: () => string, caller: () => string | null, append: (line: string) => void,
+ *     evidence: typeof import("../security/evidence.mjs").securityEvidence },
  * }} io `reporting` is given only by the Dispatcher's bundle, and is asked only with the Kill switch on.
  * @returns {number} exit code: 0 swept (or drained), 1 an action failed, 2 not runnable
  */
@@ -105,18 +120,23 @@ export function runFromEnvironment({
   });
   if (support.why) out(`notice: ci_repair is on but ${support.why}: a red head is rebuilt`);
   const dailyOverride = killOn ? dailyOverrideOf({ gh, env, slug }) : undefined;
-  const securityStarts =
-    killOn && reporting
-      ? securityStartsOf({
+  const defaultBranch = () => (ref ??= tracker.defaultBranch());
+  // With no `reporting` the sweep is by hand or the Orchestrate engine's, told apart by the engine.
+  const policyGiven = () =>
+    reporting
+      ? {
+          mode: "dispatcher",
           delivery: reporting.delivery(),
-          env,
-          slug,
-          gh,
-          defaultBranch: () => (ref ??= tracker.defaultBranch()),
           caller: reporting.caller,
           append: reporting.append,
-        })
-      : null;
+        }
+      : {
+          mode: engine.name === "orchestrate" ? "orchestrate" : "hand",
+          delivery: deliveryOfBranch({ gh, slug }),
+        };
+  const securityStarts = killOn
+    ? securityStartsOf({ ...policyGiven(), env, slug, gh, defaultBranch })
+    : null;
   const run = env.GITHUB_RUN_ID ?? `local-${Math.floor(clock() / 1000)}`;
   const { results } = runSweep({
     tracker,

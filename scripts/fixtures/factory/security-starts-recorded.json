@@ -1,0 +1,1252 @@
+{
+  "a resumed security claim without line 3": {
+    "dispatcher": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/6/labels", "-X", "POST", "-f", "labels[]=factory:planning"],
+        ["api", "repos/o/r/issues/6/labels/factory%3Aqueued", "-X", "DELETE"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-security.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=6",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=half6"
+        ]
+      ],
+      "stages": [],
+      "out": "done: set-state #6 queued -> planning\ndone: start-stage #6 security attempt 1\nfactory sweep: 2 actions, 0 failed\n",
+      "exit": 0
+    },
+    "hand": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/6/labels", "-X", "POST", "-f", "labels[]=factory:planning"],
+        ["api", "repos/o/r/issues/6/labels/factory%3Aqueued", "-X", "DELETE"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-security.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=6",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=half6"
+        ]
+      ],
+      "stages": [],
+      "out": "done: set-state #6 queued -> planning\ndone: start-stage #6 security attempt 1\nfactory sweep: 2 actions, 0 failed",
+      "exit": 0
+    },
+    "engine": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/6/labels", "-X", "POST", "-f", "labels[]=factory:planning"],
+        ["api", "repos/o/r/issues/6/labels/factory%3Aqueued", "-X", "DELETE"]
+      ],
+      "stages": [
+        [
+          "start",
+          {
+            "type": "start-stage",
+            "issue": 6,
+            "stage": "security",
+            "attempt": 1,
+            "claim": "half6"
+          }
+        ]
+      ],
+      "out": "done: set-state #6 queued -> planning\ndone: start-stage #6 security attempt 1\nfactory sweep: 2 actions, 0 failed",
+      "exit": 0
+    }
+  },
+  "a live QA claim": {
+    "dispatcher": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=7-1-00000001 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/7/comments", "--paginate", "--slurp"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-security.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=7",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=7-1-00000001"
+        ]
+      ],
+      "stages": [],
+      "out": "done: claim #7 security attempt 1\ndone: start-stage #7 security attempt 1\nfactory sweep: 2 actions, 0 failed\n",
+      "exit": 0
+    },
+    "hand": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=7-1-1 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/7/comments", "--paginate", "--slurp"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-security.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=7",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=7-1-1"
+        ]
+      ],
+      "stages": [],
+      "out": "done: claim #7 security attempt 1\ndone: start-stage #7 security attempt 1\nfactory sweep: 2 actions, 0 failed",
+      "exit": 0
+    },
+    "engine": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=orchestrate claim=7-1-1 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/7/comments", "--paginate", "--slurp"]
+      ],
+      "stages": [
+        [
+          "start",
+          {
+            "type": "start-stage",
+            "issue": 7,
+            "stage": "security",
+            "attempt": 1,
+            "claim": "7-1-1"
+          }
+        ]
+      ],
+      "out": "done: claim #7 security attempt 1\ndone: start-stage #7 security attempt 1\nfactory sweep: 2 actions, 0 failed",
+      "exit": 0
+    }
+  },
+  "no checks": {
+    "dispatcher": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=7-1-00000001 stage=qa attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: qa stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/7/comments", "--paginate", "--slurp"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-qa.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=7",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=7-1-00000001"
+        ],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=7-1-00000002 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/7/comments", "--paginate", "--slurp"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-security.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=7",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=7-1-00000002"
+        ]
+      ],
+      "stages": [],
+      "out": "done: claim #7 qa attempt 1\ndone: start-stage #7 qa attempt 1\ndone: claim #7 security attempt 1\ndone: start-stage #7 security attempt 1\nfactory sweep: 4 actions, 0 failed\n",
+      "exit": 0
+    },
+    "hand": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=7-1-1 stage=qa attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: qa stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/7/comments", "--paginate", "--slurp"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-qa.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=7",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=7-1-1"
+        ],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=7-1-2 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/7/comments", "--paginate", "--slurp"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-security.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=7",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=7-1-2"
+        ]
+      ],
+      "stages": [],
+      "out": "done: claim #7 qa attempt 1\ndone: start-stage #7 qa attempt 1\ndone: claim #7 security attempt 1\ndone: start-stage #7 security attempt 1\nfactory sweep: 4 actions, 0 failed",
+      "exit": 0
+    },
+    "engine": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=orchestrate claim=7-1-1 stage=qa attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: qa stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/7/comments", "--paginate", "--slurp"],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=orchestrate claim=7-1-2 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/7/comments", "--paginate", "--slurp"]
+      ],
+      "stages": [
+        [
+          "start",
+          {
+            "type": "start-stage",
+            "issue": 7,
+            "stage": "qa",
+            "attempt": 1,
+            "claim": "7-1-1"
+          }
+        ],
+        [
+          "start",
+          {
+            "type": "start-stage",
+            "issue": 7,
+            "stage": "security",
+            "attempt": 1,
+            "claim": "7-1-2"
+          }
+        ]
+      ],
+      "out": "done: claim #7 qa attempt 1\ndone: start-stage #7 qa attempt 1\ndone: claim #7 security attempt 1\ndone: start-stage #7 security attempt 1\nfactory sweep: 4 actions, 0 failed",
+      "exit": 0
+    }
+  },
+  "a security fix": {
+    "dispatcher": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/comments/3"],
+        [
+          "api",
+          "repos/o/r/issues/comments/3",
+          "-X",
+          "PATCH",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=s6 stage=security attempt=1 run=900 expires=2026-12-02T10:30:00Z released=done -->"
+        ],
+        ["api", "repos/o/r/actions/workflows/factory-qa.yml/runs?status=queued&per_page=100"],
+        ["api", "repos/o/r/actions/workflows/factory-qa.yml/runs?status=in_progress&per_page=100"],
+        ["api", "repos/o/r/issues/comments/4"],
+        [
+          "api",
+          "repos/o/r/issues/comments/4",
+          "-X",
+          "PATCH",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=q6 stage=qa attempt=1 run=900 expires=2026-12-02T10:30:00Z released=stopped -->"
+        ],
+        [
+          "api",
+          "repos/o/r/issues/6/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=6-1-00000001 stage=review attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: review stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/6/comments", "--paginate", "--slurp"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-review.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=6",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=6-1-00000001"
+        ],
+        [
+          "api",
+          "repos/o/r/issues/6/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=6-1-00000002 stage=qa attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: qa stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/6/comments", "--paginate", "--slurp"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-qa.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=6",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=6-1-00000002"
+        ],
+        [
+          "api",
+          "repos/o/r/issues/6/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=6-1-00000003 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/6/comments", "--paginate", "--slurp"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-security.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=6",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=6-1-00000003"
+        ]
+      ],
+      "stages": [],
+      "out": "done: release #6\ndone: cancel-stage #6 qa claim q6\ndone: release #6\ndone: claim #6 review attempt 1\ndone: start-stage #6 review attempt 1\ndone: claim #6 qa attempt 1\ndone: start-stage #6 qa attempt 1\ndone: claim #6 security attempt 1\ndone: start-stage #6 security attempt 1\nfactory sweep: 9 actions, 0 failed\n",
+      "exit": 0
+    },
+    "hand": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/comments/3"],
+        [
+          "api",
+          "repos/o/r/issues/comments/3",
+          "-X",
+          "PATCH",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=s6 stage=security attempt=1 run=900 expires=2026-12-02T10:30:00Z released=done -->"
+        ],
+        ["api", "repos/o/r/actions/workflows/factory-qa.yml/runs?status=queued&per_page=100"],
+        ["api", "repos/o/r/actions/workflows/factory-qa.yml/runs?status=in_progress&per_page=100"],
+        ["api", "repos/o/r/issues/comments/4"],
+        [
+          "api",
+          "repos/o/r/issues/comments/4",
+          "-X",
+          "PATCH",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=q6 stage=qa attempt=1 run=900 expires=2026-12-02T10:30:00Z released=stopped -->"
+        ],
+        [
+          "api",
+          "repos/o/r/issues/6/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=6-1-1 stage=review attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: review stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/6/comments", "--paginate", "--slurp"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-review.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=6",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=6-1-1"
+        ],
+        [
+          "api",
+          "repos/o/r/issues/6/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=6-1-2 stage=qa attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: qa stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/6/comments", "--paginate", "--slurp"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-qa.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=6",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=6-1-2"
+        ],
+        [
+          "api",
+          "repos/o/r/issues/6/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=6-1-3 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/6/comments", "--paginate", "--slurp"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-security.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=6",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=6-1-3"
+        ]
+      ],
+      "stages": [],
+      "out": "done: release #6\ndone: cancel-stage #6 qa claim q6\ndone: release #6\ndone: claim #6 review attempt 1\ndone: start-stage #6 review attempt 1\ndone: claim #6 qa attempt 1\ndone: start-stage #6 qa attempt 1\ndone: claim #6 security attempt 1\ndone: start-stage #6 security attempt 1\nfactory sweep: 9 actions, 0 failed",
+      "exit": 0
+    },
+    "engine": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/comments/3"],
+        [
+          "api",
+          "repos/o/r/issues/comments/3",
+          "-X",
+          "PATCH",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=orchestrate claim=s6 stage=security attempt=1 run=900 expires=2026-12-02T10:30:00Z released=done -->"
+        ],
+        ["api", "repos/o/r/issues/comments/4"],
+        [
+          "api",
+          "repos/o/r/issues/comments/4",
+          "-X",
+          "PATCH",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=orchestrate claim=q6 stage=qa attempt=1 run=900 expires=2026-12-02T10:30:00Z released=stopped -->"
+        ],
+        [
+          "api",
+          "repos/o/r/issues/6/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=orchestrate claim=6-1-1 stage=review attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: review stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/6/comments", "--paginate", "--slurp"],
+        [
+          "api",
+          "repos/o/r/issues/6/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=orchestrate claim=6-1-2 stage=qa attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: qa stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/6/comments", "--paginate", "--slurp"],
+        [
+          "api",
+          "repos/o/r/issues/6/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=orchestrate claim=6-1-3 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/6/comments", "--paginate", "--slurp"]
+      ],
+      "stages": [
+        [
+          "cancel",
+          {
+            "type": "cancel-stage",
+            "issue": 6,
+            "stage": "qa",
+            "claim": "q6"
+          }
+        ],
+        [
+          "start",
+          {
+            "type": "start-stage",
+            "issue": 6,
+            "stage": "review",
+            "attempt": 1,
+            "claim": "6-1-1"
+          }
+        ],
+        [
+          "start",
+          {
+            "type": "start-stage",
+            "issue": 6,
+            "stage": "qa",
+            "attempt": 1,
+            "claim": "6-1-2"
+          }
+        ],
+        [
+          "start",
+          {
+            "type": "start-stage",
+            "issue": 6,
+            "stage": "security",
+            "attempt": 1,
+            "claim": "6-1-3"
+          }
+        ]
+      ],
+      "out": "done: release #6\ndone: cancel-stage #6 qa claim q6\ndone: release #6\ndone: claim #6 review attempt 1\ndone: start-stage #6 review attempt 1\ndone: claim #6 qa attempt 1\ndone: start-stage #6 qa attempt 1\ndone: claim #6 security attempt 1\ndone: start-stage #6 security attempt 1\nfactory sweep: 9 actions, 0 failed",
+      "exit": 0
+    }
+  },
+  "a resumed claim without line 3": {
+    "dispatcher": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/6/labels", "-X", "POST", "-f", "labels[]=factory:planning"],
+        ["api", "repos/o/r/issues/6/labels/factory%3Aqueued", "-X", "DELETE"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-plan.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=6",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=half6"
+        ]
+      ],
+      "stages": [],
+      "out": "done: set-state #6 queued -> planning\ndone: start-stage #6 plan attempt 1\nfactory sweep: 2 actions, 0 failed\n",
+      "exit": 0
+    },
+    "hand": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/6/labels", "-X", "POST", "-f", "labels[]=factory:planning"],
+        ["api", "repos/o/r/issues/6/labels/factory%3Aqueued", "-X", "DELETE"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-plan.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=6",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=half6"
+        ]
+      ],
+      "stages": [],
+      "out": "done: set-state #6 queued -> planning\ndone: start-stage #6 plan attempt 1\nfactory sweep: 2 actions, 0 failed",
+      "exit": 0
+    },
+    "engine": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/6/labels", "-X", "POST", "-f", "labels[]=factory:planning"],
+        ["api", "repos/o/r/issues/6/labels/factory%3Aqueued", "-X", "DELETE"]
+      ],
+      "stages": [
+        [
+          "start",
+          {
+            "type": "start-stage",
+            "issue": 6,
+            "stage": "plan",
+            "attempt": 1,
+            "claim": "half6"
+          }
+        ]
+      ],
+      "out": "done: set-state #6 queued -> planning\ndone: start-stage #6 plan attempt 1\nfactory sweep: 2 actions, 0 failed",
+      "exit": 0
+    }
+  },
+  "an expired security claim": {
+    "dispatcher": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/actions/workflows/factory-security.yml/runs?status=queued&per_page=100"],
+        [
+          "api",
+          "repos/o/r/actions/workflows/factory-security.yml/runs?status=in_progress&per_page=100"
+        ],
+        ["api", "repos/o/r/issues/comments/4"],
+        [
+          "api",
+          "repos/o/r/issues/comments/4",
+          "-X",
+          "PATCH",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=s3 stage=security attempt=3 run=900 expires=2026-12-02T09:00:00Z released=held -->"
+        ],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:hold v=1 kind=technical claim=s3 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa readds=0 -->\nThe security Stage on pull request #9 ended without a valid result, so the task is paused with `factory:paused` (a Technical hold). No Attempt was used, and nothing was retried or rebuilt.\n\nThe hold ends on a new head on the pull request, read once the label is off, or when a person restarts or withdraws the task. Removing the label alone does not end it: the Factory adds it back. Added back: 0."
+        ],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:hold v=1 kind=usage claim=s3 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa readds=0 -->\nA security Stage run on pull request #9 ended with a token total the Factory cannot read, so the task is paused with `factory:paused` (a Usage hold). The run stays charged its full cap. No Attempt was used, and nothing was retried or rebuilt.\n\nThe hold ends when a person restarts or withdraws the task. Removing the label alone does not end it: the Factory adds it back. Added back: 0."
+        ],
+        ["api", "repos/o/r/issues/7/labels", "-X", "POST", "-f", "labels[]=factory:paused"]
+      ],
+      "stages": [],
+      "out": "done: cancel-stage #7 security claim s3\ndone: release #7\ndone: comment #7\ndone: comment #7\ndone: add-label #7 +factory:paused (undefined)\nfactory sweep: 5 actions, 0 failed\n",
+      "exit": 0
+    },
+    "hand": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/actions/workflows/factory-security.yml/runs?status=queued&per_page=100"],
+        [
+          "api",
+          "repos/o/r/actions/workflows/factory-security.yml/runs?status=in_progress&per_page=100"
+        ],
+        ["api", "repos/o/r/issues/comments/4"],
+        [
+          "api",
+          "repos/o/r/issues/comments/4",
+          "-X",
+          "PATCH",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=s3 stage=security attempt=3 run=900 expires=2026-12-02T09:00:00Z released=held -->"
+        ],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:hold v=1 kind=technical claim=s3 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa readds=0 -->\nThe security Stage on pull request #9 ended without a valid result, so the task is paused with `factory:paused` (a Technical hold). No Attempt was used, and nothing was retried or rebuilt.\n\nThe hold ends on a new head on the pull request, read once the label is off, or when a person restarts or withdraws the task. Removing the label alone does not end it: the Factory adds it back. Added back: 0."
+        ],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:hold v=1 kind=usage claim=s3 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa readds=0 -->\nA security Stage run on pull request #9 ended with a token total the Factory cannot read, so the task is paused with `factory:paused` (a Usage hold). The run stays charged its full cap. No Attempt was used, and nothing was retried or rebuilt.\n\nThe hold ends when a person restarts or withdraws the task. Removing the label alone does not end it: the Factory adds it back. Added back: 0."
+        ],
+        ["api", "repos/o/r/issues/7/labels", "-X", "POST", "-f", "labels[]=factory:paused"]
+      ],
+      "stages": [],
+      "out": "done: cancel-stage #7 security claim s3\ndone: release #7\ndone: comment #7\ndone: comment #7\ndone: add-label #7 +factory:paused (undefined)\nfactory sweep: 5 actions, 0 failed",
+      "exit": 0
+    },
+    "engine": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/comments/4"],
+        [
+          "api",
+          "repos/o/r/issues/comments/4",
+          "-X",
+          "PATCH",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=orchestrate claim=s3 stage=security attempt=3 run=900 expires=2026-12-02T09:00:00Z released=held -->"
+        ],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:hold v=1 kind=technical claim=s3 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa readds=0 -->\nThe security Stage on pull request #9 ended without a valid result, so the task is paused with `factory:paused` (a Technical hold). No Attempt was used, and nothing was retried or rebuilt.\n\nThe hold ends on a new head on the pull request, read once the label is off, or when a person restarts or withdraws the task. Removing the label alone does not end it: the Factory adds it back. Added back: 0."
+        ],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:hold v=1 kind=usage claim=s3 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa readds=0 -->\nA security Stage run on pull request #9 ended with a token total the Factory cannot read, so the task is paused with `factory:paused` (a Usage hold). The run stays charged its full cap. No Attempt was used, and nothing was retried or rebuilt.\n\nThe hold ends when a person restarts or withdraws the task. Removing the label alone does not end it: the Factory adds it back. Added back: 0."
+        ],
+        ["api", "repos/o/r/issues/7/labels", "-X", "POST", "-f", "labels[]=factory:paused"]
+      ],
+      "stages": [
+        [
+          "cancel",
+          {
+            "type": "cancel-stage",
+            "issue": 7,
+            "stage": "security",
+            "claim": "s3"
+          }
+        ]
+      ],
+      "out": "done: cancel-stage #7 security claim s3\ndone: release #7\ndone: comment #7\ndone: comment #7\ndone: add-label #7 +factory:paused (undefined)\nfactory sweep: 5 actions, 0 failed",
+      "exit": 0
+    }
+  },
+  "a drain": {
+    "dispatcher": {
+      "requests": [],
+      "stages": [],
+      "out": "notice: AGENT_KIT_FACTORY_ENABLED is not exactly `true`: nothing is claimed or moved.\nfactory sweep: 0 actions, 0 failed\n",
+      "exit": 0
+    },
+    "hand": {
+      "requests": [],
+      "stages": [],
+      "out": "notice: AGENT_KIT_FACTORY_ENABLED is not exactly `true`: nothing is claimed or moved.\nfactory sweep: 0 actions, 0 failed",
+      "exit": 0
+    },
+    "engine": {
+      "requests": [],
+      "stages": [],
+      "out": "notice: AGENT_KIT_FACTORY_ENABLED is not exactly `true`: nothing is claimed or moved.\nfactory sweep: 0 actions, 0 failed",
+      "exit": 0
+    }
+  },
+  "a dry run": {
+    "hand": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"]
+      ],
+      "stages": [],
+      "out": "planned: claim #7 security attempt 1\nplanned: start-stage #7 security attempt 1\nfactory sweep: 2 actions, 0 failed",
+      "exit": 0
+    },
+    "engine": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"]
+      ],
+      "stages": [],
+      "out": "planned: claim #7 security attempt 1\nplanned: start-stage #7 security attempt 1\nfactory sweep: 2 actions, 0 failed",
+      "exit": 0
+    }
+  },
+  "a default branch that is not main": {
+    "dispatcher": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=trunk"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=7-1-00000001 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/7/comments", "--paginate", "--slurp"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-security.yml/dispatches",
+          "-f",
+          "ref=trunk",
+          "-f",
+          "inputs[issue]=7",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=7-1-00000001"
+        ]
+      ],
+      "stages": [],
+      "out": "done: claim #7 security attempt 1\ndone: start-stage #7 security attempt 1\nfactory sweep: 2 actions, 0 failed\n",
+      "exit": 0
+    },
+    "hand": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=trunk"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=workflow claim=7-1-1 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/7/comments", "--paginate", "--slurp"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-security.yml/dispatches",
+          "-f",
+          "ref=trunk",
+          "-f",
+          "inputs[issue]=7",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=7-1-1"
+        ]
+      ],
+      "stages": [],
+      "out": "done: claim #7 security attempt 1\ndone: start-stage #7 security attempt 1\nfactory sweep: 2 actions, 0 failed",
+      "exit": 0
+    },
+    "engine": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=trunk"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        [
+          "api",
+          "repos/o/r/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/statuses?per_page=100",
+          "--paginate",
+          "--slurp"
+        ],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        [
+          "api",
+          "repos/o/r/issues/7/comments",
+          "-X",
+          "POST",
+          "-f",
+          "body=<!-- factory:claim v=1 engine=orchestrate claim=7-1-1 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+        ],
+        ["api", "repos/o/r/issues/7/comments", "--paginate", "--slurp"]
+      ],
+      "stages": [
+        [
+          "start",
+          {
+            "type": "start-stage",
+            "issue": 7,
+            "stage": "security",
+            "attempt": 1,
+            "claim": "7-1-1"
+          }
+        ]
+      ],
+      "out": "done: claim #7 security attempt 1\ndone: start-stage #7 security attempt 1\nfactory sweep: 2 actions, 0 failed",
+      "exit": 0
+    }
+  }
+}

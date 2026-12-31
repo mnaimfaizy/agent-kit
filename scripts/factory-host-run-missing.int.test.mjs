@@ -6,7 +6,14 @@ import assert from "node:assert/strict";
 import { mkdirSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { ARCHIVE, assertHeld, makeHost, reading } from "./host-run-fixtures.mjs";
+import {
+  ARCHIVE,
+  DESTINATION,
+  makeHost,
+  reading,
+  assertHeld,
+  receiptOf,
+} from "./host-run-fixtures.mjs";
 
 describe("no record", () => {
   const folder = (h) => h.at("state", "confidential", h.input.claim.claim);
@@ -53,9 +60,36 @@ describe("no package check that names the archive", () => {
   };
   for (const [what, checked] of Object.entries(UNPROVEN)) {
     it(what, (t) => {
-      assertHeld(reading(makeHost(t), { input: { checked } }), "implementation-unproven");
+      const { item, ...answer } = reading(makeHost(t), { input: { checked } });
+      assert.deepEqual(answer, {
+        state: "held",
+        reason: "implementation-unproven",
+        receipt: receiptOf(),
+        destination: DESTINATION,
+      });
+      assert.deepEqual([item.implementation, item.completed], ["unproven", true]);
+      assert.ok(Object.isFrozen(item));
     });
   }
+
+  it("keeps the destination where no receipt is", (t) => {
+    const host = makeHost(t);
+    rmSync(host.receiptPath);
+    const { reason, receipt, destination } = reading(host, { input: { checked: null } });
+    assert.deepEqual(
+      [reason, receipt, destination],
+      ["implementation-unproven", null, DESTINATION],
+    );
+  });
+
+  it("holds no run that did not complete: it is found, and gives `no-pass`", (t) => {
+    const record = { state: "cancelled", word: undefined, cancelled: true };
+    const { state, item, result } = reading(makeHost(t, { record }), { input: { checked: null } });
+    assert.deepEqual(
+      [state, item.implementation, item.completed, result],
+      ["found", "unproven", false, "no-pass"],
+    );
+  });
 });
 
 describe("no receipt", () => {

@@ -99,28 +99,4 @@ export function auditPayload(envelope, bytes) {
   };
 }
 
-// UTF-8 byte order is code-point order.
-const byCodePoint = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
-
-function canonical(value) {
-  if (value === null || typeof value === "string" || typeof value === "boolean") {
-    return JSON.stringify(value);
-  }
-  if (typeof value === "number" && Number.isFinite(value)) return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (isObject(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value))) {
-    const keys = Object.keys(value).sort(byCodePoint);
-    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(",")}}`;
-  }
-  throw new TypeError("a payload holds only JSON values");
-}
-
-/**
- * The payload's one canonical byte form: UTF-8 JSON, keys in code-point order,
- * no whitespace outside strings, arrays in report order.
- * @param {object} payload
- * @returns {Buffer}
- */
-export function serialise(payload) {
-  return Buffer.from(canonical(payload), "utf8");
-}
+export { canonicalBytes as serialise } from "./delivery-identity.mjs";

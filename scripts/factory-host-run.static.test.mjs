@@ -38,6 +38,8 @@ test("only its suites and their fixtures name the module or its reader, so it st
     "scripts/factory-host-run-adverse.int.test.mjs",
     "scripts/factory-host-run-positive.int.test.mjs",
     "scripts/factory-host-run.static.test.mjs",
+    "scripts/factory-security-evidence-host.int.test.mjs",
+    "scripts/factory-security-evidence.static.test.mjs",
     "scripts/host-run-fixtures.mjs",
     "scripts/local-publisher.static.test.mjs",
   ]);

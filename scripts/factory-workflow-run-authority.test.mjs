@@ -9,8 +9,17 @@ import {
   createExecutionAuthority,
   executionAuthority,
 } from "../cli/src/factory/security/attribution.mjs";
+import { deliveryIdentity } from "../cli/src/security/delivery-identity.mjs";
 import { identity, receipt, valid } from "./execution-authority-fixtures.mjs";
-import { after, auditJob, RUN, SOURCE, WORKFLOW_AT } from "./workflow-run-fixtures.mjs";
+import {
+  after,
+  AUDITS_BY,
+  auditJob,
+  receiptName,
+  RUN,
+  SOURCE,
+  WORKFLOW_AT,
+} from "./workflow-run-fixtures.mjs";
 
 const shown = createExecutionAuthority({ shown: ["workflow"] });
 const evidence = (item, { delivered = true } = {}) => {
@@ -62,6 +71,31 @@ test("the item of a run without a receipt is attributed, and its delivery is unc
     ),
   );
   assert.deepEqual(got, ["hold", "delivery-unconfirmed", "attributed", "unconfirmed"]);
+});
+
+test("the receipt the reader gives counts only for this run and destination", () => {
+  const given = valid("workflow");
+  const { destination } = given.applicability;
+  const readWith = (delivery) => {
+    const { answer } = after((s) => {
+      const receipt = s.run.jobs[1].find((one) => one.name === receiptName);
+      receipt.name = `${AUDITS_BY} / factory-receipt ${delivery} ${destination} 1766000000000`;
+    });
+    return { ...evidence(answer.item), delivery: answer.receipt };
+  };
+  const own = identity({ key: `workflow:${SOURCE}:${RUN}` });
+  assert.deepEqual(words(shown(readWith(deliveryIdentity(own, destination)))), [
+    "progress",
+    null,
+    "attributed",
+    "confirmed",
+  ]);
+  for (const other of [
+    deliveryIdentity(identity({ key: `workflow:${SOURCE}:${RUN + 1}` }), destination),
+    deliveryIdentity(own, destination + 1),
+  ]) {
+    assert.equal(shown(readWith(other)).reason, "foreign-receipt");
+  }
 });
 
 test("the production export still says that no attribution is shown", () => {

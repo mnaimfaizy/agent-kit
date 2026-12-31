@@ -9,7 +9,11 @@
 import { types } from "node:util";
 
 import { CLI_VERSION, TAG_PATTERN } from "../tags.mjs";
-import { isRecord, positiveId, readReportingPolicy as readPolicy } from "./reporting-policy.mjs";
+import {
+  isPolicyId as positiveId,
+  isPolicyRecord as isRecord,
+  readReportingPolicy as readPolicy,
+} from "./reporting-policy.mjs";
 
 // General opt-in has no stage kind: it waits until it is accepted, so no
 // build can claim it.

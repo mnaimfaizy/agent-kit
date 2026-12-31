@@ -794,7 +794,7 @@ export const DATA = {
             note:
               "A Claim is read back against the Claims of its own Stage only, so QA and security, which start together, do not compete (" +
               SH +
-              ":82-91).",
+              ":84-93).",
           },
         },
         {
@@ -1075,7 +1075,7 @@ export const DATA = {
             note:
               "The trip is read only where the gate can merge: when merge.mode is on (" +
               SH +
-              ":147-149).",
+              ":149-151).",
           },
         },
         {
@@ -1239,7 +1239,7 @@ export const DATA = {
       title: "Claim comment",
       shape:
         "engine, Stage, Attempt, expiry; read back after writing; never a state\nread back against the Claims of the same Stage only\nexpiry = the Stage's minutes + CLAIM_GRACE_MINUTES (15)",
-      refs: ["GLOSSARY.md (Claim)", SH + ":82-91", ST + ":92-94", ST + ":116"],
+      refs: ["GLOSSARY.md (Claim)", SH + ":84-93", ST + ":92-94", ST + ":116"],
     },
     "issue:note": {
       title: "Plan comment or Decision Request",
@@ -1263,7 +1263,7 @@ export const DATA = {
       title: "Trip marker",
       shape:
         "<!-- factory:trip v=1 at=<ISO> state=(tripped|cleared) -->\nwritten by the engine on the control issue; cleared by a person with write access\nread only when merge.mode is on; while tripped, on acts as shadow",
-      refs: [TR + ":6", TR + ":20-22", TR + ":76-86", SH + ":149-150", GC + ":48-60"],
+      refs: [TR + ":6", TR + ":20-22", TR + ":76-86", SH + ":151-152", GC + ":48-60"],
     },
     "control:budget": {
       title: "Daily cap notices",

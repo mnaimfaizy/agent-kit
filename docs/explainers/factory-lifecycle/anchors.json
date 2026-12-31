@@ -699,17 +699,17 @@
       "start": "const RESPONSE_NOTE = new RegExp(",
       "end": ");"
     },
-    "cli/src/factory/sweep/shell.mjs:147-149": {
+    "cli/src/factory/sweep/shell.mjs:149-151": {
       "file": "cli/src/factory/sweep/shell.mjs",
       "start": "if (!off && tracker.readPull) attachGateFacts(read, tracker, engine, log);",
       "end": "// The gate's trip, only where the gate can merge (`on`); elsewhere nothing is read."
     },
-    "cli/src/factory/sweep/shell.mjs:149-150": {
+    "cli/src/factory/sweep/shell.mjs:151-152": {
       "file": "cli/src/factory/sweep/shell.mjs",
       "start": "// The gate's trip, only where the gate can merge (`on`); elsewhere nothing is read.",
       "end": "if (!off && config?.merge?.mode === \"on\") {"
     },
-    "cli/src/factory/sweep/shell.mjs:82-91": {
+    "cli/src/factory/sweep/shell.mjs:84-93": {
       "file": "cli/src/factory/sweep/shell.mjs",
       "start": "/**",
       "end": "}"

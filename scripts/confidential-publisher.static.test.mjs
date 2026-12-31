@@ -153,7 +153,14 @@ test("one workflow job alone invokes it, and no Caller or example; the local pub
   );
   // It names the workflow to find the line that calls it, and calls none itself.
   const check = ".github/workflows/release-approval-check-reusable.yml";
-  assert.deepEqual(callers, [check], "no Caller uses that workflow");
+  // The bundle holds the run reader, which names the workflow to compare a run with it.
+  const bundle = ".github/agent-factory/sweep.mjs";
+  assert.deepEqual(callers, [bundle, check], "no Caller uses that workflow");
+  assert.equal(read(bundle).split("security-confidential-reusable").length, 2);
+  assert.match(
+    read(bundle),
+    /^const SECURITY_REUSABLE = `\$\{KIT_WORKFLOWS\}\/security-confidential-reusable\.yml`;$/m,
+  );
   const compares = Object.values(parseYamlSubset(read(check)).jobs);
   assert.ok(compares.every((job) => !("uses" in job) && job.steps.every((s) => !("uses" in s))));
   assert.doesNotMatch(read(check), /^\s*(?:-\s*)?["']?uses["']?\s*:/m);

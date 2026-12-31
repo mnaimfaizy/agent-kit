@@ -192,6 +192,7 @@ test("the policy's scope aside, the bundle is the plain join of the sweep's modu
   const text = read(BUNDLE_PATH);
   const [open, close] = ["// ---- a scope of its own: ", "\n})();\n"];
   assert.equal(text.split(open).length, 2, "one scope");
+  assert.deepEqual([...SCOPED], ["cli/src/factory/sweep/policy-file.mjs"]);
   const from = text.indexOf(open);
   const to = text.indexOf(close, from) + close.length;
   const outside = `${text.slice(0, from)}${text.slice(to + 1)}`;
@@ -199,6 +200,11 @@ test("the policy's scope aside, the bundle is the plain join of the sweep's modu
     .filter((path) => !SCOPED.includes(path))
     .map((path) => {
       const body = read(path)
+        // A module's literal read of its schema stands in the bundle as that schema.
+        .replace(
+          /JSON\.parse\(\s*readFileSync\(\s*new URL\(\s*"([^"]+\.schema\.json)",\s*import\.meta\.url,?\s*\),\s*"utf8",?\s*\),?\s*\)/g,
+          (_, spec) => JSON.stringify(JSON.parse(read(join(dirname(path), spec)))),
+        )
         .replace(/^import\s+(?:[\s\S]*?\s+from\s+)?"[^"]+";[ \t]*\n/gm, "")
         .replace(/^export\s+/gm, "")
         .replace(/\n{3,}/g, "\n\n")

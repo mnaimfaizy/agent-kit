@@ -29,6 +29,8 @@ FACT_SOURCES = [
     ".github/agent-review-response",
     ".github/workflows",
     "cli/src",
+    "cli/transfer-key-set.schema.json",
+    "cli/reporting-policy.schema.json",
     "cli/package.json",
     HARNESSES_FILE.as_posix(),
 ]

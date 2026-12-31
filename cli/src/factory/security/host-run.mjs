@@ -2,7 +2,9 @@
 // the confidential audit of one Claim on the Orchestrate engine is the one asked
 // for, how it ended, and the receipt of its delivery. It writes nothing and
 // starts nothing, and the first row that is no clear yes holds the answer with
-// its reason alone. Nothing uses it yet.
+// its reason alone. A missing package check is the last row: it holds only a
+// completed audit, and that answer keeps what was read, so that a delivery that
+// arrived is not shown as missing. The sweep's bundle does not hold this reader.
 // See ADR 0075
 
 import { isAbsolute, join } from "node:path";
@@ -27,6 +29,8 @@ import {
 const COMMIT = /^[0-9a-f]{40}$/;
 const NONCE = /^[A-Za-z0-9._:+-]+$/;
 const DIGEST = /^[0-9a-f]{64}$/;
+/** The item's implementation when no package check names the archive. */
+const UNPROVEN = "unproven";
 
 const matching = (pattern) => (v) => typeof v === "string" && pattern.test(v);
 const positiveId = (v) => Number.isSafeInteger(v) && v > 0;
@@ -95,13 +99,13 @@ function found({ claim: { claim }, issue, source, revision, stateDir, host, chec
       record.base === base,
     "record-foreign",
   );
-  need(CHECKED(checked), "implementation-unproven");
   need(record.teardown === "confirmed" && record.plaintext_gone === true, "teardown");
 
   const { key } = record;
   const receipt = receiptIn(host, requestName(key), look);
   const execution = { version: 1, source, mode, head, base, execution: key };
   const isDelivered = receipt !== null && receiptFits(receipt, execution, record.destination);
+  const isProven = CHECKED(checked);
   const item = Object.freeze({
     kind: "host",
     claim,
@@ -110,13 +114,19 @@ function found({ claim: { claim }, issue, source, revision, stateDir, host, chec
     head,
     base,
     key,
-    implementation: `sha256:${checked.archive.sha256}`,
+    implementation: isProven ? `sha256:${checked.archive.sha256}` : UNPROVEN,
     attempt: 1,
     completed: record.state === "ended" && record.word !== undefined,
     at: record.ended_at,
   });
-  const result = record.word === "clean" && isDelivered ? "pass" : "no-pass";
-  return Object.freeze({ state: "found", item, receipt, result });
+  const { destination } = record;
+  if (!isProven && item.completed) {
+    const reason = "implementation-unproven";
+    return Object.freeze({ state: "held", reason, item, receipt, destination });
+  }
+  const passed = { clean: "pass", held: "held" }[record.word];
+  const result = item.completed && isDelivered && passed ? passed : "no-pass";
+  return Object.freeze({ state: "found", item, receipt, result, destination });
 }
 
 /**
@@ -132,7 +142,10 @@ function found({ claim: { claim }, issue, source, revision, stateDir, host, chec
  *   installed Kit. It proves nothing by itself: the caller answers for it.
  * @param {{ uid?: number, look?: (path: string, info: import("node:fs").Stats) => { uid: number, gid: number, mode: number } }} [owners]
  *   only tests pass one: the engine's account, and how the publisher's files are seen
- * @returns {{ state: "found", item: object, receipt: object | null, result: "pass" | "no-pass" } | { state: "held", reason: string }}
+ * @returns {{ state: "found", item: object, receipt: object | null, result: "pass" | "held" | "no-pass", destination: number }
+ *   | { state: "held", reason: "implementation-unproven", item: object, receipt: object | null, destination: number }
+ *   | { state: "held", reason: string }}
+ *   `destination` is the Host run record's, also without a receipt.
  */
 export function readHostRun(input, owners = {}) {
   if (!INPUT(input)) throw new TypeError("readHostRun: the input is not in its form");

@@ -108,6 +108,28 @@ The Stage ends on one `result` entry, or on none.
 
 The engine offers the build Stage only when its Launcher says it can run a Chief of Staff (`launch.factory`), and the Launcher sets it when the runtime it would pick runs the harness as a user that is not root: sbx (Docker Sandboxes, whose template user is `agent`) and a Docker host (gVisor, Kata or Firecracker), whose driver runs the build Stage's commands in the sandbox, the agent included, as uid 1000 (`--user 1000:1000`, home `/home/agent`, or the home of the image's own uid 1000 account; `/workspace` and `/agent-kit`, never the Snapshot or Outbox, opened to it after a copy in made before the agent starts). The driver does this for that Stage alone (`runtime.agentUser`): deep-scan and the plan, implement, review and security Stages on Docker still run as root. The Harness images themselves have no `USER`; the driver sets it, so a custom base image needs nothing. Build is offered on either. `agent-kit stage build` (`cli/src/stage/build.mjs`, which also names the Snapshot and Outbox caps: `MAX_SNAPSHOT_BYTES`, `MAX_SNAPSHOT_BUNDLES_BYTES`, `MAX_OUTBOX_FILE_BYTES`, `MAX_OUTBOX_BYTES`) runs `/orchestrate --factory` in a sandbox that holds model keys and harness settings only, never the GitHub token. The sandbox drivers mount no host path, so the Snapshot and the Outbox are copies through the driver (`cli/src/stage/factory-live.mjs`): the Snapshot is a read-only copy (and the Stage refuses to start the Chief of Staff when the harness runs as root in the sandbox, since root could write it), replaced, a whole generation at a time, whenever the engine rewrites it, and the Outbox is copied out to the engine's folder every `PUMP_MS` while the run is going and once more after it exits (an entry reaches the engine once it has stopped changing, bundles before the entry that names them, and is never replaced). Cancelling the run (the abort signal) tears the sandbox down and leaves the Claim for the sweep, as every Stage does. The Stage, its checker, the Snapshot and the host are tested over fakes (`scripts/cli-stage-build.int.test.mjs`, `scripts/factory-build-factory.test.mjs`, `factory-build-host.test.mjs`, `factory-engine-build.static.test.mjs`). `agent-kit stage build` takes its folders from the engine in process; it has no command-line flags for them yet.
 
+## The security Stage under a confidential policy
+
+The engine's sweep reads the default branch's [reporting policy](../design/reporting-eligibility.md#the-reporting-policy) [over the API](../design/security-evidence.md#the-reads-over-the-api), once in each sweep and only with the Kill switch on: one request where the folder or the file is not there, two where the file is, each tried up to three times. With no policy, or a private one, the Stage starts and runs as before.
+
+**If GitHub does not answer in three tries,** the sweep cannot tell that there is no policy, so no security Stage starts in that sweep, also for a repository without a policy. The next sweep asks again.
+
+- **A policy that cannot be read:** no security Stage starts, and the log says so once.
+- **A confidential policy:** right before the Claim the sweep reads the pull request, which must be open, of this repository and at the head it judged. Its base goes on the Claim's [third line](../design/security-evidence.md#the-claims-third-line), and the audit's pipeline gets that head and base. No Start record is left.
+- **A queued security Claim** is not resumed under either of the two. It expires as any other.
+- **A queued Claim that has the third line** is not resumed under any policy, and the sweep says so.
+- **After its expiry** what such a run spent is unknown, so the sweep holds the task: it adds `factory:paused`, starts nothing and records a Technical and a Usage hold. A person ends it by restarting or withdrawing the task ([a security hold](pause.md#a-security-hold)).
+
+Before the Launcher starts, the pipeline compares what the Claim was written for with its own trusted commit, and ends with one log line when:
+
+| What changed                                                       | Ending                           |
+| ------------------------------------------------------------------ | -------------------------------- |
+| the policy is confidential and the Claim has no base               | refused by Reporting eligibility |
+| the Claim has a base and the policy is absent or private           | refused by Reporting eligibility |
+| the policy is confidential and the head or the base is another one | held, with no result             |
+
+A trusted commit whose policy cannot be read is left to the Launcher, which refuses it. This build refuses every confidential audit ([Local publication](../design/local-publication.md)).
+
 ## What is not here yet
 
 - **Rulings from an earlier Attempt's pull request** are not carried into the next Attempt's Snapshot or pull request. The Snapshot carries earlier Attempts' findings; a new Attempt starts from the default branch's head on its own branch.

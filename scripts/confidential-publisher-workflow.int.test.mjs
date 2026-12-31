@@ -496,8 +496,11 @@ describe("the step's reading of a policy", () => {
 describe("the call of the publisher", () => {
   const TOKEN = hex(20);
   const IDENTITIES = hex(20);
+  // As far as the step reads a receipt: made-up values.
+  const DELIVERY = hex(32);
+  const RECEIPT = `${JSON.stringify({ delivery: DELIVERY, destination: 11, confirmed: 12 })}\n`;
   /** Runs the step with a stand-in that ends with `exit` and leaves `receipt`. */
-  function deliver({ exit = 0, receipt = "{}\n", env = {} } = {}) {
+  function deliver({ exit = 0, receipt = RECEIPT, env = {} } = {}) {
     const at = runner();
     const calls = join(at.root, "calls");
     const cli = standIn(
@@ -548,7 +551,12 @@ exit ${exit}`,
       join(at.temp, "delivery-receipt.json"),
     ]);
     assert.equal(mode, "700");
-    assert.deepEqual(run.outputs, { delivered: "true" });
+    assert.deepEqual(run.outputs, {
+      receipt_delivery: DELIVERY,
+      receipt_destination: "11",
+      receipt_confirmed: "12",
+      delivered: "true",
+    });
     assert.equal(run.log, "security publish: a line\n");
   });
 

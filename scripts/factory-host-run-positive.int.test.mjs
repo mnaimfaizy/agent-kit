@@ -33,6 +33,7 @@ import {
   reading,
   receiptOf,
   SOURCE,
+  DESTINATION,
 } from "./host-run-fixtures.mjs";
 import { SOURCE as ENGINE_SOURCE } from "./reporting-eligibility-fixtures.mjs";
 
@@ -65,6 +66,7 @@ test("a clean run with its receipt gives its item, the receipt and `pass`", (t) 
     },
     receipt: receiptOf(),
     result: "pass",
+    destination: DESTINATION,
   });
   assert.ok(Object.isFrozen(answer) && Object.isFrozen(answer.item));
   assert.deepEqual(filesOf(host), before, "it writes nothing");

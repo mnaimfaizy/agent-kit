@@ -125,7 +125,8 @@ function sweep({ issues = [checking(7)], delivery = "confidential", env = {}, ..
             },
           },
         }
-      : {}),
+      : // Without one the sweep would read the policy by the API.
+        { reporting: { delivery: () => "absent" } }),
   });
   assert.deepEqual(standIn.unknown, []);
   assert.deepEqual(errors, []);

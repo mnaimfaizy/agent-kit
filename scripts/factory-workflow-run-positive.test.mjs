@@ -38,6 +38,13 @@ import {
   titleOf,
   titleToday,
   unrun,
+  CONFIRMED,
+  DELIVERY,
+  DESTINATION,
+  MIDDLE,
+  OLDER,
+  receiptName,
+  DISPATCHER_AT,
   WORKFLOW_AT,
   world,
 } from "./workflow-run-fixtures.mjs";
@@ -55,15 +62,39 @@ const ITEM = {
   completed: true,
   at: ENDED,
 };
-const assertFound = ({ answer }, { result = "pass", ...item } = {}, label) => {
-  assert.deepEqual(answer, { state: "found", item: { ...ITEM, ...item }, result }, label);
+const RECEIPT = {
+  version: 1,
+  delivery: DELIVERY,
+  execution: {
+    version: 1,
+    source: SOURCE,
+    mode: "pr",
+    head: HEAD,
+    base: BASE,
+    execution: ITEM.key,
+  },
+  destination: DESTINATION,
+  confirmed: CONFIRMED,
+};
+const assertFound = (
+  { answer },
+  { result = "pass", ended = true, receipt = RECEIPT, commit = MIDDLE, ...item } = {},
+  label,
+) => {
+  const expected = { state: "found", item: { ...ITEM, ...item }, ended, result, receipt, commit };
+  assert.deepEqual(answer, expected, label);
   assert.ok(Object.isFrozen(answer.item));
+  if (answer.receipt !== null) {
+    assert.ok(Object.isFrozen(answer.receipt) && Object.isFrozen(answer.receipt.execution));
+  }
 };
 
 test("a genuine clean run is found, by these reads in this order and no other", () => {
   const read = reading();
   assertFound(read);
   assert.deepEqual(read.waits, []);
+  // Each run's own commit is asked about, and no other.
+  assert.deepEqual(read.approvalsAsked, [OLDER, MIDDLE]);
   const since = encodeURIComponent(`>=${world().dispatcher.created_at}`);
   const [tip, middle, older] = world().history;
   assert.deepEqual(read.paths, [
@@ -156,7 +187,13 @@ test("a run that has not ended is found, not completed, at its last update, and 
     const read = after((s) => Object.assign(s.run, { status, conclusion: null }));
     assertFound(
       read,
-      { result: "no-pass", completed: false, at: Date.parse(world().run.updated_at) },
+      {
+        result: "no-pass",
+        completed: false,
+        at: Date.parse(world().run.updated_at),
+        receipt: null,
+        ended: false,
+      },
       status,
     );
     assert.ok(!read.paths.some((path) => path.startsWith(`actions/runs/${RUN}/`)));
@@ -195,7 +232,12 @@ test("a run at the branch's tip, and a branch with a slash or a sign, are found"
     after((s) => {
       s.dispatcher.head_sha = s.history[0];
       s.run.head_sha = s.history[0];
+      // One version is approved there for both calls.
+      s.approvals[s.history[0]] = DISPATCHER_AT;
+      s.dispatcher.referenced_workflows[0].sha = DISPATCHER_AT;
+      s.run.referenced_workflows[0].sha = DISPATCHER_AT;
     }),
+    { implementation: DISPATCHER_AT, commit: world().history[0] },
   );
   const read = after(
     (s) => {
@@ -406,6 +448,51 @@ test("what a sweep records of a start, the reader finds", () => {
   assertFound(reading(state, { given: { ...input(), issue, claim } }), { claim: record.claim });
 });
 
+test("the receipt job is no part of the four: its end changes neither `completed` nor the time", () => {
+  const receiptJob = (s) => s.run.jobs[1].find((one) => one.name === receiptName);
+  assertFound(after((s) => (receiptJob(s).completed_at = iso(ENDED + 60_000))));
+  assertFound(
+    after((s) => {
+      s.run.conclusion = "failure";
+      receiptJob(s).conclusion = "failure";
+    }),
+    { result: "no-pass", receipt: null },
+  );
+  assertFound(
+    after((s) => (s.run.conclusion = "cancelled")),
+    { result: "no-pass", completed: false },
+  );
+});
+
+test("a receipt job under another calling job, or one that no machine ran, changes nothing", () => {
+  const bare = receiptName.slice(`${AUDITS_BY} / `.length);
+  for (const added of [
+    job(`other / ${bare}`),
+    job(bare),
+    job(`x / ${receiptName}`),
+    unrun(receiptName),
+  ]) {
+    for (const add of ["push", "unshift"]) {
+      assertFound(
+        after((s) => s.run.jobs[1][add](added)),
+        {},
+        `${added.name} ${add}`,
+      );
+    }
+  }
+});
+
+test("a receipt on the second page of a long list of jobs is found", () => {
+  const read = after((s) => {
+    const receipt = s.run.jobs[1].findIndex((one) => one.name === receiptName);
+    const [moved] = s.run.jobs[1].splice(receipt, 1);
+    for (let i = 0; i < 120; i += 1) s.run.jobs[1].push(job(`matrix (${i})`));
+    s.run.jobs[1].push(moved);
+  });
+  assertFound(read);
+  assert.ok(read.paths.at(-1).endsWith("page=2"));
+});
+
 test("an input out of its form throws before any request", () => {
   const changes = [
     (i) => delete i.branch,
@@ -440,9 +527,7 @@ test("an input out of its form throws before any request", () => {
     (i) => (i.revision.head = HEAD.slice(1)),
     (i) => (i.revision.base = HEAD.toUpperCase()),
     (i) => (i.revision.more = 1),
-    (i) => (i.approved.workflow = "v1"),
-    (i) => (i.approved.dispatcher = null),
-    (i) => (i.approved.more = WORKFLOW_AT),
+    (i) => (i.approved = { workflow: WORKFLOW_AT, dispatcher: DISPATCHER_AT }),
   ];
   const deps = {
     gh: () => assert.fail("nothing is asked"),

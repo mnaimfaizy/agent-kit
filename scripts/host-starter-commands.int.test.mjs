@@ -52,6 +52,7 @@ const SWEEP = [
   "run gh api repos/o/r --jq .default_branch",
   "run gh api -H Accept: application/vnd.github.raw repos/o/r/contents/.github/factory/config.json?ref=main",
   "run gh api repos/o/r/actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS",
+  "run gh api --method GET -H X-GitHub-Api-Version: 2022-11-28 repos/o/r/contents/.github/agent-kit",
   QUERY,
   "out factory sweep: 0 actions, 0 failed",
 ];

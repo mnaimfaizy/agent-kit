@@ -19,6 +19,7 @@ const KEY_SET_MODULE = "cli/src/security/transfer-key-set.mjs";
 const POLICY_MODULE = "cli/src/security/reporting-policy.mjs";
 const POLICY_AT_MODULE = "cli/src/security/policy-at.mjs";
 const SWEEP_POLICY_MODULE = "cli/src/factory/sweep/delivery-policy.mjs";
+const SWEEP_FILE_MODULE = "cli/src/factory/sweep/policy-file.mjs";
 const schemaAt = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
 const SCHEMA = schemaAt("cli/reporting-policy.schema.json");
 const CODE = /\.(m?[jt]sx?|c[jt]s|py|sh|ya?ml|json|html)$/;
@@ -119,13 +120,16 @@ test("only the eligibility module, the sweep's policy module and the engine's ha
       .sort();
   // The engine writes the current policy beside what it hands over.
   const HANDOVER = "cli/src/factory/run/confidential-handover.mjs";
-  assert.deepEqual(importersOf(POLICY_MODULE), [HANDOVER, SWEEP_POLICY_MODULE, MODULE]);
+  // The sweep's read over GitHub's API reads the same policy.
+  const TRUSTED = "cli/src/factory/security/trusted-reads.mjs";
+  assert.deepEqual(importersOf(POLICY_MODULE), [HANDOVER, TRUSTED, SWEEP_POLICY_MODULE, MODULE]);
   assert.deepEqual(importersOf(POLICY_AT_MODULE), [
     HANDOVER,
-    SWEEP_POLICY_MODULE,
+    SWEEP_FILE_MODULE,
     "cli/src/security/audit-gate.mjs",
   ]);
   assert.deepEqual(importersOf(SWEEP_POLICY_MODULE), ["cli/src/factory/sweep/actions-main.mjs"]);
+  assert.deepEqual(importersOf(SWEEP_FILE_MODULE), [SWEEP_POLICY_MODULE]);
 });
 
 test("nothing outside scripts/ but the audit gate, the two dormant publishers and the copy check imports the module", () => {

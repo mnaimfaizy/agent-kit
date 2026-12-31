@@ -1074,6 +1074,16 @@
       "file": "scripts/release.py",
       "text": "left.append(\"npm publish\")",
       "reason": "guidance the release script prints"
+    },
+    {
+      "file": ".github/agent-factory/sweep.mjs",
+      "text": "const TRUSTED_RELEASE_PRODUCT = \"@mnaimfaizy/agent-kit\";",
+      "reason": "The product name a Release approval must hold; it is compared, and nothing obtains or starts it."
+    },
+    {
+      "file": "cli/src/factory/security/trusted-reads.mjs",
+      "text": "const TRUSTED_RELEASE_PRODUCT = \"@mnaimfaizy/agent-kit\";",
+      "reason": "The product name a Release approval must hold; it is compared, and nothing obtains or starts it."
     }
   ]
 }

@@ -32,6 +32,9 @@ import {
 } from "./confidential-audit-fixtures.mjs";
 import { createStandIn } from "./factory-github-stand-in.mjs";
 import { NAME, SOURCE } from "./reporting-eligibility-fixtures.mjs";
+import { parseClaimBase } from "../cli/src/factory/sweep/security-hold.mjs";
+import { policyText } from "./reporting-eligibility-fixtures.mjs";
+import { fileAnswer, POLICY_AT } from "./trusted-reads-fixtures.mjs";
 
 const DEV = "dev-user";
 const ISSUE = 7;
@@ -83,7 +86,14 @@ function github({ head }) {
     ],
     statuses,
     nowIso: iso(now),
-    onCall({ method, path, fields }) {
+    onCall({ method, path, target, fields }) {
+      // The default branch's reporting policy, which the sweep reads by the API.
+      if (/\/contents\/\.github\/agent-kit(?:\?|$)|\/git\/blobs\//.test(target))
+        return fileAnswer({ main: { [POLICY_AT]: policyText("orchestrate") } }, target);
+      if (method === "GET" && path === `repos/${NAME}/pulls/${PULL}`) {
+        const of = (sha) => ({ sha, repo: { full_name: NAME } });
+        return ok(JSON.stringify({ number: PULL, state: "open", head: of(head), base: of(BASE) }));
+      }
       if (method === "GET" && path === `repos/${NAME}/pulls`) {
         const of = (ref, sha) => ({ ref, sha, repo: { full_name: NAME } });
         const { number, branch } = pull;
@@ -311,6 +321,7 @@ describe("an admitted audit, from the sweep that starts it to the sweeps after i
     assert.deepEqual(starts, [["security", 1]]);
     assert.deepEqual(labels, ["factory:checking", "factory:paused"]);
     assert.equal(comments.length, 4);
+    assert.equal(comments.map(parseClaimBase).filter(Boolean).join(), BASE);
     assert.match(comments[3], /kind=technical .*\n.* No Attempt was used, and nothing was retried/);
     assert.ok(!asked.some(([call]) => call.includes("security-advisories")));
   });

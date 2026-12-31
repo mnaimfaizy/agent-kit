@@ -10,6 +10,8 @@ import { readFileSync } from "node:fs";
 
 import { problems } from "../harness/custom/schema.mjs";
 
+// The bundle writes the schema in this place, on one line.
+// prettier-ignore
 const SCHEMA = JSON.parse(
   readFileSync(new URL("../../transfer-key-set.schema.json", import.meta.url), "utf8"),
 );
