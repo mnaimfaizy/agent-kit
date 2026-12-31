@@ -2,7 +2,7 @@
 
 - **Id:** `gitlab`
 - **Support Level:** `documented`. Written from GitLab's documentation and `glab`'s help alone: no `qa-plan` run has been recorded on GitLab, and no command below has been run against a GitLab instance.
-- **Facts from:** docs.gitlab.com (REST API for merge requests, issues and notes), and the `glab api` help; the same sources as the orchestrate skill's GitLab tracker file, read again for this file.
+- **Facts from:** docs.gitlab.com (REST API for merge requests, issues and notes), and the `glab api` help.
 
 Every command runs from the repository root, with `glab` signed in: `glab auth login`, or `glab auth login --hostname <host>` for a self-hosted GitLab. Inside a clone `glab api` sends each request to the remote's own host and fills `:id` with the project's id. `glab api` has no `--jq`: pipe its output to `jq`, and with `--paginate --output ndjson` each item of every page is one JSON line.
 
@@ -30,13 +30,13 @@ glab api "projects/:id/merge_requests/<pr>" | jq -c '{number: .iid, url: .web_ur
 glab api "projects/:id/merge_requests/<pr>/closes_issues" | jq -c '[.[] | {number: .iid}]'
 ```
 
-GitLab closes an issue only on a merge into the default branch, so for another target branch this list can be empty whatever the description says. Then read the description, as `orchestrate`'s `merged` operation does for a Base branch that is not the default one:
+GitLab closes an issue only on a merge into the default branch, so for another target branch this list can be empty whatever the description says. Then read the description: GitLab closes an issue by a closing word in it, and a merge into another branch closes nothing, so the list says nothing there.
 
 ```bash
-glab api "projects/:id/merge_requests/<pr>" | jq -c '[(.description // "") | match("\\b(?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)):?\\s+#([0-9]+)\\b"; "gi") | .captures[0].string | tonumber] | unique | map({number: .})'
+glab api "projects/:id/merge_requests/<pr>" | jq -c '[(.description // "") | match("\\b(?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?):? +(?:issues? +)?#[0-9]+(?:(?:, *| +and +)#[0-9]+)*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber] | unique | map({number: .})'
 ```
 
-Both print the issues as `[{"number": <n>}]`. Several: the person says which is the subject. None: the person names it. With no `glab`, ask the person for the merge request's URL and its issue.
+The pattern is GitLab's closing pattern: a closing word, then a list of `#<n>` joined by a comma or `and`, as in `Closes #12, #13 and #14`. Both print the issues as `[{"number": <n>}]`. Several: the person says which is the subject. None: the person names it. With no `glab`, ask the person for the merge request's URL and its issue.
 
 ### `open-pull-request`
 
@@ -57,10 +57,10 @@ glab api "projects/:id/merge_requests/<pr>/pipelines" | jq -r '.[0].id // empty'
 ```
 
 ```bash
-glab api --paginate --output ndjson "projects/:id/pipelines/<pipeline id>/jobs?per_page=100" | jq -c '{name, state: (if .status == "success" then "pass" elif .status == "failed" and .allow_failure then "pass" elif .status == "failed" or .status == "canceled" then "fail" elif .status == "skipped" or .status == "manual" then "skipping" else "pending" end)}'
+glab api --paginate --output ndjson "projects/:id/pipelines/<pipeline id>/jobs?per_page=100" | jq -c '{name, state: (if .status == "success" then "pass" elif .status == "failed" and .allow_failure then "pass" elif .status == "failed" then "fail" elif .status == "canceled" then "cancel" elif .status == "skipped" or .status == "manual" then "skipping" else "pending" end)}'
 ```
 
-A job is a check: its `name` is the check's, and its `status` maps to `pass` (`success`, or `failed` with `allow_failure`), `fail` (`failed`, `canceled`), `skipping` (`skipped`, `manual`) or `pending` (`created`, `pending`, `running` and the rest). No output from the first: the merge request has no pipeline.
+A job is a check: its `name` is the check's, and its `status` maps to `pass` (`success`, or `failed` with `allow_failure`), `fail` (`failed`), `cancel` (`canceled`: it says nothing about the code, and is never a failure or a red herring), `skipping` (`skipped`, `manual`) or `pending` (`created`, `pending`, `running` and the rest). No output from the first: the merge request has no pipeline.
 
 ### `viewer`
 
@@ -127,3 +127,4 @@ The merge request's `web_url`, then `#note_<id>`.
 - Whether a pipeline for a merge request is the one listed first, and how a child pipeline's jobs stand in for checks: only the jobs of the newest listed pipeline are read.
 - Child items: GitLab Free's work-item tasks are not read as children.
 - Whether a note's line that starts with `/` after other markup, such as `> /`, runs as a quick action: the check refuses only a line that starts with `/` after spaces.
+- Whether the instance keeps GitLab's default closing pattern: a self-managed administrator can change it, and the `jq` pattern here is the default one.

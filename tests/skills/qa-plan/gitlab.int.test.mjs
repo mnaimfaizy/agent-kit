@@ -117,6 +117,21 @@ test("with closes_issues empty, the description names each issue once", () => {
   assert.deepEqual(JSON.parse(out), [{ number: 12 }, { number: 13 }]);
 });
 
+test("a closing word followed by a list names every issue in it", () => {
+  fixture("projects/:id/merge_requests/10", {
+    ...MR,
+    iid: 10,
+    description: "Closes #12, #13 and #14.\nImplements issue #20\nSee #99, closes: #15",
+  });
+  assert.deepEqual(JSON.parse(run(blocks("find-pull-request", { pr: "10" })[3]).out), [
+    { number: 12 },
+    { number: 13 },
+    { number: 14 },
+    { number: 15 },
+    { number: 20 },
+  ]);
+});
+
 test("a description that closes nothing gives an empty list", () => {
   fixture("projects/:id/merge_requests/8", { ...MR, iid: 8, description: null });
   assert.equal(run(blocks("find-pull-request", { pr: "8" })[3]).out.trim(), "[]");
@@ -157,7 +172,7 @@ test("pull-checks maps the newest pipeline's jobs to checks", () => {
     flaky: "pass",
     e2e: "pending",
     deploy: "skipping",
-    gone: "fail",
+    gone: "cancel",
   });
 });
 

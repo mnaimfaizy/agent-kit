@@ -21,6 +21,17 @@ test("step 1 finds the pull request by operation, for either tracker, with no gh
   assert.match(one, /On GitLab it is a merge request, with `glab` alone: it needs no question/);
 });
 
+test("step 1 says how a GitLab host is told: the config, the host name, then the signed-in CLI", () => {
+  assert.match(
+    step(1),
+    /effective\.plan\.tracker[\s\S]*`github\.com`[\s\S]*auth status --hostname/,
+  );
+});
+
+test("trackers/gitlab.md points at no other skill", () => {
+  assert.doesNotMatch(readFileSync(join(SKILL, "trackers", "gitlab.md"), "utf8"), /orchestrate/);
+});
+
 test("step 1 stops on no open merge request and a head that differs, naming a glab next step", () => {
   const one = step(1);
   assert.match(one, /no open pull request[\s\S]*`glab mr create`/);
