@@ -221,7 +221,7 @@ Pass each of the subject issue's labels. It prints `to`, and the rule that chose
   2. with a rule `label`, each issue carrying it: operation `find-plan-issue` by label;
   3. otherwise a search, operation `find-plan-issue` by search, which can lag behind an issue created minutes ago.
 
-  Edit the issue found (operation `write-plan-issue`, edit). Create one only when none is found (operation `write-plan-issue`, create, with the rule's label when it names one), then post the link comment on the pull request (operation `post-comment`): `<!-- qa-plan-link -->` on its first line, then `QA Plan: #<m>`.
+  Edit the issue found (operation `write-plan-issue`, edit; on GitHub `gh api -X PATCH repos/{owner}/{repo}/issues/<m> -F body=@<plan>`). Create one only when none is found (operation `write-plan-issue`, create, with the rule's label when it names one), then post the link comment on the pull request (operation `post-comment`): `<!-- qa-plan-link -->` on its first line, then `QA Plan: #<m>`.
 
 - **`pr-comment`:** one comment on the pull request. Find the comment whose body starts with the plan's marker, or the same marker with `format=1`, `format=2` or `format=3`, and edit it; post a new one only when there is none.
 

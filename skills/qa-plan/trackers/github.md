@@ -1,7 +1,7 @@
 # GitHub (qa-plan)
 
 - **Id:** `github`
-- **Support Level:** `verified`. These are the commands `qa-plan` has always run on GitHub, moved here without change.
+- **Support Level:** `verified`. These are the commands `qa-plan` has always run on GitHub, moved here, with `post-comment`, which the steps left unsaid, added.
 - **Facts from:** the `gh` CLI, as `qa-plan`'s steps used it before this file existed.
 
 Every command runs from the repository root, with `gh` signed in. `<pr>` is the pull request's number, `<n>` the subject issue's number, `<m>` the plan issue's number. A posted note is written to a file in the system's temporary directory and passed by file.
@@ -97,4 +97,4 @@ gh api "repos/{owner}/{repo}/issues/comments/<id>" --jq .html_url
 
 ## Check before use
 
-None: each command is the one `qa-plan` ran before.
+`post-comment`: the steps said only to post a link comment, so its command is the standard one, not one `qa-plan` ran before.
