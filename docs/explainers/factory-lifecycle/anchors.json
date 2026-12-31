@@ -646,7 +646,7 @@
       "start": "function stagedBar(tasks, bar = STAGED_BAR) {",
       "end": "];"
     },
-    "cli/src/factory/run/command.mjs:222-230": {
+    "cli/src/factory/run/command.mjs:228-236": {
       "file": "cli/src/factory/run/command.mjs",
       "start": "// Each Stage the engine runs an agent in (plan, build, review, security, resolve) has its harness",
       "end": "}"

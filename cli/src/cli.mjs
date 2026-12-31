@@ -20,6 +20,7 @@ import { runFactoryStop } from "./factory/stop/command.mjs";
 import { runFactorySweep } from "./factory/sweep/command.mjs";
 import { formatReport, runDoctor } from "./doctor.mjs";
 import { runHarnessTest } from "./harness-test.mjs";
+import { watchStarter } from "./host-starter.mjs";
 import { REPO_PATTERN, sanitizeLine } from "./checks/result.mjs";
 import { runnerFor } from "./exec.mjs";
 import { askYesNo } from "./prompt.mjs";
@@ -661,10 +662,12 @@ export async function main(argv, io) {
       const stop = new AbortController();
       const onStop = () => stop.abort();
       for (const name of STOP_SIGNALS) signals.on(name, onStop);
+      const unwatch = watchStarter(io.env ?? process.env, onStop);
       try {
         const { signal } = stop;
         return await runPublishLocal(options, { env: io.env ?? process.env, stdout, signal });
       } finally {
+        unwatch();
         for (const name of STOP_SIGNALS) signals.off(name, onStop);
       }
     }

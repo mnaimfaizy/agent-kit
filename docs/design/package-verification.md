@@ -6,18 +6,24 @@
 
 ```bash
 node scripts/verify-cli-package.mjs install --expected <file> --expected-sha256 <hex> --archive <file> --prefix <dir>
-node scripts/verify-cli-package.mjs check --expected <file> --expected-sha256 <hex> --prefix <dir>
+node scripts/verify-cli-package.mjs check --expected <file> --expected-sha256 <hex> --prefix <dir> [--owner root]
 ```
 
 - `install` checks the archive, installs it into `--prefix` and checks the install. `check` checks an install already in `--prefix` again, so a caller can repeat the check right before a secret becomes reachable.
 - `--prefix` is an absolute path. For `install` it is an existing empty folder. For both it is outside any Git working tree (any `.git` entry at or above it), and outside the resolved folders of `--archive` and `--expected`.
-- `--prefix` is owned by the running user and is not writable by group or others. Each folder above it is owned by that user or root, and is not writable by others unless it has the sticky bit.
+- Without [`--owner root`](#the-option---owner-root), `--prefix` is owned by the running user and is not writable by group or others. Each folder above it is owned by that user or root, and is not writable by others unless it has the sticky bit.
 - No option takes a digest for the archive, a path to skip, a registry or a component to substitute. An option is given once, as `--name value` or `--name=value`.
 - It reaches no network and reads no registry, GitHub or GHCR. It does not fetch the archive: the caller fetches it, as a Consumer would, and passes the file.
 - It runs on Linux. It reads and holds no secret. Apart from `PATH`, it reads no environment variable. So its temporary folders are made under a fixed `/tmp`, never `TMPDIR`.
 - It uses Node built-ins only. From the builder it imports `readArchive`, `compareArchive`, `manifestProblem` and `serialise`, and from the CLI it imports only `problems` in `cli/src/harness/custom/schema.mjs`, which has no imports of its own. It never imports or runs code from the archive or the install.
 
 The issue lets the verifier import only `readArchive`, `compareArchive`, `manifestProblem` and `serialise` from the builder. The builder exports neither `DEP_FIELDS` nor `HOOKS`, and it does not export its emptying of filter drivers before `git status`. So the verifier keeps its own copies of both lists, and writes the driver parse and the emptying in full. `scripts/verify-cli-package.static.test.mjs` parses both sources and fails unless the lists are equal, or if it cannot find or parse either one.
+
+## The option `--owner root`
+
+`check --owner root` is for a [local host](host-package.md), where the install belongs to no account that runs it. It takes no other value, and `install` has no such option. Without it nothing below changes.
+
+With it, step 1 uses another rule in place of "owned by the running user": the account is an ordinary one that holds no capability, and `--prefix`, the verifier's own checkout and the found `node`, `npm` and `git`, with every folder above them and all that a folder holds, belong to root and cannot be written by this account ([who may change it](host-package.md#who-may-change-it)). A breach is `prefix-permissions`. Where the checkout meets the rule, `git` gets `-c safe.directory=<the checkout>` for it. The result line has no new key.
 
 ## The expected identity
 
@@ -198,6 +204,7 @@ Every fixture is made up, every credential is a dummy, and npm runs offline on a
 | `scripts/verify-cli-package-archive.int.test.mjs`   | every condition of rows 5 to 8, one test per dependency field and install hook                                                                                                                                                                                                                                                                                                                       |
 | `scripts/verify-cli-package-mutations.int.test.mjs` | rows 9 and 10: each change to an install after `install` makes `check` refuse, and row 9 comes first                                                                                                                                                                                                                                                                                                 |
 | `scripts/verify-cli-package-commit.int.test.mjs`    | a filter driver and an fsmonitor program in the verifier's own checkout never run; `verifier.commit` is `null`, and the run still passes, when it cannot be read safely                                                                                                                                                                                                                              |
+| `scripts/verify-cli-package-root.int.test.mjs`      | `check --owner root`: each point of the rule alone, with made-up owners, and a checkout of another owner                                                                                                                                                                                                                                                                                             |
 
 Each refusal test checks the exit, the reason, that the prefix holds no package root after rows 1 to 7, that no temporary folder of the verifier is left, and that the dummy credential in the verifier's environment appears in no output.
 

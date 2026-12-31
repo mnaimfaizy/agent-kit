@@ -212,7 +212,7 @@ After a kill the next call repeats the request with the same facts. The Checkpoi
 
 ## No package check on this path
 
-Nothing checks the installed Kit here: not before the engine reads the model's key, and not before the publisher's account reads the App's key and the identities. That departs from [ADR 0076](../adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 6 while the path is dormant. The confidential workflow is another path: it [installs and checks an approved release](workflow-publication.md#the-checks-of-the-cli), and that says nothing about a host. Before any real use the check must stand before the first secret on both accounts.
+Nothing checks the installed Kit here: not before the engine reads the model's key, and not before the publisher's account reads the App's key and the identities. That departs from [ADR 0076](../adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 6 while the path is dormant. The confidential workflow is another path: it [installs and checks an approved release](workflow-publication.md#the-checks-of-the-cli), and that says nothing about a host. Before any real use the check must stand before the first secret on both accounts. A [tool that checks the package on a host](host-package.md) exists, but nothing calls it yet, so this stays true.
 
 Setting up the accounts, the group, the service, the folders, the App and the keys is not part of this either.
 

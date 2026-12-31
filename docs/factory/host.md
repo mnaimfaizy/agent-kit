@@ -116,3 +116,198 @@ Neither has run the engine for a proving. They use the same three parts: a servi
 - **Windows.** A scheduled task (Task Scheduler) that runs the command at start-up and every minute after it ends, as a user that can run Docker, with the secrets as the task's user environment variables (or a 1Password service account). The engine asks the OS for nothing on Windows: set the power plan to never sleep.
 
 Report what you find on either, with the engine's log, so a recipe can be proven.
+
+## Confidential audits: the administrator's set-up
+
+**The path this sets up is dormant.** In this build [Reporting eligibility](../design/reporting-eligibility.md) refuses every confidential audit before a sandbox or a model starts, so nothing is handed over to a [second account](../design/local-publication.md), and `publish-local` refuses every call. The checks around each audit and each delivery do not exist yet: what follows checks the CLI when the engine or the publisher starts, and nothing calls it but the units below. Nothing here was run on a real host. A repository without a confidential policy needs none of it, and the recipe above stays as it is.
+
+It puts a [checked CLI package](../design/host-package.md) in one place that only root can change, and starts both programs through the tool there. It does not set up the two accounts, their group, the shared folders, the App or the keys ([local publication](../design/local-publication.md#two-accounts)).
+
+**Every command that makes something in the place runs as root under umask `022`**, so that each folder is mode `0755` and both accounts can read it. Below, `ENGINE` and `PUBLISHER` stand for the two account names.
+
+### What a computer that looks right can fail on
+
+The tool wants `node`, `npm` and `git`, as each account's `PATH` finds them, to belong to root with every folder above them, and no other account able to write them ([the rule](../design/host-package.md#who-may-change-it)).
+
+- **A Node.js in a user's folder**, such as one from a version manager, is refused.
+- **A `/usr/local` that its group can write** is refused for everything below it. `ls -ld /usr/local /usr/local/bin` must show no `w` for group or others.
+- **A Node.js archive unpacked as root with the archive's owner kept** leaves files that belong to another account. Unpack with `tar --no-same-owner`.
+
+`git` must be 2.41 or later.
+
+### 1. The clone, at the verifier commit
+
+The verifier commit is the one the approval names. It has to hold `scripts/host-package.mjs`.
+
+```bash
+sudo install -d -m 755 /opt/agent-kit-confidential /opt/agent-kit-confidential/approval /opt/agent-kit-confidential/packages
+sudo sh -c 'umask 022 && git clone https://github.com/mnaimfaizy/agent-kit.git /opt/agent-kit-confidential/agent-kit'
+sudo sh -c 'umask 022 && git -C /opt/agent-kit-confidential/agent-kit checkout --detach VERIFIER_COMMIT'
+```
+
+The clone must also hold the commit of the approved package. A release's is there through its tag. A candidate's may be on a branch that the clone does not have:
+
+```bash
+sudo sh -c 'umask 022 && git -C /opt/agent-kit-confidential/agent-kit fetch origin CANDIDATE_COMMIT:refs/agent-kit/candidate'
+```
+
+### 2. The approval
+
+**A release.** Copy its set into the place:
+
+```bash
+sudo sh -c 'umask 022 && cp -r --no-preserve=mode,ownership SET_FOLDER/. /opt/agent-kit-confidential/approval/'
+```
+
+Then compare the copy in the place with the published set, as yourself, from a second, fresh and full clone at `main`, since the clone in the place is older than the set. `mktemp -d` makes a folder that no other account can have made first:
+
+```bash
+main=$(mktemp -d) && git clone https://github.com/mnaimfaizy/agent-kit.git "$main" && node "$main/scripts/release-approval.mjs" check /opt/agent-kit-confidential/approval --published "$main/release-approvals/VERSION"
+```
+
+A passed comparison exits 0 and prints `equal to the folder at <that folder>/release-approvals/VERSION (working tree)`. On anything else, remove what you copied.
+
+**A candidate.** Copy its Candidate manifest, and write your [Host candidate approval](../design/host-package.md#the-approval) beside it, with your own values:
+
+```bash
+sudo sh -c 'umask 022 && cp --no-preserve=mode,ownership CANDIDATE_MANIFEST /opt/agent-kit-confidential/approval/manifest.json'
+sha256sum /opt/agent-kit-confidential/approval/manifest.json
+```
+
+```bash
+sudo sh -c 'umask 022 && node --input-type=module -e "
+import { serialise } from \"/opt/agent-kit-confidential/agent-kit/scripts/candidate-manifest.mjs\";
+process.stdout.write(serialise({
+  version: 1,
+  kind: \"host-candidate-approval\",
+  manifest_sha256: \"MANIFEST_SHA256\",
+  verifier_commit: \"VERIFIER_COMMIT\",
+  approver: \"YOUR_GITHUB_LOGIN\",
+  approved: \"2026-01-01T00:00:00Z\",
+  expires: \"2026-01-15T00:00:00Z\",
+  state: \"approved\",
+}));
+" > /opt/agent-kit-confidential/approval/host-candidate.json'
+```
+
+**A candidate's approval ends after 14 days at most.** From then on both units refuse at every start, so this engine runs no Stage at all, until a new approval is there.
+
+**Judge it in full**, with the history:
+
+```bash
+sudo node /opt/agent-kit-confidential/agent-kit/scripts/host-package.mjs approve-check
+```
+
+### 3. The package
+
+The archive is installed into a folder named by the SHA-256 of the expected identity, with the verifier's `install`, not with the binding tool's `prepare`. Run the lines for your kind of approval.
+
+**A release.** The expected identity is `approval/expected.json`. Fetch the archive as yourself:
+
+```bash
+npm pack @mnaimfaizy/agent-kit@VERSION
+sha256sum /opt/agent-kit-confidential/approval/expected.json
+```
+
+```bash
+sudo sh -c 'umask 022 && mkdir -m 755 /opt/agent-kit-confidential/packages/EXPECTED_SHA256 && node /opt/agent-kit-confidential/agent-kit/scripts/verify-cli-package.mjs install --expected /opt/agent-kit-confidential/approval/expected.json --expected-sha256 EXPECTED_SHA256 --archive ARCHIVE --prefix /opt/agent-kit-confidential/packages/EXPECTED_SHA256'
+```
+
+**A candidate.** The expected identity is `approval/manifest.json`. Its archive is not published: it is the `.tgz` file that [`candidate-manifest.mjs build`](../design/candidate-manifest.md#the-commands) wrote beside that manifest, so get it from whoever built the manifest. An archive from `reproduce` serves only when it prints `archive digest: same`.
+
+```bash
+sha256sum /opt/agent-kit-confidential/approval/manifest.json
+```
+
+```bash
+sudo sh -c 'umask 022 && mkdir -m 755 /opt/agent-kit-confidential/packages/EXPECTED_SHA256 && node /opt/agent-kit-confidential/agent-kit/scripts/verify-cli-package.mjs install --expected /opt/agent-kit-confidential/approval/manifest.json --expected-sha256 EXPECTED_SHA256 --archive ARCHIVE --prefix /opt/agent-kit-confidential/packages/EXPECTED_SHA256'
+```
+
+### 4. Check as each account, the way the unit runs
+
+```bash
+sudo systemd-run --uid=ENGINE --pipe --wait --collect /usr/bin/env node /opt/agent-kit-confidential/agent-kit/scripts/host-package.mjs check
+sudo systemd-run --uid=PUBLISHER --pipe --wait --collect /usr/bin/env node /opt/agent-kit-confidential/agent-kit/scripts/host-package.mjs check
+```
+
+Each must print one line of JSON. Do not judge this from a desktop login: such a session may hold a capability of its own, which the tool refuses as `account` ([`pam_systemd`](https://www.freedesktop.org/software/systemd/man/latest/pam_systemd.html) gives a regular user on a local seat `CAP_WAKE_ALARM` by default).
+
+### 5. The secrets and two system units
+
+The engine's secrets are in a file of its own account, mode `0600`, one `NAME=value` a line, without quotes. The allowed names and forms are in [the design page](../design/host-package.md#engine-and-publisher). **No unit has an `EnvironmentFile` with a secret.** Settings that are no secret are `Environment=` lines.
+
+**A computer that already runs the user unit above** has to stop using it first. As the account that runs it:
+
+```bash
+systemctl --user disable --now agent-kit-factory.timer
+systemctl --user stop agent-kit-factory.service
+```
+
+Once the new file of secrets is in place, and any setting in `~/.config/agent-kit-factory/env` that is no secret is an `Environment=` line of the new unit, remove that file. Otherwise an unchecked engine can go on.
+
+**Both units are system units that belong to root** and name their account with `User=`. A user unit belongs to the account it runs as, which could take the tool out of it.
+
+The units name two files that this page does not make: `/etc/agent-kit-confidential/host.json`, [the host's settings](../design/local-publication.md#the-hosts-settings), and the publisher's `settings.json`, [its settings](../design/local-publication.md#its-settings).
+
+`/etc/systemd/system/agent-kit-engine.service`:
+
+```ini
+[Unit]
+Description=Agent-kit Factory, checked Orchestrate engine: one sweep
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=exec
+User=ENGINE
+WorkingDirectory=/home/ENGINE/factory/app
+UMask=0022
+Environment=AGENT_KIT_CONFIDENTIAL_HOST=/etc/agent-kit-confidential/host.json
+ExecStart=/usr/bin/env node /opt/agent-kit-confidential/agent-kit/scripts/host-package.mjs engine --environment /home/ENGINE/.config/agent-kit-factory/secrets -- --repo OWNER/NAME --once
+# The stop goes to the tool, which passes it on once.
+KillMode=mixed
+# The drain (10 minutes), the removal of the sandboxes and the checks.
+TimeoutStopSec=20min
+```
+
+`/etc/systemd/system/agent-kit-publisher.service`:
+
+```ini
+[Unit]
+Description=Agent-kit publisher, checked: the open requests
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=PUBLISHER
+UMask=0022
+ExecStart=/usr/bin/env node /opt/agent-kit-confidential/agent-kit/scripts/host-package.mjs publisher -- --settings /home/PUBLISHER/.config/agent-kit-publisher/settings.json
+KillMode=mixed
+# The publisher's 35 minutes (its own limit and the token) and the checks.
+TimeoutStopSec=40min
+```
+
+One timer for each, also root's, as `/etc/systemd/system/agent-kit-engine.timer` and `agent-kit-publisher.timer`:
+
+```ini
+[Unit]
+Description=Start it again a minute after it ends
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now agent-kit-engine.timer agent-kit-publisher.timer
+```
+
+The engine runs `--once`, so it is checked at each start. `sudo journalctl -u agent-kit-engine.service` shows a refusal as one line, `host-package: refused <reason>: <detail>`. In this build the publisher's unit ends with `security publish-local: refused` each time, as it must.
+
+What `KillMode=mixed` does to a tool that is killed is in [Stops](../design/host-package.md#stops).
