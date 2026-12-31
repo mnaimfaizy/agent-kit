@@ -215,6 +215,15 @@ glab api --paginate --output ndjson "projects/:id/merge_requests/<mr>/discussion
 
 One JSON line for each thread still open: a discussion with a note that can be resolved (`resolvable`) and is not (`resolved` false). Plain comments and system notes are not resolvable, so they are not listed. A thread an automatic reviewer opened counts like any other. `requested_changes` in `detailed_merge_status` says a reviewer has asked for changes; it is shown with the threads, since it can come with none.
 
+### `pull-comments`
+
+```bash
+set -o pipefail
+glab api --paginate --output ndjson "projects/:id/merge_requests/<mr>/notes?per_page=100" | jq -c 'select(.system | not) | {id, body, user: .author.username}'
+```
+
+One JSON line for each note of the merge request, oldest first, system notes left out (GitLab lists them among the others). Step 9 takes the one whose first line is `<!-- qa-report -->`, saves its `body` to a file and runs `report.mjs summary` on it. A command that fails is no list, and its empty output is not a merge request with no QA Report: say so, and count the claim as unchecked.
+
 ### `commit-checks`
 
 Run in `bash`, with `jq`:

@@ -358,11 +358,11 @@ const reference = [
     "what must you change together?",
     `          <h4>Contract 1: the plan file</h4>
 ${list([
-  `A plan's first line is its marker, such as ${c(MARKER)}. It matches ${c("/^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/")}. ${r([QAD + ":1823"])}`,
-  `The formats read are ${cs(M.planFormatsRead.map(String))}; the composer writes ${c("format=" + M.planFormatWritten)}, the last of them. ${r([QAD + ":1735", QAD + ":1737"])}`,
+  `A plan's first line is its marker, such as ${c(MARKER)}. It matches ${c("/^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/")}. ${r([QAD + ":1824"])}`,
+  `The formats read are ${cs(M.planFormatsRead.map(String))}; the composer writes ${c("format=" + M.planFormatWritten)}, the last of them. ${r([QAD + ":1736", QAD + ":1738"])}`,
   `A copy refuses any other ${c("format")}, and a field in a plan older than the field. ${r([QAN + ":31"])}`,
   `The plan has nine ${c("##")} sections, in a fixed order, and no other. ${r([QAN + ":9-21"])}`,
-  `${cs(M.planSharedFiles)} are owned by ${c("qa-plan")}; ${c("manual-qa")} carries byte-identical copies, and a contract test fails when either pair differs. ${r([SHT + ":16", A3 + ":7"])}`,
+  `${cs(M.planSharedFiles)} are owned by ${c("qa-plan")}; ${c("manual-qa")} carries byte-identical copies, and a contract test fails when any copy differs. ${r([SHT + ":16", A3 + ":7"])}`,
   `A change to the plan format or the config reader is made in ${c("qa-plan")} and copied into ${c("manual-qa")} in the same change. ${r([A3 + ":19"])}`,
   `One config file, the first of ${cs(["qa.config.yml", "qa.config.yaml", "qa.config.json"])} present, has the top keys ${cs(["working_dir", "plan", "hazards", "run", "report"])}. ${r([QAD + ":14-21"])}`,
   `A mistake in ${c("run:")} never stops ${c("qa-plan")}, and one in ${c("plan:")} never stops ${c("manual-qa")}. ${r([QAD + ":565-566"])}`,
@@ -387,9 +387,9 @@ ${list([
     `${list([
       `The Surfaces are ${cs(M.planSurfaces)}. ${r([QAD + ":64"])}`,
       `${c("run.surface")} in the config may be one Surface or a list of them. ${r([QAD + ":587", QAD + ":590"])}`,
-      `The ${c("Observes:")} values are ${cs(M.planObservesValues)}. ${r([QAD + ":1671-1679"])}`,
-      `The ${c("Capture:")} values are ${cs(M.planCaptureValues)}. ${r([QAD + ":1693"])}`,
-      `With no ${c("Capture:")}, a scenario keeps ${c("transcript")} on ${c("api")} and ${c("screenshot")} elsewhere. ${r([QAD + ":2591"])}`,
+      `The ${c("Observes:")} values are ${cs(M.planObservesValues)}. ${r([QAD + ":1672-1680"])}`,
+      `The ${c("Capture:")} values are ${cs(M.planCaptureValues)}. ${r([QAD + ":1694"])}`,
+      `With no ${c("Capture:")}, a scenario keeps ${c("transcript")} on ${c("api")} and ${c("screenshot")} elsewhere. ${r([QAD + ":2592"])}`,
       `A scenario drives its effective surface: its own ${c("Surface:")}, else the Run brief's. ${r([MQ + ":186"])}`,
       `One driver runs a whole scenario; with no driver that observes every value it lists, the scenario is left for a person before the stack starts. ${r([MQ + ":205"])}`,
     ])}

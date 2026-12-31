@@ -395,3 +395,30 @@ describe("trackers/gitlab.md: the merge request operations", () => {
     assert.ok(!/\*\*`closed_by` after the merge\.\*\* That `closed_by` still lists/.test(check));
   });
 });
+
+describe("`pull-comments`: the posted QA Report comment step 9 reads", () => {
+  const skill = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
+
+  it("is a read, and step 9 reads the QA comment through it, not through `gh`", () => {
+    assert.equal(kind("pull-comments"), "read");
+    assert.match(skill, /reads the posted comment itself \(operation `pull-comments`/);
+    assert.ok(!skill.includes("reads the posted comment itself (`gh`)"));
+    assert.ok(!LIST.includes("the QA steps among them, still uses `gh`"));
+  });
+
+  it("gives `{id, body, user}` on GitHub from the pull request's comments", () => {
+    const github = section("github.md", "pull-comments");
+    assert.match(github, /issues\/<pr>\/comments/);
+    assert.match(github, /\{id, body, user: \.user\.login\}/);
+    assert.match(github, /<!-- qa-report -->/);
+  });
+
+  it("gives `{id, body, user}` on GitLab from the merge request's notes, system notes out, and a failed read no list", () => {
+    const gitlab = section("gitlab.md", "pull-comments");
+    assert.match(gitlab, /set -o pipefail/);
+    assert.match(gitlab, /merge_requests\/<mr>\/notes/);
+    assert.match(gitlab, /select\(\.system \| not\)/);
+    assert.match(gitlab, /\{id, body, user: \.author\.username\}/);
+    assert.match(gitlab, /A command that fails is no list/);
+  });
+});

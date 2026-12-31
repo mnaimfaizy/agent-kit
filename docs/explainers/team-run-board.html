@@ -2132,6 +2132,7 @@ tickets each teammate built · time parked on a teammate's ticket · takeovers �
               <tr><td><code>pull-merge-state</code></td><td>read</td><td>The pull request's merge state against the Base branch, as one of four results: `behind`, `not-known`, `no-change` or `unrecognised`. An `unrecognised` value holds the row and is shown to the person.</td></tr>
               <tr><td><code>pull-threads</code></td><td>read</td><td>The open review threads of a pull request, an automatic reviewer's included.</td></tr>
               <tr><td><code>commit-checks</code></td><td>read</td><td>The CI results of one commit, saved to a file as the tracker gives them: what `relay.mjs check` reads, and what step 10 reads for the checks of a head.</td></tr>
+              <tr><td><code>pull-comments</code></td><td>read</td><td>The comments of a pull request, as one `{id, body, user}` line each, system notes left out: where step 9 finds a QA Report comment's header.</td></tr>
             </tbody>
           </table></div>
           <p class="refs">Refs: <code>skills/orchestrate/TRACKERS.md:5-23</code></p>
@@ -4652,7 +4653,8 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
     "pull-closes": "read",
     "pull-merge-state": "read",
     "pull-threads": "read",
-    "commit-checks": "read"
+    "commit-checks": "read",
+    "pull-comments": "read"
   },
   "rowMarkerPrefix": "\u003c!-- orchestrate:shared-board-row ",
   "fineToCoarseState": {
@@ -4796,7 +4798,8 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
     "pull-closes": "Whether a pull request's description closes a given ticket.",
     "pull-merge-state": "The pull request's merge state against the Base branch, as one of four results: `behind`, `not-known`, `no-change` or `unrecognised`. An `unrecognised` value holds the row and is shown to the person.",
     "pull-threads": "The open review threads of a pull request, an automatic reviewer's included.",
-    "commit-checks": "The CI results of one commit, saved to a file as the tracker gives them: what `relay.mjs check` reads, and what step 10 reads for the checks of a head."
+    "commit-checks": "The CI results of one commit, saved to a file as the tracker gives them: what `relay.mjs check` reads, and what step 10 reads for the checks of a head.",
+    "pull-comments": "The comments of a pull request, as one `{id, body, user}` line each, system notes left out: where step 9 finds a QA Report comment's header."
   }
 }
 </script>

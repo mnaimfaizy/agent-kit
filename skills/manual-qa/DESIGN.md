@@ -108,7 +108,7 @@ Two things stay out of the run's control, and the report says so. The API may ch
 
 ## The best build check available
 
-A plan is about one head. A run against a newer build passes or fails scenarios the plan never described. `gh` gives the pull request's current head, the strongest check; a version endpoint gives what the build says it is; with neither, the run goes on but the report says so first, so no reader takes it for a verified run.
+A plan is about one head. A run against a newer build passes or fails scenarios the plan never described. The tracker's CLI (`gh`, or `glab` on GitLab) gives the pull request's current head, the strongest check; a version endpoint gives what the build says it is; with neither, the run goes on but the report says so first, so no reader takes it for a verified run.
 
 ## Stop only what you started
 
@@ -198,7 +198,7 @@ It is built from the saved records and recordings, never by running anything aga
 
 ## Posting is a second step
 
-The report is a self-contained Markdown file in a gitignored folder, ready to post anywhere, and it is always written: a team on another tracker, or a person with no `gh` access, still has the whole result. Posting it to GitHub is outward-facing, so it waits until the person has seen the results and said yes. It goes where the plan went, so the people who read the plan find its results beside it. On a pull request it is one comment found by its `<!-- qa-report -->` marker and edited on each re-run: a second comment would leave readers to work out which run is current.
+The report is a self-contained Markdown file in a gitignored folder, ready to post anywhere, and it is always written: a team on another tracker, or a person with no `gh` or `glab` access, still has the whole result. Posting it to the pull request's tracker is outward-facing, so it waits until the person has seen the results and said yes. It goes where the plan went, so the people who read the plan find its results beside it. On a pull request it is one comment found by its `<!-- qa-report -->` marker and edited on each re-run: a second comment would leave readers to work out which run is current. On GitLab the same comment is a merge request note, and three facts of that tracker shape the steps: a note whose line starts with `/` runs as a quick action and loses that line, so `note.mjs` refuses the text before it is sent; a Maintainer can edit another person's note, so the run edits only its own, as it does on GitHub; and uploads are not supported, so the evidence stays local and the run says so.
 
 ## The post is a short summary, and the report stays local
 

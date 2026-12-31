@@ -126,6 +126,12 @@ export const OPS = {
       "The CI results of one commit, saved to a file as the tracker gives them: what `relay.mjs check` reads, and what step 10 reads for the checks of a head.",
     refs: [TRK + ":23"],
   },
+  "pull-comments": {
+    kind: "read",
+    gives:
+      "The comments of a pull request, as one `{id, body, user}` line each, system notes left out: where step 9 finds a QA Report comment's header.",
+    refs: [TRK + ":24"],
+  },
 };
 
 // ---- the row comment, as TEAM.md's form gives it, filled for the scenario (illustrative values)
@@ -1688,6 +1694,7 @@ export const MANIFEST = {
     "pull-merge-state": "read",
     "pull-threads": "read",
     "commit-checks": "read",
+    "pull-comments": "read",
   },
   rowMarkerPrefix: "<!-- orchestrate:shared-board-row ",
   fineToCoarseState: {

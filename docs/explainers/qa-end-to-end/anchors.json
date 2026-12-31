@@ -293,7 +293,7 @@
     },
     "scripts/qa-shared-files-contract.static.test.mjs:16": {
       "file": "scripts/qa-shared-files-contract.static.test.mjs",
-      "start": "const SHARED = [\"ANATOMY.md\", \"adapter.mjs\"];"
+      "start": "const SHARED = [\"ANATOMY.md\", \"adapter.mjs\", \"note.mjs\"];"
     },
     "skills/manual-qa/adapter.mjs:1000": {
       "file": "skills/manual-qa/adapter.mjs",
@@ -447,7 +447,7 @@
     },
     "skills/manual-qa/SKILL.md:12": {
       "file": "skills/manual-qa/SKILL.md",
-      "start": "A user-invoked run skill. It takes a **QA Plan** that the `qa-plan` skill wrote, runs each scenario as written against a local **QA Stack** (`target: stack`), whose app may call a hosted [Shared API](#a-shared-api), or a hosted test environment someone else deployed (`target: url`), and writes a **QA Report**: one row per scenario, graded with one of five results under one of three headlines, with its evidence. On a `stack` target, a fix scenario also runs at the merge-base first, on the same QA Stack, so the report shows Before beside After. It composes nothing. The report is a file the person hands on; posting it to GitHub, and uploading the QA Artifacts the person picks, are an extra step taken only on their yes."
+      "start": "A user-invoked run skill. It takes a **QA Plan** that the `qa-plan` skill wrote, runs each scenario as written against a local **QA Stack** (`target: stack`), whose app may call a hosted [Shared API](#a-shared-api), or a hosted test environment someone else deployed (`target: url`), and writes a **QA Report**: one row per scenario, graded with one of five results under one of three headlines, with its evidence. On a `stack` target, a fix scenario also runs at the merge-base first, on the same QA Stack, so the report shows Before beside After. It composes nothing. The report is a file the person hands on; posting it to the pull request's tracker (GitHub, or GitLab), and uploading the QA Artifacts the person picks, are an extra step taken only on their yes."
     },
     "skills/manual-qa/SKILL.md:121-133": {
       "file": "skills/manual-qa/SKILL.md",
@@ -566,11 +566,11 @@
     },
     "skills/manual-qa/SKILL.md:518": {
       "file": "skills/manual-qa/SKILL.md",
-      "start": "Ask whether to post the results, saying where they would go. Post nothing without a yes; on a no, the run ends here. Without `gh` access (`gh auth status` fails), say so and stop: the report file is the result. Run every `gh` command from the repository root, write every file this step needs (`<tmp>` below) in the system's temporary directory, and delete them when done."
+      "start": "Ask whether to post the results, saying where they would go. Post nothing without a yes; on a no, the run ends here. Without `gh` access (`gh auth status` fails), or on GitLab without `glab` signed in (`glab auth status` fails), say so and stop: the report file is the result. Run every tracker command from the repository root, write every file this step needs (`<tmp>` below) in the system's temporary directory, and delete them when done."
     },
     "skills/manual-qa/SKILL.md:533": {
       "file": "skills/manual-qa/SKILL.md",
-      "start": "`<login>` is who posts: `gh api user --jq .login`. `report` is `update` with the `id` of the person's own report comment, or `create`. A report comment someone else wrote is never edited, since they could change it after the run: `others` names each one, for the person to look at. `planIssue` is the issue the `<!-- qa-plan-link -->` comment names, or `null`. For `tracker-issue` with no `planIssue`, the plan's issue cannot be found: offer the pull request comment instead."
+      "start": "`<login>` is who posts (operation `viewer`). A read that fails is no list, and an empty list from a failed read is not a list with no report comment in it: stop and post nothing. On GitLab the list holds the merge request's notes without its system notes, each as `{id, body, user}` (`user` is the note's author's `username`); only the person's own note is edited, though a Maintainer could edit another's. `report` is `update` with the `id` of the person's own report comment, or `create`. A report comment someone else wrote is never edited, since they could change it after the run: `others` names each one, for the person to look at. `planIssue` is the issue the `<!-- qa-plan-link -->` comment names, or `null`. For `tracker-issue` with no `planIssue`, the plan's issue cannot be found: offer the pull request comment instead."
     },
     "skills/manual-qa/SKILL.md:537-559": {
       "file": "skills/manual-qa/SKILL.md",
@@ -737,28 +737,28 @@
       "start": "/** Lookup order: the first file present is the config (ADAPTER.md). */",
       "end": "export const TOP_KEYS = /** @type {const} */ ([\"working_dir\", \"plan\", \"hazards\", \"run\", \"report\"]);"
     },
-    "skills/qa-plan/adapter.mjs:1671-1679": {
+    "skills/qa-plan/adapter.mjs:1672-1680": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const OBSERVES = /** @type {const} */ ([",
       "end": "]);"
     },
-    "skills/qa-plan/adapter.mjs:1693": {
+    "skills/qa-plan/adapter.mjs:1694": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const CAPTURES = /** @type {const} */ ([\"screenshot\", \"video\", \"transcript\", \"none\"]);"
     },
-    "skills/qa-plan/adapter.mjs:1735": {
+    "skills/qa-plan/adapter.mjs:1736": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const FORMATS = /** @type {const} */ ([1, 2, 3, 4, 5]);"
     },
-    "skills/qa-plan/adapter.mjs:1737": {
+    "skills/qa-plan/adapter.mjs:1738": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const FORMAT = FORMATS.at(-1);"
     },
-    "skills/qa-plan/adapter.mjs:1823": {
+    "skills/qa-plan/adapter.mjs:1824": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "const MARKER = /^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/;"
     },
-    "skills/qa-plan/adapter.mjs:1901": {
+    "skills/qa-plan/adapter.mjs:1902": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "const flag = (kind) => problems.push(`line ${n + 1}: looks like ${kind}; ${NO_CREDENTIALS}`);"
     },
@@ -770,7 +770,7 @@
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const DEFAULT_HOLDS = Object.freeze([\"local\"]);"
     },
-    "skills/qa-plan/adapter.mjs:2591": {
+    "skills/qa-plan/adapter.mjs:2592": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "const defaultCapture = surface === \"api\" ? \"transcript\" : \"screenshot\";"
     },

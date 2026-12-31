@@ -689,7 +689,7 @@ test("a `Review:` box runs nothing, is never a result, and is listed for a perso
   // Skipping step 5 skips the version endpoint: without `gh`, the build is not verified.
   assert.match(
     flat,
-    /Skipping step 5 skips step 3's version endpoint, so unless `gh` verified the build, the report's \*\*Build check:\*\* is `not verified` and it opens with \*\*build not verified against plan\*\*/,
+    /Skipping step 5 skips step 3's version endpoint, so unless the tracker verified the build, the report's \*\*Build check:\*\* is `not verified` and it opens with \*\*build not verified against plan\*\*/,
   );
   assert.match(
     flat,

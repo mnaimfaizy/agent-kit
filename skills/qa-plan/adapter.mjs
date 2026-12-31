@@ -1164,7 +1164,7 @@ const roleValuesNote = (question) =>
  * @param {{brief: {target: string | null, surface: string | null, roles: string[]}, scenarios?: {id: string, surface: string | null, sessions?: {id: string}[], creates?: string[]}[]} | null} [plan]
  *   a plan `validatePlan` read with no problems; every session id that is a role
  *   must be declared, and a Scenario account need not be. A plan with no
- *   scenarios needs nothing, and is told only `gh` can check its build
+ *   scenarios needs nothing, and is told only the tracker's CLI (`gh`, or `glab` on GitLab) can check its build
  * @param {(() => {chromium: boolean, ffmpeg: boolean}) | null} [tools] detects the `web`
  *   driver's tools, called only when a scenario drives `web`; without it, no tool notes
  * @param {Record<string, string>} [typed] each `run.hosts` entry's host, as the QA person typed it, by name
@@ -1211,12 +1211,13 @@ export function runReadiness(
   const needs = [];
   const notes = [];
   if (path === null) notes.push(`no ${CONFIG_FILES.join(" / ")} at the repository root`);
+  const trackerCli = config.plan?.tracker === "gitlab" ? "glab" : "gh";
   // A plan with no scenarios drives nothing and starts nothing: it needs no target,
   // surface, roles or stack. Its run never reaches the address, so it reads no version
-  // endpoint either, and only `gh` can check its build.
+  // endpoint either, and only the tracker's CLI can check its build.
   if (Array.isArray(plan?.scenarios) && plan.scenarios.length === 0) {
     notes.push(
-      "a plan with no scenarios reads no version endpoint: without `gh` access the build cannot be " +
+      `a plan with no scenarios reads no version endpoint: without \`${trackerCli}\` access the build cannot be ` +
         "checked against the plan's head, and the report opens with **build not verified against plan**",
     );
     return { ready: true, needs, notes, run: effective };
@@ -1377,7 +1378,7 @@ export function runReadiness(
     );
   if (!present(run.version_endpoint) && !brief?.versionEndpoint)
     notes.push(
-      "no `run.version_endpoint`: without `gh` access the build cannot be checked against the plan's head",
+      `no \`run.version_endpoint\`: without \`${trackerCli}\` access the build cannot be checked against the plan's head`,
     );
   // The `web` driver's tools, and the Storyboard's Chromium on every screen surface, are
   // optional: each note says what the run loses without one.

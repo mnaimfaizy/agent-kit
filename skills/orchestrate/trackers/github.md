@@ -170,6 +170,14 @@ gh api graphql --paginate -f query='query($endCursor: String) { repository(owner
 
 One JSON line for each review thread not yet resolved, with its first comment's author, link and text. A thread an automatic reviewer opened counts like any other.
 
+### `pull-comments`
+
+```bash
+gh api --paginate "repos/<owner>/<repo>/issues/<pr>/comments" --jq '.[] | {id, body, user: .user.login}'
+```
+
+One JSON line for each comment of the pull request, oldest first. Step 9 takes the one whose first line is `<!-- qa-report -->`, saves its `body` to a file and runs `report.mjs summary` on it. A command that fails is no list: say so, and count the claim as unchecked.
+
 ### `commit-checks`
 
 ```bash

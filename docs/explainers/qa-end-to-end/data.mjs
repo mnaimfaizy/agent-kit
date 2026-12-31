@@ -317,7 +317,7 @@ export const DATA = {
             { zone: "plan", key: "review", value: "[ ] Review: [local] docs/x.html …" },
             { zone: "compose", key: "check", value: "✓ adapter.mjs plan: exit 0" },
           ],
-          refs: [QP + ":206", QAD + ":1735", QAD + ":1823"],
+          refs: [QP + ":206", QAD + ":1736", QAD + ":1824"],
           detail: {
             shape:
               MARKER +
@@ -374,12 +374,13 @@ export const DATA = {
           id: "deliver-4",
           in: "plan",
           actor: "compose",
-          caption: "ANATOMY.md and adapter.mjs are byte-identical in both skills; CI checks.",
+          caption:
+            "ANATOMY.md, adapter.mjs and note.mjs are byte-identical in both skills; CI checks.",
           delta: [],
           refs: [SHT + ":16", A3 + ":7"],
           detail: {
-            shape: 'const SHARED = ["ANATOMY.md", "adapter.mjs"];',
-            note: "The two skills share no code at run time. The plan file is their only interface; the contract test fails when either pair differs.",
+            shape: 'const SHARED = ["ANATOMY.md", "adapter.mjs", "note.mjs"];',
+            note: "The two skills share no code at run time. The plan file is their only interface; the contract test fails when any copy differs.",
           },
         },
       ],
@@ -421,7 +422,7 @@ export const DATA = {
           actor: "runner",
           caption: "Reads formats 1–5; refuses any other, and a field newer than its format.",
           delta: [],
-          refs: [QAD + ":1735", QAN + ":31"],
+          refs: [QAD + ":1736", QAN + ":31"],
           detail: {
             shape:
               "FORMATS = [1, 2, 3, 4, 5]\nSurface:, Observes:          format=2 or later\nCapture:, Expected before:   format=3 or later\nStory:                       format=4 or later\nSetup step on api:           format=5 or later\nPlatform:, Device:, OS version:, App build:, Moves to the merge-base:   format=5 (mobile)",
@@ -433,7 +434,7 @@ export const DATA = {
           actor: "runner",
           caption: "A credential-shaped value in the plan stops the run.",
           delta: [],
-          refs: [QAD + ":1901", MQ + ":133"],
+          refs: [QAD + ":1902", MQ + ":133"],
           detail: {
             shape: "line <n>: looks like <kind>; <the no-credentials rule>",
           },
@@ -984,7 +985,7 @@ export const DATA = {
       shape:
         MARKER +
         "\nregex: /^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/\nformats read: [1, 2, 3, 4, 5]; the composer writes the last\nSurface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4; a Setup step on api, and the app under test (mobile): format=5",
-      refs: [QAD + ":1823", QAD + ":1735", QAN + ":31"],
+      refs: [QAD + ":1824", QAD + ":1736", QAN + ":31"],
     },
     "plan:sections": {
       title: "The nine sections, in order",
@@ -1147,7 +1148,7 @@ export const DATA = {
 export const MANIFEST = {
   planFormatsRead: [1, 2, 3, 4, 5],
   planFormatWritten: 5,
-  planSharedFiles: ["ANATOMY.md", "adapter.mjs"],
+  planSharedFiles: ["ANATOMY.md", "adapter.mjs", "note.mjs"],
   planSurfaces: ["web", "desktop", "mobile", "api"],
   planObservesValues: [
     "headers",
