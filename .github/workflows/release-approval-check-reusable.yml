@@ -51,6 +51,7 @@ jobs:
           readonly MAX_FILE=33554432
           readonly ID='[0-9a-f]{40}([0-9a-f]{24})?'
           readonly VERSION='[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+\.[0-9]+)?'
+          readonly BREAK=$'(\xc2\x85|\xe2\x80[\xa8\xa9])'
           readonly CALLS=' +uses: mnaimfaizy/agent-kit/\.github/workflows/'
           readonly CHECK='release-approval-check-reusable\.yml'
           readonly AUDIT='security-confidential-reusable\.yml'
@@ -85,15 +86,14 @@ jobs:
             listing="$work/$1-tree-$2$3"
             if [ -e "$listing" ]; then return; fi
             gh api --method GET "repos/${REPOSITORY[$1]}/git/trees/$2$3" > "$listing" || refuse read
-            whole="$(jq -s --arg id "$2" '
-              length == 1 and (.[0] |
-                .sha == $id and .truncated == false and (.tree | type == "array") and
+            whole="$(jq --arg id "$2" '
+              .sha == $id and .truncated == false and (.tree | type == "array") and
                 all(.tree[];
                   (.path | type == "string") and
                   (.mode | type == "string" and test("\\A[0-7]{6}\\z")) and
                   (.type | . == "blob" or . == "tree" or . == "commit") and
                   (.sha | type == "string" and test("\\A[0-9a-f]{40}([0-9a-f]{24})?\\z")) and
-                  (.type != "blob" or (.size | type == "number" and . >= 0 and . == floor))))
+                  (.type != "blob" or (.size | type == "number" and . >= 0 and . == floor)))
             ' "$listing")" || refuse read
             [ "$whole" = true ] || refuse read
           }
@@ -158,15 +158,18 @@ jobs:
           # Sets `line`: the version in the one line that calls a workflow,
           # `none`, or `other` for any other line that names it.
           line_in() { # file, workflow
-            local named comments
+            local named breaks comments
             count_lines "$1" -aicE "$2"
             named="$count"
-            # A YAML reader ends a comment at a lone carriage return.
+            # A YAML reader may end a line at each of these three, U+0085, U+2028
+            # and U+2029, or at a lone carriage return, and read a call after it.
+            count_lines "$1" -aicE "$2"$'[^\r]*'"$BREAK|$BREAK"$'[^\r]*'"$2"
+            breaks="$count"
             count_lines "$1" -aicE $'^ *#[^\r]*'"$2"$'[^\r]*\r?$'
             comments="$count"
             count_lines "$1" -acE "^$CALLS$2@v$VERSION\$"
             line=other
-            if [ "$named" -ne $((comments + count)) ] || [ "$count" -gt 1 ]; then return; fi
+            if [ "$breaks" -gt 0 ] || [ "$named" -ne $((comments + count)) ] || [ "$count" -gt 1 ]; then return; fi
             line=none
             if [ "$count" -eq 0 ]; then return; fi
             line="$(sed -nE "s|^$CALLS$2@v($VERSION)\$|\1|p" "$1")" || refuse read
@@ -194,7 +197,6 @@ jobs:
             ' "$listing" --args "${SET_FILES[@]}")" || refuse read
             if [ "$found" = none ]; then return; fi
             mapfile -t files <<< "$found"
-            [ "${#files[@]}" -eq "${#SET_FILES[@]}" ] || refuse read
             for found in "${files[@]}"; do
               [[ "$found" =~ ^$ID\ [0-9]{1,8}$ ]] || refuse read
             done

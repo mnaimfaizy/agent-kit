@@ -2,6 +2,8 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 
 import {
@@ -70,12 +72,21 @@ test("each call alone fails where the run would end at a note", async () => {
   });
 });
 
+test("a commit that names itself otherwise is refused", async () => {
+  const how = propose(world, BASE, { ...BASE, "other.txt": "a commit of its own" });
+  const path = join(world.answers, "own/git/commits", how.head);
+  const answer = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(path, JSON.stringify({ ...answer, sha: how.base }));
+  isRefused(await runCheck(world, how), "another commit");
+});
+
 test("a tree of another form is refused, wherever in it the fault lies", async () => {
   const faults = {
     "a name twice": ({ tree }) => tree.push(tree.find((one) => one.path === ".github")),
     "another id": (answer) => (answer.sha = "a".repeat(40)),
     "no word on whether it is whole": (answer) => delete answer.truncated,
     "a list in place of entries": (answer) => (answer.tree = { a: 1 }),
+    "an empty list of another kind": (answer) => (answer.tree = {}),
     "no list": (answer) => delete answer.tree,
     "no name": ({ tree }) => delete tree[0].path,
     "a number for a mode": ({ tree }) => (tree[0].mode = 100644),

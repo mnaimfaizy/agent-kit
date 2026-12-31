@@ -102,6 +102,40 @@ test("a call that a comment hides behind a lone carriage return is refused pin",
   );
 });
 
+for (const [name, sign] of Object.entries({
+  "U+0085": "\u0085",
+  "U+2028": "\u2028",
+  "U+2029": "\u2029",
+})) {
+  test(`a comment that names the workflow and holds ${name} is refused`, async () => {
+    const texts = (call, file) => [
+      `# made up${sign}${call}\n`,
+      `# ${file} made up${sign}x: y\n`,
+      `# ${file.toUpperCase()}${sign}\n`,
+    ];
+    for (const text of texts(CALL, NAME)) {
+      const after = { ...BASE, [AUDIT]: `on: x\n${text}`, ...set(world.approved) };
+      await refusedAs(world, "pin", propose(world, BASE, after));
+      const beside = { ...BASE, [AUDIT]: `${auditText(TAG)}${text}` };
+      await refusedAs(world, "pin", propose(world, BASE, beside));
+    }
+    const moved = callerText("v8.0.0");
+    const file = "release-approval-check-reusable.yml";
+    for (const text of texts(`    uses: ${KIT}/.github/workflows/${file}@v8.0.0`, file)) {
+      const after = { ...BASE, [CALLER]: `${moved}${text}` };
+      const before = { ...BASE, [CALLER]: `${callerText(CHECK)}${text}` };
+      await refusedAs(world, "caller", propose(world, before, after));
+    }
+    // One that names no workflow is any other comment.
+    const other = {
+      ...BASE,
+      [AUDIT]: `# made up${sign}x\n${auditText(TAG)}`,
+      ...set(world.approved),
+    };
+    await passesAs(world, ["compared"], propose(world, BASE, other));
+  });
+}
+
 test("a comment line may name the workflow, and is no call", async () => {
   const comments = [`# ${NAME}`, `   # ${CALL}`, `# é ${NAME.toUpperCase()}\r`, `#${NAME}`].join(
     "\n",
@@ -157,7 +191,7 @@ test("a line that comes or moves is judged with the set there, also an unchanged
     moved: line(V2),
     repaired: { [AUDIT]: auditText("main") },
     linked: { [AUDIT]: { link: "other.yml" } },
-    large: { [AUDIT]: Buffer.alloc(1024 * 1024 + 1, " ") },
+    large: { [AUDIT]: `${auditText(TAG)}#${" ".repeat(1024 * 1024)}` },
     twice: { [AUDIT]: `${auditText(TAG)}${CALL}\n` },
   };
   const moves = [];
@@ -212,7 +246,7 @@ test("the Caller may change in nothing but its tag", async () => {
   await refusedAs(world, "caller", propose(world, BASE, renamed));
   await refusedAs(world, "caller", propose(world, BASE, { ".github": { link: "x" } }));
   await refusedAs(world, "caller", propose(world, { "app.txt": "x" }, BASE));
-  for (const bad of [{ link: "x" }, "on: x\n", callerText("main")]) {
+  for (const bad of [{ link: "x" }, "on: x\n", callerText("main"), callerText("v")]) {
     await refusedAs(world, "caller", propose(world, { ...BASE, [CALLER]: bad }, BASE));
   }
 });
