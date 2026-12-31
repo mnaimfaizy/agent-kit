@@ -4,7 +4,7 @@
 //   node relay.mjs check --pr <n> --failing-head <sha> --pr-head <sha> --repo <dir> --branch <name>
 //     --state "<board state>" --head-runs <file> --base-runs <file>
 //   prints JSON `{ answer, reasons, message? }`; exit 0 for an answer, 1 for a refusal, 2 for usage.
-//   The files are what the tracker's `pull-checks` operation saves (trackers/): on GitHub the
+//   The files are what the tracker's `commit-checks` operation saves (trackers/): on GitHub the
 //   `check-runs` responses of the commit, on GitLab the jobs of its pipelines, one JSON line each.
 
 import { spawnSync } from "node:child_process";
@@ -239,6 +239,7 @@ export function checksFrom(headText, baseText) {
   });
 }
 
+const describeJob = (job) => `job ${JSON.stringify(String(job.name).slice(0, 40))}`;
 const GITLAB_PENDING = new Set([
   "created",
   "pending",
@@ -260,9 +261,10 @@ function gitlabConclusion(job) {
   if (job.status === "skipped" || job.status === "manual") return "skipped";
   if (job.status === "canceled") return "cancelled";
   if (job.status === "failed") return job.allow_failure ? "neutral" : "failure";
-  return refuse(`${what(job)} has a status GitLab does not give: ${JSON.stringify(job.status)}`);
+  return refuse(
+    `${describeJob(job)} has a status GitLab does not give: ${JSON.stringify(job.status)}`,
+  );
 }
-const what = (job) => `job ${JSON.stringify(String(job.name).slice(0, 40))}`;
 
 const isGitlabForm = (text) =>
   jsonValues(text, "the results")
@@ -271,34 +273,31 @@ const isGitlabForm = (text) =>
       (entry) => entry !== null && typeof entry === "object" && Object.hasOwn(entry, "web_url"),
     );
 
-/**
- * The jobs saved from GitLab, as the `pull-checks` operation writes them: a branch pipeline and a
- * merge request pipeline can both be there, so the newest pipeline of each kind is kept, and in it
- * the newest job of each name (a retry has a higher id).
- */
-export function latestJobs(text, label, { allowEmpty = false } = {}) {
+const isJob = (job) =>
+  job !== null &&
+  typeof job === "object" &&
+  typeof job.name === "string" &&
+  typeof job.status === "string" &&
+  typeof job.web_url === "string" &&
+  typeof job.allow_failure === "boolean" &&
+  typeof job.source === "string" &&
+  Number.isSafeInteger(job.id) &&
+  Number.isSafeInteger(job.pipeline_id);
+
+// A pipeline run again on the same commit replaces the one before it, but a merge request pipeline
+// is a second result for the commit, not a rerun of the branch one.
+function latestJobs(text, label, { allowEmpty = false } = {}) {
   const jobs = jsonValues(text, label).flat();
   for (const job of jobs)
-    if (
-      job === null ||
-      typeof job !== "object" ||
-      typeof job.name !== "string" ||
-      typeof job.status !== "string" ||
-      typeof job.web_url !== "string" ||
-      typeof job.allow_failure !== "boolean" ||
-      typeof job.source !== "string" ||
-      !Number.isSafeInteger(job.id) ||
-      !Number.isSafeInteger(job.pipeline_id)
-    )
-      refuse(`${label} holds an entry that is not a GitLab job`);
-  const kind = (job) => (job.source === "merge_request_event" ? "merge-request" : "branch");
+    if (!isJob(job)) refuse(`${label} holds an entry that is not a GitLab job`);
+  const pipelineKind = (job) => (job.source === "merge_request_event" ? "merge-request" : "branch");
   const newest = new Map();
   for (const job of jobs)
-    newest.set(kind(job), Math.max(newest.get(kind(job)) ?? 0, job.pipeline_id));
+    newest.set(pipelineKind(job), Math.max(newest.get(pipelineKind(job)) ?? 0, job.pipeline_id));
   const latest = new Map();
   for (const job of jobs) {
-    if (job.pipeline_id !== newest.get(kind(job))) continue;
-    const key = `${kind(job)}\0${job.name}`;
+    if (job.pipeline_id !== newest.get(pipelineKind(job))) continue;
+    const key = `${pipelineKind(job)}\0${job.name}`;
     const seen = latest.get(key);
     if (seen === undefined || job.id > seen.id) latest.set(key, job);
   }
@@ -307,7 +306,7 @@ export function latestJobs(text, label, { allowEmpty = false } = {}) {
   return [...latest.values()];
 }
 
-/** The same checks as `checksFrom`, from GitLab's jobs. The base tip may have no pipeline at all. */
+// The base tip may have no pipeline at all: then no check has a base result.
 function checksFromGitlab(headText, baseText) {
   const base = new Map();
   for (const job of latestJobs(baseText, "the base branch's jobs", { allowEmpty: true })) {
@@ -315,18 +314,17 @@ function checksFromGitlab(headText, baseText) {
     if (seen === undefined || job.id > seen.id) base.set(job.name, job);
   }
   return latestJobs(headText, "the head's jobs").map((job) => {
-    const seen = base.get(job.name);
-    const seenConclusion = seen === undefined ? "pending" : gitlabConclusion(seen);
+    const baseJob = base.get(job.name);
+    const baseConclusion = baseJob === undefined ? "pending" : gitlabConclusion(baseJob);
     return {
       name: job.name,
       link: job.web_url,
       conclusion: gitlabConclusion(job),
-      baseConclusion: seenConclusion === "pending" ? null : seenConclusion,
+      baseConclusion: baseConclusion === "pending" ? null : baseConclusion,
     };
   });
 }
 
-/** The checks of the head, from either form the `pull-checks` operation saves. */
 export function checksOf(headText, baseText) {
   return isGitlabForm(headText)
     ? checksFromGitlab(headText, baseText)

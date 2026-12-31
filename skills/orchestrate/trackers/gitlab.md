@@ -218,11 +218,12 @@ One JSON line for each thread still open: a discussion with a note that can be r
 ### `commit-checks`
 
 ```bash
+row='{id, name: ($p + .name), status, web_url, allow_failure, pipeline_id: $r, source: $s}'
 save() { # <pipeline id> <name prefix> <root pipeline id> <source>
   glab api --paginate --output ndjson "projects/:id/pipelines/$1/jobs?include_retried=true&per_page=100" \
-    | jq -c --arg p "$2" --argjson r "$3" --arg s "$4" '{id, name: ($p + .name), status, web_url, allow_failure, pipeline_id: $r, source: $s}'
+    | jq -c --arg p "$2" --argjson r "$3" --arg s "$4" "$row"
   glab api --paginate --output ndjson "projects/:id/pipelines/$1/bridges?per_page=100" | while read -r bridge; do
-    printf '%s\n' "$bridge" | jq -c --arg p "$2" --argjson r "$3" --arg s "$4" '{id, name: ($p + .name), status, web_url, allow_failure, pipeline_id: $r, source: $s}'
+    printf '%s\n' "$bridge" | jq -c --arg p "$2" --argjson r "$3" --arg s "$4" "$row"
     child="$(printf '%s\n' "$bridge" | jq -r '.downstream_pipeline.id // empty')"
     name="$(printf '%s\n' "$bridge" | jq -r .name)"
     [ -n "$child" ] && save "$child" "$2$name / " "$3" "$4"

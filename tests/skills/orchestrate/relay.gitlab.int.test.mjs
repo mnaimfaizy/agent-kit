@@ -1,5 +1,5 @@
 /**
- * `relay.mjs` on the jobs the GitLab tracker file's `pull-checks` operation saves: each of the five
+ * `relay.mjs` on the jobs the GitLab tracker file's `commit-checks` operation saves: each of the five
  * answers, and each fact about GitLab's pipelines the relay depends on.
  */
 
@@ -29,7 +29,6 @@ const git = (cwd, ...args) => {
 
 const LINK = "https://gitlab.example.test/group/app/-/jobs/";
 let nextId = 1000;
-/** One saved job: a line of what `pull-checks` writes. */
 const job = (name, status, extra = {}) => {
   const id = extra.id ?? nextId++;
   return {
