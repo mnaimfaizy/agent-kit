@@ -319,6 +319,23 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
     it("another kind", (t) =>
       refuse(t, { fields: { kind: "candidate-approval" }, reason: "admission-invalid" }));
     it("a version 2", (t) => refuse(t, { fields: { version: 2 }, reason: "admission-invalid" }));
+    it("a Host candidate approval in its place", (t) =>
+      refuse(t, {
+        change: (ctx) => {
+          const raw = serialise({
+            version: 1,
+            kind: "host-candidate-approval",
+            manifest_sha256: ctx.admission.value.manifest_sha256,
+            verifier_commit: ctx.admission.value.verifier_commit,
+            approver: "example-approver",
+            approved: "2999-01-01T00:00:00Z",
+            expires: "2999-01-10T00:00:00Z",
+            state: "approved",
+          });
+          ctx.admission = writeAdmission(ctx.root, {}, { raw });
+        },
+        reason: "admission-invalid",
+      }));
     it("an abbreviated verifier commit", (t) =>
       refuse(t, {
         change: (ctx) =>

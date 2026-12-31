@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent-kit host package check result",
+  "description": "The line that a passed `host-package.mjs check` prints (docs/design/host-package.md). No value of it comes from the package.",
+  "type": "object",
+  "required": [
+    "version",
+    "kind",
+    "archive",
+    "package",
+    "product",
+    "expected_sha256",
+    "approval_sha256",
+    "verifier_commit",
+    "consumer_commit",
+    "package_root"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "enum": [1] },
+    "kind": { "enum": ["host-package"] },
+    "archive": {
+      "type": "object",
+      "required": ["sha256"],
+      "additionalProperties": false,
+      "properties": { "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+    },
+    "package": { "enum": ["candidate", "release"] },
+    "product": {
+      "type": "object",
+      "required": ["name", "version"],
+      "additionalProperties": false,
+      "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+    },
+    "expected_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "approval_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "verifier_commit": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "consumer_commit": {
+      "anyOf": [
+        { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+        { "type": "null" }
+      ]
+    },
+    "package_root": { "type": "string", "pattern": "^/" }
+  }
+}
