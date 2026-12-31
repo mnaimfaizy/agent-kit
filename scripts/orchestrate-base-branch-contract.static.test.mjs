@@ -102,7 +102,7 @@ describe("SKILL.md: what the check reads and what each outcome does", () => {
   it("reads the merge state through `pull-merge-state`, test-merges against the current tip, and reads the checks", () => {
     assert.match(BASE_BRANCH_CHECK, /`pull-merge-state`/);
     assert.match(BASE_BRANCH_CHECK, /`git merge-tree --write-tree <tip> <head>`/);
-    assert.match(BASE_BRANCH_CHECK, /`gh pr checks <pr>`/);
+    assert.match(BASE_BRANCH_CHECK, /`commit-checks` for the head/);
   });
 
   it('a failing check sends the row back to step 7; a pending one keeps it off the list as "checks running"', () => {

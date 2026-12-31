@@ -170,6 +170,14 @@ gh api graphql --paginate -f query='query($endCursor: String) { repository(owner
 
 One JSON line for each review thread not yet resolved, with its first comment's author, link and text. A thread an automatic reviewer opened counts like any other.
 
+### `commit-checks`
+
+```bash
+gh api "repos/<owner>/<repo>/commits/<sha>/check-runs?per_page=100" --paginate > "<file>"
+```
+
+The check runs of commit `<sha>`, saved as they come: `gh api --paginate` prints one JSON document per page, and `relay.mjs` reads them all. A check is one check run (`name`, `status`, `html_url`, a lowercase `conclusion`); a run that has not finished is still running, and when a name has several runs on a commit the newest decides. Commit statuses are not check runs and are not read. A commit with no check run gives a file with no runs, which `relay.mjs` refuses: no result is never green.
+
 ## Check before use
 
 - `closedByPullRequestsReferences` lists the pull requests whose body closes the issue; a pull request that only mentions it is not listed. A merged pull request is still listed: on 2026-11-19, with `gh` 2.102.0, an issue closed by a merged pull request listed it, both in `gh issue view --json closedByPullRequestsReferences` and in the GraphQL field, with and without `includeClosedPrs: true`, which gave its `state` as `MERGED`. GitHub describes the field as listing open pull requests, and `includeClosedPrs` defaults to false, so one closed without being merged may be left out: it is not merged either way. The first Team Run that relies on `merged` records in its Activity Log what it returned.
