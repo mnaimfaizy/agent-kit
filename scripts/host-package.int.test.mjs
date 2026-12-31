@@ -20,13 +20,29 @@ import { after, before, test as nodeTest } from "node:test";
 
 import { problems } from "../cli/src/harness/custom/schema.mjs";
 import { serialise } from "./candidate-manifest.mjs";
+import { writeAdmission } from "./cli-resolver-fixtures.mjs";
 import { KIT, NOW, SKIP, TAG, VERSION, makePlace, sha256, tool } from "./host-package-fixtures.mjs";
 import { statusText } from "./root-rule-fixtures.mjs";
 import { fakeTool, listing, realTool } from "./verify-cli-package-fixtures.mjs";
 
+// A Candidate admission of the same manifest and verifier commit.
+function admission(of) {
+  const value = {
+    manifest_sha256: sha256(of.manifestBytes),
+    verifier_commit: of.verifier,
+  };
+  const written = writeAdmission(of.root, value);
+  assert.deepEqual(problems(ADMISSION, written.value), []);
+  return { bytes: readFileSync(written.path) };
+}
+
 const test = (name, fn) => nodeTest(name, { skip: SKIP }, fn);
 const SCHEMA = JSON.parse(
   readFileSync(new URL("./host-package-result.schema.json", import.meta.url), "utf8"),
+);
+
+const ADMISSION = JSON.parse(
+  readFileSync(new URL("./candidate-admission.schema.json", import.meta.url), "utf8"),
 );
 
 let world;
@@ -130,6 +146,25 @@ test("the Consumer is compared, for both kinds, with and without pins", () => {
   }
 });
 
+test("a release's check takes a clone of another owner", () => {
+  const bin = join(world.root, "foreign-release");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh
+case "$PWD/" in '${world.clone}'/*) export GIT_TEST_ASSUME_DIFFERENT_OWNER=1 ;; esac
+exec '${realTool("git")}' "$@"
+`,
+    { mode: 0o755 },
+  );
+  broken(
+    () => world.release(),
+    () => {
+      assert.equal(passes([], { path: `${bin}:${process.env.PATH}` }).package, "release");
+    },
+  );
+});
+
 test("no call in the Consumer's clone names it to git, and each one in ours does", () => {
   const consumer = world.consumer();
   const bin = join(world.root, "record-git");
@@ -200,9 +235,18 @@ for (const [who, ids] of ACCOUNTS) {
   test(`node, npm and git that the account owns or could write refuse as tools: ${who}`, () => {
     for (const name of ["node", "npm", "git"]) {
       const found = name === "node" ? process.execPath : realTool(name);
+      const tools = (path, more) => {
+        const out = check([], { rules: { status, ...more } });
+        const what = `${name} ${path} ${JSON.stringify(more)}: ${out.reason} ${out.detail}`;
+        assert.equal(out.reason, "tools", what);
+      };
       for (const path of [found, realpathSync(found), dirname(found)]) {
-        const out = check([], { rules: { status, change: { [path]: mine } } });
-        assert.equal(out.reason, "tools", `${name} ${path}: ${out.reason} ${out.detail}`);
+        tools(path, { change: { [path]: mine } });
+      }
+      // A link's own mode says nothing, so these are asked of what it leads to.
+      for (const path of [realpathSync(found), dirname(found)]) {
+        tools(path, { writable: { [path]: true } });
+        tools(path, { change: { [path]: { mode: 0o020 } } });
       }
     }
   });
@@ -265,6 +309,14 @@ test("a candidate's approval that is wrong in one point refuses as approval", ()
   broken(
     () => writeFileSync(file, `${readFileSync(file, "utf8")}\n`),
     () => refused("approval", "host-candidate.json: canonical bytes"),
+  );
+});
+
+test("a Candidate admission is no approval of a host", () => {
+  const { bytes } = admission(world);
+  broken(
+    () => world.candidate({ bytes }),
+    () => refused("approval", "host-candidate.json: the file"),
   );
 });
 
@@ -448,23 +500,23 @@ test("a clone that is not whole, not clean or at another commit refuses as clone
 test("the package's commit, tree and object format have to be in the clone", () => {
   const manifest = (change) => {
     const value = structuredClone(world.manifest);
-    change(value.subject.repository);
+    Object.assign(value.subject.repository, change);
     return serialise(value);
   };
+  const absent = "e".repeat(40);
   const cases = [
-    ["repository.commit", (r) => (r.commit = "e".repeat(40))],
-    ["repository.tree", (r) => (r.tree = "e".repeat(40))],
-    ["repository.object_format", (r) => (r.object_format = "sha256")],
+    ["repository.commit", { commit: absent }],
+    ["repository.tree", { tree: absent }],
+    // A manifest of the other format holds together with ids of its length alone.
+    [
+      "repository.object_format",
+      { object_format: "sha256", commit: "e".repeat(64), tree: "e".repeat(64) },
+    ],
   ];
   for (const [detail, change] of cases) {
     broken(
       () => world.candidate({ manifest: manifest(change) }),
-      () => {
-        const out = check();
-        // A manifest that does not hold together is already no manifest.
-        if (out.reason === "approval") assert.equal(out.detail, "manifest.json", detail);
-        else assert.deepEqual([out.reason, out.detail], ["clone", detail]);
-      },
+      () => refused("clone", detail),
     );
   }
 });

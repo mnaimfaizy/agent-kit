@@ -2,7 +2,7 @@
 // commit and the history, whoever runs it and whatever the place's owners are.
 
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test as nodeTest } from "node:test";
 
@@ -113,13 +113,19 @@ exec '${realTool("git")}' "$@"
     { mode: 0o755 },
   );
   const path = `${bin}:${process.env.PATH}`;
-  for (const kind of ["candidate", "release"]) {
+  for (const [kind, reason, detail] of [
+    ["candidate", "clone", ".git"],
+    ["release", "approval", "history: no clone"],
+  ]) {
     broken(
       () => world[kind](),
       () => {
         writeFileSync(record, "");
         const out = approveCheck({ path });
-        assert.ok(["clone", "approval"].includes(out.reason), `${out.reason} ${out.line}`);
+        assert.deepEqual([out.reason, out.detail], [reason, detail], out.line);
+        const calls = readFileSync(record, "utf8").split("\n").filter(Boolean);
+        assert.ok(calls.length > 0, kind);
+        for (const call of calls) assert.doesNotMatch(call, /safe\.directory/);
       },
     );
   }

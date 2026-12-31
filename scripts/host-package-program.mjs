@@ -26,6 +26,8 @@ const started = () =>
   });
 
 if (kind === "engine") {
+  // Nothing stays when a test runner is killed.
+  setTimeout(() => process.exit(99), 60_000).unref();
   started();
   const { main } = await import("../cli/src/cli.mjs");
   const { ENGINE_ENV, memoryFs, standInRunner } = await import("./factory-run-record-fixtures.mjs");

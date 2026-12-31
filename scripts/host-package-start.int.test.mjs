@@ -135,15 +135,36 @@ test("publisher starts security publish-local with the caller's environment and 
   assert.ok(!JSON.stringify(program.env).includes(CANARY));
 });
 
+test("a release's set starts the release's install, for both commands", () => {
+  const release = join(world.installs.release.prefix, "lib/node_modules/@mnaimfaizy/agent-kit");
+  try {
+    world.release();
+    for (const [argv, words] of [
+      [engine("--once"), ["factory", "run", "--once"]],
+      [publisher("--settings", "/x"), ["security", "publish-local", "--settings", "/x"]],
+    ]) {
+      const log = newLog();
+      const out = tool(world, argv, { env: recording(log), watch: secrets });
+      assert.deepEqual([out.status, out.reason, out.stderr], [0, undefined, ""], out.detail);
+      const [program] = entries(log);
+      assert.deepEqual(program.argv, [join(realpathSync(release), "bin/x.mjs"), ...words]);
+      silent(out);
+    }
+  } finally {
+    restore();
+  }
+});
+
 // Refused before anything started, with the file of secrets never opened.
 function refusedUnread(reason, detail, argv, options = {}) {
   const log = newLog();
   const env = recording(log, options.env);
   const out = tool(world, argv, { ...options, env, watch: secrets });
+  // First, so that a canary that came out is what a failure names.
+  silent(out);
   assert.deepEqual([out.reason, out.detail, out.status], [reason, detail, undefined]);
   assert.deepEqual(out.opened, [], `${reason} read the secrets`);
   assert.deepEqual(entries(log), [], `${reason} started the program`);
-  silent(out);
   return out;
 }
 
@@ -173,6 +194,15 @@ test("a forbidden variable refuses as environment before anything is judged", ()
   }
   for (const name of names) {
     refusedUnread("environment", name, publisher(), { env: { [name]: "" } });
+  }
+});
+
+test("NODE_DEBUG refuses, so that Node prints no environment", () => {
+  for (const value of ["child_process", "CHILD_PROCESS", ""]) {
+    refusedUnread("environment", "NODE_DEBUG", engine(), { env: { NODE_DEBUG: value } });
+    // The publisher reads no secret here, but passes the caller's variables on.
+    const env = { NODE_DEBUG: value, OPENAI_API_KEY: CANARY };
+    refusedUnread("environment", "NODE_DEBUG", publisher(), { env });
   }
 });
 
@@ -359,14 +389,18 @@ test("nothing falls back to another installed CLI", () => {
   other(join(world.place, "packages", "0".repeat(64), "bin"));
   const path = `${onPath}${delimiter}${process.env.PATH}`;
   try {
-    const log = newLog();
-    const out = tool(world, engine(), { env: recording(log), path });
-    assert.equal(out.status, 0);
-    assert.equal(entries(log)[0].argv[0], bin());
-    appendFileSync(bin(), "// changed\n");
-    const refused = tool(world, engine(), { env: recording(newLog()), path });
-    assert.equal(refused.reason, "package");
-    assert.equal(statSync(mark, { throwIfNoEntry: false }), undefined, "another CLI ran");
+    for (const command of [engine(), publisher()]) {
+      const log = newLog();
+      const out = tool(world, command, { env: recording(log), path });
+      assert.equal(out.status, 0);
+      assert.equal(entries(log)[0].argv[0], bin());
+      appendFileSync(bin(), "// changed\n");
+      const refused = tool(world, command, { env: recording(newLog()), path });
+      assert.equal(refused.reason, "package");
+      assert.equal(statSync(mark, { throwIfNoEntry: false }), undefined, "another CLI ran");
+      restore();
+      other(join(world.place, "packages", "0".repeat(64), "bin"));
+    }
   } finally {
     restore();
     rmSync(onPath, { recursive: true, force: true });

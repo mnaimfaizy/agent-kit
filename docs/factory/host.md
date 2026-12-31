@@ -119,11 +119,11 @@ Report what you find on either, with the engine's log, so a recipe can be proven
 
 ## Confidential audits: the administrator's set-up
 
-**The path this sets up is dormant.** In this build the [hand-over to a second account](../design/local-publication.md) refuses every confidential audit, and `publish-local` refuses every call. The checks around each audit and each delivery do not exist yet: what follows checks the CLI when the engine or the publisher starts, and nothing calls it but the units below. Nothing here was run on a real host. A repository without a confidential policy needs none of it, and the recipe above stays as it is.
+**The path this sets up is dormant.** In this build [Reporting eligibility](../design/reporting-eligibility.md) refuses every confidential audit before a sandbox or a model starts, so nothing is handed over to a [second account](../design/local-publication.md), and `publish-local` refuses every call. The checks around each audit and each delivery do not exist yet: what follows checks the CLI when the engine or the publisher starts, and nothing calls it but the units below. Nothing here was run on a real host. A repository without a confidential policy needs none of it, and the recipe above stays as it is.
 
 It puts a [checked CLI package](../design/host-package.md) in one place that only root can change, and starts both programs through the tool there. It does not set up the two accounts, their group, the shared folders, the App or the keys ([local publication](../design/local-publication.md#two-accounts)).
 
-**Every command that makes something in the place runs as root under umask `022`**, so that each folder is mode `0755` and both accounts can read it. Below, `$PLACE` stands for `/opt/agent-kit-confidential`, and `ENGINE` and `PUBLISHER` for the two account names.
+**Every command that makes something in the place runs as root under umask `022`**, so that each folder is mode `0755` and both accounts can read it. Below, `ENGINE` and `PUBLISHER` stand for the two account names.
 
 ### What a computer that looks right can fail on
 
@@ -153,18 +153,19 @@ sudo sh -c 'umask 022 && git -C /opt/agent-kit-confidential/agent-kit fetch orig
 
 ### 2. The approval
 
-**A release.** First compare the set with the published one, as yourself, from a second, fresh and full clone at `main`, since the clone in the place is older than the set:
-
-```bash
-git clone https://github.com/mnaimfaizy/agent-kit.git /tmp/agent-kit-main
-node /tmp/agent-kit-main/scripts/release-approval.mjs check SET_FOLDER --published /tmp/agent-kit-main/release-approvals/VERSION
-```
-
-Then copy it:
+**A release.** Copy its set into the place:
 
 ```bash
 sudo sh -c 'umask 022 && cp -r --no-preserve=mode,ownership SET_FOLDER/. /opt/agent-kit-confidential/approval/'
 ```
+
+Then compare the copy in the place with the published set, as yourself, from a second, fresh and full clone at `main`, since the clone in the place is older than the set. `mktemp -d` makes a folder that no other account can have made first:
+
+```bash
+main=$(mktemp -d) && git clone https://github.com/mnaimfaizy/agent-kit.git "$main" && node "$main/scripts/release-approval.mjs" check /opt/agent-kit-confidential/approval --published "$main/release-approvals/VERSION"
+```
+
+A passed comparison exits 0 and prints `equal to the folder at <that folder>/release-approvals/VERSION (working tree)`. On anything else, remove what you copied.
 
 **A candidate.** Copy its Candidate manifest, and write your [Host candidate approval](../design/host-package.md#the-approval) beside it, with your own values:
 
@@ -189,6 +190,8 @@ process.stdout.write(serialise({
 " > /opt/agent-kit-confidential/approval/host-candidate.json'
 ```
 
+**A candidate's approval ends after 14 days at most.** From then on both units refuse at every start, so this engine runs no Stage at all, until a new approval is there.
+
 **Judge it in full**, with the history:
 
 ```bash
@@ -197,11 +200,27 @@ sudo node /opt/agent-kit-confidential/agent-kit/scripts/host-package.mjs approve
 
 ### 3. The package
 
-The expected identity is `approval/expected.json` for a release and `approval/manifest.json` for a candidate, and its SHA-256 is the folder's name. Fetch the archive as yourself; for a release, `npm pack @mnaimfaizy/agent-kit@VERSION`. Then install it with the verifier's `install`, not with the binding tool's `prepare`:
+The archive is installed into a folder named by the SHA-256 of the expected identity, with the verifier's `install`, not with the binding tool's `prepare`. Run the lines for your kind of approval.
+
+**A release.** The expected identity is `approval/expected.json`. Fetch the archive as yourself:
 
 ```bash
+npm pack @mnaimfaizy/agent-kit@VERSION
 sha256sum /opt/agent-kit-confidential/approval/expected.json
+```
+
+```bash
 sudo sh -c 'umask 022 && mkdir -m 755 /opt/agent-kit-confidential/packages/EXPECTED_SHA256 && node /opt/agent-kit-confidential/agent-kit/scripts/verify-cli-package.mjs install --expected /opt/agent-kit-confidential/approval/expected.json --expected-sha256 EXPECTED_SHA256 --archive ARCHIVE --prefix /opt/agent-kit-confidential/packages/EXPECTED_SHA256'
+```
+
+**A candidate.** The expected identity is `approval/manifest.json`. Its archive is not published: it is the `.tgz` file that [`candidate-manifest.mjs build`](../design/candidate-manifest.md#the-commands) wrote beside that manifest, so get it from whoever built the manifest. An archive from `reproduce` serves only when it prints `archive digest: same`.
+
+```bash
+sha256sum /opt/agent-kit-confidential/approval/manifest.json
+```
+
+```bash
+sudo sh -c 'umask 022 && mkdir -m 755 /opt/agent-kit-confidential/packages/EXPECTED_SHA256 && node /opt/agent-kit-confidential/agent-kit/scripts/verify-cli-package.mjs install --expected /opt/agent-kit-confidential/approval/manifest.json --expected-sha256 EXPECTED_SHA256 --archive ARCHIVE --prefix /opt/agent-kit-confidential/packages/EXPECTED_SHA256'
 ```
 
 ### 4. Check as each account, the way the unit runs
@@ -217,7 +236,18 @@ Each must print one line of JSON. Do not judge this from a desktop login: such a
 
 The engine's secrets are in a file of its own account, mode `0600`, one `NAME=value` a line, without quotes. The allowed names and forms are in [the design page](../design/host-package.md#engine-and-publisher). **No unit has an `EnvironmentFile` with a secret.** Settings that are no secret are `Environment=` lines.
 
+**A computer that already runs the user unit above** has to stop using it first. As the account that runs it:
+
+```bash
+systemctl --user disable --now agent-kit-factory.timer
+systemctl --user stop agent-kit-factory.service
+```
+
+Once the new file of secrets is in place, and any setting in `~/.config/agent-kit-factory/env` that is no secret is an `Environment=` line of the new unit, remove that file. Otherwise an unchecked engine can go on.
+
 **Both units are system units that belong to root** and name their account with `User=`. A user unit belongs to the account it runs as, which could take the tool out of it.
+
+The units name two files that this page does not make: `/etc/agent-kit-confidential/host.json`, [the host's settings](../design/local-publication.md#the-hosts-settings), and the publisher's `settings.json`, [its settings](../design/local-publication.md#its-settings).
 
 `/etc/systemd/system/agent-kit-engine.service`:
 

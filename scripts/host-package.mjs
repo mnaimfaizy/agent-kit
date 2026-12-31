@@ -322,10 +322,11 @@ export function createHostPackage({
     const checking = command !== "approve-check";
     const program = (name) => onPath(name) ?? refuse("tools", name);
     let node = process.execPath;
+    let gitPath;
     if (checking) {
       const found = ["node", "npm", "git"].map(program);
       for (const path of found) ownedByRoot("tools", [path]);
-      [node] = found;
+      [node, , gitPath] = found;
     }
     // The program that judges has to be the clone in the place.
     let clone;
@@ -335,7 +336,8 @@ export function createHostPackage({
       clone = null;
     }
     const safeDirectory = checking && clone !== null ? clone : undefined;
-    const git = gitReader(program("git"), home, { clone, safeDirectory });
+    // The judged path: a second search could find another file.
+    const git = gitReader(gitPath ?? program("git"), home, { clone, safeDirectory });
     if (checking) {
       let said = null;
       try {

@@ -43,7 +43,7 @@ What cannot be read or shown is refused. An access control list that gives an ac
 
 `approval/` holds one of two kinds.
 
-**A release:** its [Release approval](release-approval.md)'s set, byte for byte as published. The tool judges it with `release-approval.mjs check --without-history`, so by that tool's own rules, except those that need the history. It also checks that the five verifier files of the set equal those of the clone. Before the administrator puts a set there, they [compare it with the published one](release-approval.md#taking-a-set-in) from a second, fresh and full clone at `main`: the clone in the place is at an older commit that does not hold the published set.
+**A release:** its [Release approval](release-approval.md)'s set, byte for byte as published. The tool judges it with `release-approval.mjs check --without-history`, so by that tool's own rules, except those that need the history. At each start and check the set is judged again this way, without the history, and the tool prints no line about it. It also checks that the five verifier files of the set equal those of the clone. Before the administrator puts a set there, they [compare it with the published one](release-approval.md#taking-a-set-in) from a second, fresh and full clone at `main`: the clone in the place is at an older commit that does not hold the published set.
 
 **A candidate:** a **Host candidate approval**. `approval/` then holds exactly `host-candidate.json` and `manifest.json`, the [Candidate manifest](candidate-manifest.md). `host-candidate.json` has the schema `scripts/host-candidate-approval.schema.json`, in canonical bytes (`serialise`), with these keys and no other:
 
@@ -75,7 +75,7 @@ It uses Node built-ins and modules of the clone only, and runs on Linux. It neve
 
 ### `approve-check`
 
-It is the administrator's, and may run as root. It judges a candidate's approval with the ancestry, and a release's set as `release-approval.mjs check` does with the history of this clone. It does not judge the place or the account, and it is no comparison with the published set. It gives Git no `safe.directory`, so it works for the owner of the clone only, which is root on a host. It prints one line:
+It is the administrator's, and may run as root. It judges the approval, a release's set as `release-approval.mjs check` does with the history of this clone, and then the clone, as step 3 of [`check`](#check) does. For a candidate it then asks that the verifier's commit is an ancestor of the candidate's. `check` refuses only the candidate's own commit as the verifier's, and does not ask the ancestry. It does not judge the place or the account, and it is no comparison with the published set. It gives Git no `safe.directory`, so it works for the owner of the clone only, which is root on a host. It prints one line:
 
 ```text
 host-package: approval <release|candidate> <approval_sha256> judged with the history
@@ -112,7 +112,7 @@ No value of it comes from the package. [Reporting eligibility](reporting-eligibi
 
 Both check first, then start the checked package: `engine` its `factory run`, `publisher` its `security publish-local`, which is dormant in this build and refuses every call.
 
-1. **The environment** must not hold `NODE_OPTIONS`, `NODE_PATH` or a variable whose name starts with `LD_`, even empty. For `engine` it must also hold none of the secrets' names, in any letter case.
+1. **The environment** must not hold `NODE_OPTIONS`, `NODE_PATH`, `NODE_DEBUG` or a variable whose name starts with `LD_`, even empty. Under `NODE_DEBUG`, Node can print the environment of a program it starts, secrets included. For `engine` it must also hold none of the secrets' names, in any letter case.
 2. **The check** of `check`, without a Consumer.
 3. **The secrets**, for `engine` only, from the file that `--environment` names by an absolute path. It is a regular file and no link, of this account, with no permission for group or others, of at most 64 KiB, in UTF-8 with LF line ends. A line is empty, starts with `#`, or is `NAME=value` from its first character on. A value is not empty, has no control character, does not start or end with a space, and neither starts nor ends with a quote. The names are these, each once:
    - `AGENT_KIT_GITHUB_TOKEN` and `AGENT_KIT_RECORDS_TOKEN`;
@@ -134,9 +134,9 @@ The exit status is the started program's, or 128 plus the signal's number when a
 - The tool passes on each `SIGTERM`, `SIGINT` and `SIGHUP`, one for one, so a second stop is a second stop: it ends `factory run` at once.
 - The tool listens from just before the start, after the secrets are read. A stop before that ends the tool, with nothing started. A stop after the start and before the program listens ends the program by that signal, so the status is 130 or 143.
 - A `SIGHUP` ends `factory run` at once, as without the tool: no drain, and its running commands can stay behind. `publish-local` takes it as a stop.
-- **A killed tool.** `factory run` and `publish-local` look at their parent process at once and then every two seconds, when `AGENT_KIT_HOST_PACKAGE` is set. When it is no longer the process that the variable names, `factory run` takes that as a first stop, unless it has had one, and `publish-local` as a stop. A command that blocks the program delays this, as it delays a stop sent to the engine alone.
+- **A killed tool.** `factory run` and `publish-local` look at their parent process at once and then every two seconds, when `AGENT_KIT_HOST_PACKAGE` is set. When it is no longer the process that the variable names, `factory run` takes that as a first stop, unless it has had one, and `publish-local` as a stop. So both begin to stop within ten seconds, unless a command that blocks the program delays it, as it delays a stop sent to the engine alone.
 
-**Under systemd.** `KillMode=mixed` sends the stop to the unit's main process, which is the tool, and the tool passes it on. The same [`systemd.kill`](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html) page also says that with `mixed`, what remains in the unit is killed once the main process has exited. So under such a unit, expect a killed tool to take the started program with it at once, with no drain: the ten seconds above are for a start without that. The page does not say in so many words whether this holds when nobody asked for a stop. No unit was run here.
+**Under systemd.** `KillMode=mixed` sends the stop to the unit's main process, which is the tool, and the tool passes it on. The same [`systemd.kill`](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html) page also says that with `mixed`, what remains in the unit is killed once the main process has exited. So under such a unit, expect a killed tool to take the started program with it at once, with no drain: the watch for a killed tool is for a start without that. The page does not say in so many words whether this holds when nobody asked for a stop. No unit was run here.
 
 ## The refusals
 
@@ -164,6 +164,7 @@ A refusal prints `host-package: refused <reason>: <detail>` and exits 1. The det
 - **That a withdrawal is known.** See above.
 - **What a program of the same account does.** A hostile process of the engine's account can read the engine's memory, change its environment or start another program. The check finds a wrong or changed package. It does not contain an account.
 - **What happens after the start.** An approval that ends or is withdrawn, or a file that changes, is noticed at the next start only. There is no check around an audit or a delivery yet. An engine that runs one sweep for each start (`--once`) is checked at each sweep.
+- **What an interrupted run left, while the tool refuses the start.** The engine then does not run, so plaintext and a sandbox can stay until the check passes again. An administrator should repair the package or renew the approval soon.
 - **What was changed and changed back** between two checks. Only an administrator could do it.
 - **Node.js, npm, Git and the system** beyond their owner and mode. The result does not say that they are the right ones. The other programs that the engine starts, such as `gh`, `op`, `docker` and `sbx`, are not looked at, and some of them get a secret.
 - **That the approver did not build the manifest, and that somebody reviewed the verifier's commit.** No file proves either.
@@ -175,7 +176,7 @@ A refusal prints `host-package: refused <reason>: <detail>` and exits 1. The det
 | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `scripts/verify-cli-package-root.int.test.mjs`                                           | each point of the rule alone, for both accounts, links and folders, `--owner root` and a clone of another owner        |
 | `scripts/host-package.int.test.mjs`, `scripts/host-package-approve.int.test.mjs`         | `check` and `approve-check`: each reason, the order, `--after`, both kinds of approval and the comparison              |
-| `scripts/host-approval.test.mjs`                                                         | what the two kinds of approval take and refuse                                                                         |
+| `scripts/host-approval.test.mjs`                                                         | what the tool makes of the output of `release-approval.mjs`: it has to name the bytes the tool read                    |
 | `scripts/consumer-compatibility.test.mjs`                                                | the comparison as a module of its own                                                                                  |
 | `scripts/host-package-start.int.test.mjs`                                                | what the started program gets, that no secret is read before the check, each stop with real processes, and no fallback |
 | `scripts/host-start.test.mjs`                                                            | the forbidden variables and each form of the file of secrets                                                           |

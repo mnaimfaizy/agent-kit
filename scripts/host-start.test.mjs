@@ -129,7 +129,7 @@ test("the file holds 64 KiB at most", () => {
 });
 
 test("a variable that loads code, or a secret in any letter case, is forbidden", () => {
-  for (const name of ["NODE_OPTIONS", "NODE_PATH", "LD_PRELOAD", "LD_"]) {
+  for (const name of ["NODE_OPTIONS", "NODE_PATH", "NODE_DEBUG", "LD_PRELOAD", "LD_"]) {
     assert.equal(forbiddenVariable({ PATH: "/bin", [name]: "" }, []), name);
   }
   for (const name of SECRET_NAMES) {

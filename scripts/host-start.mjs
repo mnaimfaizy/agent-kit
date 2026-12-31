@@ -30,7 +30,8 @@ const STOPS = ["SIGTERM", "SIGINT", "SIGHUP"];
 
 /**
  * The first variable of `env` that must not be there: one that makes Node or
- * the loader run other code, or one of `secrets`, in any letter case.
+ * the loader run other code, `NODE_DEBUG`, under which Node prints the
+ * environment of a program it starts, or one of `secrets`, in any letter case.
  * @param {Record<string, string | undefined>} env
  * @param {readonly string[]} secrets
  * @returns {string | null}
@@ -41,6 +42,7 @@ export function forbiddenVariable(env, secrets) {
       env[name] !== undefined &&
       (name === "NODE_OPTIONS" ||
         name === "NODE_PATH" ||
+        name === "NODE_DEBUG" ||
         name.startsWith("LD_") ||
         secrets.includes(name.toUpperCase())),
   );
