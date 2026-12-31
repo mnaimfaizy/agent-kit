@@ -89,6 +89,8 @@ These stay open. None is claimed as proven or decided, and nothing here claims t
 
 **Noted 2026-12-31 ([#1208](https://github.com/mnaimfaizy/agent-kit/issues/1208)):** the publisher's half is built too, dormant: the command that delivers a request with a token of its own and leaves the receipt, and a reader of the evidence ([design](../design/local-publication.md#the-publishers-command)). Nothing starts or calls either, and neither has been shown on a real host. No open mechanism is closed.
 
+**Noted 2026-12-31 ([#1236](https://github.com/mnaimfaizy/agent-kit/issues/1236)):** for the Workflow engine the receipt's values are now handed on, in the name of a job of the confidential workflow, which the note of 2026-12-29 says they were not. One function reads the evidence of both engines, and no sweep or gate asks it yet ([design](../design/security-evidence.md)). Nothing of it has been shown on GitHub or on a real host. No open mechanism is closed.
+
 ## What stays as it is
 
 - Run Records ([ADR 0021](0021-run-records-go-to-a-private-sink-and-raw-folders-only-to-an-expiring-bucket.md)) stay optional. A Sink failure never blocks delivery, and a Run Record carries no confidential reference.

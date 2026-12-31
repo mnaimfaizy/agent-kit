@@ -407,7 +407,7 @@ const CHANGED_SINCE_CLAIM =
   "the reporting policy or the pull request's revision is not the one the security Claim was written for: held before the Launcher started";
 
 /**
- * Whether the audit is no longer the one the Claim was started for: `refused` when the policy's
+ * Whether the audit differs from the one the Claim was started for: `refused` when the policy's
  * kind changed, `moved` when a confidential audit's head or base did, else null. A trusted commit
  * whose policy cannot be read is left to the Launcher, which refuses it.
  */

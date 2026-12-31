@@ -1318,7 +1318,7 @@ move(&quot;building&quot;, reason)</pre>
               <div class="detail">
                 <pre>/** The Stages that run from `checking`, each under its own Claim. */
 const CHECK_STAGES = [&quot;qa&quot;, &quot;security&quot;];</pre>
-                <p>A Claim is read back against the Claims of its own Stage only, so QA and security, which start together, do not compete (cli/src/factory/sweep/shell.mjs:82-91).</p>
+                <p>A Claim is read back against the Claims of its own Stage only, so QA and security, which start together, do not compete (cli/src/factory/sweep/shell.mjs:84-93).</p>
                 <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:279</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1581</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3596-3626</code>, <code>cli/src/factory/sweep/states.mjs:67</code></p>
               </div>
             </li>
@@ -1480,7 +1480,7 @@ SHADOW_BAR = { decisions: 20, days: 14, revert_days: 7 }</pre>
               <div class="detail">
                 <pre>gateMode(&quot;on&quot;, { state: &quot;none&quot; }) → { mode: &quot;on&quot; }
 merge decision in on → gate comment, then a merge action (factory-merge)</pre>
-                <p>The trip is read only where the gate can merge: when merge.mode is on (cli/src/factory/sweep/shell.mjs:147-149).</p>
+                <p>The trip is read only where the gate can merge: when merge.mode is on (cli/src/factory/sweep/shell.mjs:149-151).</p>
                 <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:48-60</code>, <code>cli/src/factory/gate/task.mjs:196-199</code>, <code>cli/src/factory/gate/gate-core.mjs:37</code></p>
               </div>
             </li>
@@ -1782,7 +1782,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
             <li>The trip marker: <code>&lt;!-- factory:trip v=1 at=… state=(tripped|cleared) --&gt;</code>. <p class="refs">Refs: <code>cli/src/factory/gate/trip.mjs:6</code>, <code>cli/src/factory/gate/trip.mjs:20-22</code></p></li>
             <li>A revert of a pull request the gate merged, or a regression issue linking one, within 7 days of the merge, trips the gate; while tripped, <code>on</code> acts as <code>shadow</code>. <p class="refs">Refs: <code>cli/src/factory/gate/trip.mjs:1-3</code>, <code>cli/src/factory/gate/gate-core.mjs:48-60</code></p></li>
             <li>A person with write access clears it by editing the marker to <code>state=cleared</code>; <code>on</code> returns only once the shadow bar is met again, counted from the trip. <p class="refs">Refs: <code>cli/src/factory/gate/trip.mjs:8-11</code>, <code>cli/src/factory/gate/trip.mjs:76-86</code></p></li>
-            <li>The trip is read only when <code>merge.mode</code> is <code>on</code>. <p class="refs">Refs: <code>cli/src/factory/sweep/shell.mjs:149-150</code></p></li>
+            <li>The trip is read only when <code>merge.mode</code> is <code>on</code>. <p class="refs">Refs: <code>cli/src/factory/sweep/shell.mjs:151-152</code></p></li>
             <li>Daily cap notices are posted at 80% and 100% of the cap, once per threshold per UTC day, marked <code>factory:budget-notice</code>. <p class="refs">Refs: <code>cli/src/factory/budget/budget.mjs:22</code>, <code>cli/src/factory/budget/budget.mjs:212-214</code></p></li>
             <li>agent-kit's cap is <code>budget.daily_tokens</code> <code>8000000</code>. <p class="refs">Refs: <code>.github/factory/config.json:48</code></p></li>
             <li>The Engine lease, a comment on the same issue, belongs to the Orchestrate engine only. <p class="refs">Refs: <code>cli/src/factory/engine/lease.mjs:1-10</code></p></li>
@@ -1823,7 +1823,7 @@ holds Allowed paths: building, reviewing, review-responding, checking, resolving
 queued without it → comment, needs-decision</pre><p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:52</code>, <code>cli/src/factory/sweep/sweep-core.mjs:4007-4023</code></p></dd>
             <dd><strong>Claim comment</strong> <span class="muted">(Claim)</span><pre class="shape">engine, Stage, Attempt, expiry; read back after writing; never a state
 read back against the Claims of the same Stage only
-expiry = the Stage's minutes + CLAIM_GRACE_MINUTES (15)</pre><p class="refs">Refs: <code>GLOSSARY.md (Claim)</code>, <code>cli/src/factory/sweep/shell.mjs:82-91</code>, <code>cli/src/factory/sweep/states.mjs:92-94</code>, <code>cli/src/factory/sweep/states.mjs:116</code></p></dd>
+expiry = the Stage's minutes + CLAIM_GRACE_MINUTES (15)</pre><p class="refs">Refs: <code>GLOSSARY.md (Claim)</code>, <code>cli/src/factory/sweep/shell.mjs:84-93</code>, <code>cli/src/factory/sweep/states.mjs:92-94</code>, <code>cli/src/factory/sweep/states.mjs:116</code></p></dd>
             <dd><strong>Plan comment or Decision Request</strong> <span class="muted">(latest note)</span><pre class="shape">Plan header: Risk tier, Task size, Allowed paths, test plan, questions or split
 Decision Request kinds: questions, approval, criteria, attempts, security, conflict, resolutions</pre><p class="refs">Refs: <code>GLOSSARY.md (Plan header)</code>, <code>cli/src/factory/decision/plan.mjs:98-128</code>, <code>cli/src/factory/decision/request.mjs:9-19</code></p></dd>
             <dt>Dispatcher <span class="muted">(sweep)</span></dt>
@@ -1839,7 +1839,7 @@ a paused task holds none</pre><p class="refs">Refs: <code>cli/src/factory/sweep/
             <dd><p class="refs">Refs: <code>cli/src/factory/init/blueprint.mjs:17-19</code>, <code>cli/src/factory/gate/trip.mjs:20-22</code>, <code>cli/src/factory/budget/budget.mjs:22</code></p></dd>
             <dd><strong>Trip marker</strong> <span class="muted">(trip)</span><pre class="shape">&lt;!-- factory:trip v=1 at=&lt;ISO&gt; state=(tripped|cleared) --&gt;
 written by the engine on the control issue; cleared by a person with write access
-read only when merge.mode is on; while tripped, on acts as shadow</pre><p class="refs">Refs: <code>cli/src/factory/gate/trip.mjs:6</code>, <code>cli/src/factory/gate/trip.mjs:20-22</code>, <code>cli/src/factory/gate/trip.mjs:76-86</code>, <code>cli/src/factory/sweep/shell.mjs:149-150</code>, <code>cli/src/factory/gate/gate-core.mjs:48-60</code></p></dd>
+read only when merge.mode is on; while tripped, on acts as shadow</pre><p class="refs">Refs: <code>cli/src/factory/gate/trip.mjs:6</code>, <code>cli/src/factory/gate/trip.mjs:20-22</code>, <code>cli/src/factory/gate/trip.mjs:76-86</code>, <code>cli/src/factory/sweep/shell.mjs:151-152</code>, <code>cli/src/factory/gate/gate-core.mjs:48-60</code></p></dd>
             <dd><strong>Daily cap notices</strong> <span class="muted">(cap notices)</span><pre class="shape">BUDGET_THRESHOLDS = [80, 100] percent
 &lt;!-- factory:budget-notice v=1 day=&lt;UTC day&gt; threshold=&lt;80|100&gt; --&gt;
 one comment per threshold per UTC day
@@ -3064,7 +3064,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      ],
      "detail": {
       "shape": "/** The Stages that run from `checking`, each under its own Claim. */\nconst CHECK_STAGES = [\"qa\", \"security\"];",
-      "note": "A Claim is read back against the Claims of its own Stage only, so QA and security, which start together, do not compete (cli/src/factory/sweep/shell.mjs:82-91)."
+      "note": "A Claim is read back against the Claims of its own Stage only, so QA and security, which start together, do not compete (cli/src/factory/sweep/shell.mjs:84-93)."
      }
     },
     {
@@ -3473,7 +3473,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      ],
      "detail": {
       "shape": "gateMode(\"on\", { state: \"none\" }) → { mode: \"on\" }\nmerge decision in on → gate comment, then a merge action (factory-merge)",
-      "note": "The trip is read only where the gate can merge: when merge.mode is on (cli/src/factory/sweep/shell.mjs:147-149)."
+      "note": "The trip is read only where the gate can merge: when merge.mode is on (cli/src/factory/sweep/shell.mjs:149-151)."
      }
     },
     {
@@ -3689,7 +3689,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "shape": "engine, Stage, Attempt, expiry; read back after writing; never a state\nread back against the Claims of the same Stage only\nexpiry = the Stage's minutes + CLAIM_GRACE_MINUTES (15)",
    "refs": [
     "GLOSSARY.md (Claim)",
-    "cli/src/factory/sweep/shell.mjs:82-91",
+    "cli/src/factory/sweep/shell.mjs:84-93",
     "cli/src/factory/sweep/states.mjs:92-94",
     "cli/src/factory/sweep/states.mjs:116"
    ]
@@ -3726,7 +3726,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
     "cli/src/factory/gate/trip.mjs:6",
     "cli/src/factory/gate/trip.mjs:20-22",
     "cli/src/factory/gate/trip.mjs:76-86",
-    "cli/src/factory/sweep/shell.mjs:149-150",
+    "cli/src/factory/sweep/shell.mjs:151-152",
     "cli/src/factory/gate/gate-core.mjs:48-60"
    ]
   },
@@ -4735,17 +4735,17 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "const RESPONSE_NOTE = new RegExp(",
    "end": ");"
   },
-  "cli/src/factory/sweep/shell.mjs:147-149": {
+  "cli/src/factory/sweep/shell.mjs:149-151": {
    "file": "cli/src/factory/sweep/shell.mjs",
    "start": "if (!off && tracker.readPull) attachGateFacts(read, tracker, engine, log);",
    "end": "// The gate's trip, only where the gate can merge (`on`); elsewhere nothing is read."
   },
-  "cli/src/factory/sweep/shell.mjs:149-150": {
+  "cli/src/factory/sweep/shell.mjs:151-152": {
    "file": "cli/src/factory/sweep/shell.mjs",
    "start": "// The gate's trip, only where the gate can merge (`on`); elsewhere nothing is read.",
    "end": "if (!off && config?.merge?.mode === \"on\") {"
   },
-  "cli/src/factory/sweep/shell.mjs:82-91": {
+  "cli/src/factory/sweep/shell.mjs:84-93": {
    "file": "cli/src/factory/sweep/shell.mjs",
    "start": "/**",
    "end": "}"

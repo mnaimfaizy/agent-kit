@@ -86,7 +86,9 @@ The log has one notice that says why. The sweep writes no security Claim, counts
 
 **The task waits in `factory:checking`, and it keeps what it holds:** its [Slot](slots.md#slots-max_running), and the security Stage's reserved part of the [Daily cap](budget.md). With the default `max_running` of 3, three such tasks stop every new start. Add `factory:paused` to a waiting task to free its Slot and its reserved part; the task takes both again when you remove the label.
 
-`agent-kit factory sweep` reads no policy, so nothing here applies to it.
+`agent-kit factory sweep` reads the default branch's policy [over the API](../design/security-evidence.md#the-reads-over-the-api), with one or two requests in each sweep. Under a confidential policy, or one that cannot be read, it starts no security Stage and says so once. Without one it starts it as before. A queued security Claim is then not resumed by hand either, and expires.
+
+**The Claim of a confidential start** records the pull request's base on its [third line](../design/security-evidence.md#the-claims-third-line). The sentence for a person is the fourth. A `--dry-run` reads no pull request and says that the line is added at the start.
 
 ## The bundle
 

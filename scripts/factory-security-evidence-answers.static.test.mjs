@@ -327,6 +327,18 @@ test("row 14: what is left is judged, with no pass but of `progress` and `pass` 
   assert.equal(judgement({ over: { head: MIDDLE } }).answer.reason, "head-changed");
 });
 
+test("a status that names another Claim, or none, is no pass", () => {
+  for (const targetUrl of [
+    `https://example.invalid/r#${"0".repeat(NONCE.length)}`,
+    "https://example.invalid/r",
+    undefined,
+  ]) {
+    const { answer } = judgement({ over: { status: { targetUrl } } });
+    assert.equal(answer.result, "no-pass", String(targetUrl));
+    assert.equal(answer.authority, "unattributed", String(targetUrl));
+  }
+});
+
 test("an audit under an earlier approved version counts while the default branch approves one", () => {
   assert.deepEqual(judgement({ reads: { approved: ELSEWHERE } }).answer, PASS);
   assert.deepEqual(judgement({ reads: { approved: null } }).answer, {
