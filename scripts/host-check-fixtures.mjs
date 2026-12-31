@@ -31,7 +31,7 @@ export const refused = (reason, detail = "made up") => ({
 });
 
 // `hang` never ends; `keep` leaves a process that holds the streams, in a group of its own
-// or in the tool's.
+// or in the tool's. Both end by themselves after a minute, should a suite be cut off.
 const SCRIPT = `
 import { spawn } from "node:child_process";
 import { appendFileSync, fstatSync, readFileSync, writeFileSync } from "node:fs";
@@ -49,7 +49,7 @@ const plan = JSON.parse(readFileSync(here + ".plan", "utf8"));
 const count = readFileSync(here + ".calls", "utf8").split("\\n").length - 2;
 const answer = plan[Math.min(count, plan.length - 1)];
 if (answer.keep !== undefined) {
-  const kept = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+  const kept = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], {
     stdio: ["ignore", "inherit", "inherit"],
     detached: answer.keep === "apart",
   });
@@ -60,7 +60,7 @@ process.stderr.write(answer.stderr ?? "");
 process.stdout.write(answer.stdout ?? "");
 if (answer.hang) {
   writeFileSync(here + ".hangs", "");
-  setInterval(() => {}, 1000);
+  setTimeout(() => {}, 60000);
 } else process.exitCode = answer.status ?? 0;
 `;
 
