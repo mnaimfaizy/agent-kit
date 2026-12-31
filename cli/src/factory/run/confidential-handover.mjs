@@ -2,7 +2,7 @@
 // request it leaves in the spool for the publisher's account, the policy beside
 // it, and what a start or a sweep finishes: a run that was cut short, and the
 // removal of a request that is delivered. A run is handed over only when nothing
-// of its sandbox and no plaintext is left.
+// of its sandbox and no plaintext is left. A failed package check stops the engine.
 // See ADR 0075
 
 import { createHash } from "node:crypto";
@@ -32,6 +32,7 @@ import {
   removeLeft,
 } from "../../deep-scan/sandbox-left.mjs";
 import { problems } from "../../harness/custom/schema.mjs";
+import { checkAfterUse, checkBeforeUse } from "../../host-check.mjs";
 import { executionFactsFault } from "../../security/audit-delivery.mjs";
 import { qualifyTransferTool } from "../../security/audit-transfer.mjs";
 import {
@@ -101,6 +102,7 @@ const jsonFile = (value) => Buffer.from(`${JSON.stringify(value)}\n`, "utf8");
  *   uid?: number,
  *   look?: (path: string, info: import("node:fs").Stats) => { uid: number, gid: number, mode: number },
  *   qualify?: (path: string) => { ok: boolean },
+ *   hostTool?: string,
  * }} Accounts
  * @typedef {{ spool: string, receipts: string, publisher: number, age: string, group: number }} HostSettings
  *   `group` is the one that the two folders share.
@@ -169,11 +171,13 @@ export function readHostSettings(
  *   isRunning: (claim: string) => boolean,
  *   now: () => number,
  *   log: (line: string) => void,
+ *   onFailedCheck?: () => void,
  *   timers?: { setTimeout: Function, clearTimeout: Function },
  *   accounts?: Accounts,
  * }} deps  `env` is the engine's own. `fetchCommit` fetches the default branch
  *   anew and gives its commit, or throws. `isRunning` tells whether the Claim's
- *   Stage still runs in this engine. Only tests pass `timers` or `accounts`.
+ *   Stage still runs in this engine. `onFailedCheck` stops the engine. Only tests
+ *   pass `timers` or `accounts`.
  */
 export function createConfidential({
   runner,
@@ -184,10 +188,11 @@ export function createConfidential({
   isRunning,
   now,
   log,
+  onFailedCheck = () => {},
   timers = globalThis,
   accounts = {},
 }) {
-  const { look = (_, info) => info } = accounts;
+  const { look = (_, info) => info, hostTool } = accounts;
   const said = new Set();
   /** Prints a line once for each start of the engine: a sweep would repeat it every minute. */
   const sayOnce = (line) => {
@@ -195,6 +200,12 @@ export function createConfidential({
     said.add(line);
     log(line);
   };
+
+  // A Consumer that does not fit says nothing against the host: it refuses one audit.
+  function judged(checked) {
+    if (checked.failed !== undefined && checked.failed !== "consumer") onFailedCheck();
+    return checked;
+  }
 
   /** The exact text of a valid policy that asks for confidential delivery, or null. */
   function confidentialPolicy(commit) {
@@ -473,6 +484,13 @@ export function createConfidential({
   return {
     /** Whether the policy at the Stage's trusted commit asks for a confidential audit. */
     isAsked: (commit) => confidentialPolicy(commit) !== null,
+
+    /** The package check before a use; `consumer` for an audit alone. */
+    checkBefore: async (consumer) => judged(await checkBeforeUse({ env, consumer, hostTool })),
+
+    /** The package check after a use, against what `checkBefore` gave. */
+    checkAfter: async (result, consumer) =>
+      judged(await checkAfterUse({ result, consumer, hostTool })),
 
     /** Whether that policy was read and asks for none: one that cannot be read does not say so. */
     asksNone(commit) {

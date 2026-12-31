@@ -7,6 +7,13 @@ export const STARTER_VAR = "AGENT_KIT_HOST_PACKAGE";
 const EVERY_MS = 2000;
 
 /**
+ * Whether the tool started this process: the variable names its parent, in the
+ * form that the tool writes it.
+ * @param {Record<string, string | undefined>} env
+ */
+export const startedByTool = (env) => env[STARTER_VAR] === String(process.ppid);
+
+/**
  * Calls `gone` once, when the parent is not the process that `env` names.
  * Without the variable it does nothing.
  * @param {Record<string, string | undefined>} env
@@ -14,12 +21,11 @@ const EVERY_MS = 2000;
  * @returns {() => void} ends the watch
  */
 export function watchStarter(env, gone) {
-  const starter = env[STARTER_VAR];
-  if (starter === undefined) return () => {};
+  if (env[STARTER_VAR] === undefined) return () => {};
   let timer;
   const end = () => clearInterval(timer);
   const look = () => {
-    if (starter === String(process.ppid)) return;
+    if (startedByTool(env)) return;
     end();
     gone();
   };

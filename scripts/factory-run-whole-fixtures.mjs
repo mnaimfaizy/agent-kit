@@ -23,8 +23,8 @@ import { fixture } from "./audit-payload-fixtures.mjs";
 import { createStandIn } from "./factory-github-stand-in.mjs";
 
 export const RECORDING = new URL("./fixtures/factory/run-whole.json", import.meta.url);
+export const NOW = Date.parse("2026-12-03T10:00:00Z");
 
-const NOW = Date.parse("2026-12-03T10:00:00Z");
 const REPO = "o/r";
 const ID = 515151;
 const DEV = "dev-user";
@@ -32,7 +32,7 @@ const ISSUE = 7;
 const PULL = 12;
 const HEAD = "a".repeat(40);
 const BASE = "b".repeat(40);
-const ENV = {
+export const ENV = {
   AGENT_KIT_GITHUB_TOKEN: `github_pat_${"a".repeat(30)}`,
   ANTHROPIC_API_KEY: "sk-ant-made-up",
 };
@@ -167,6 +167,28 @@ function github() {
   };
 }
 
+/** A runner over the stand-ins for GitHub and git; `note` gets each call. */
+export function wholeRunner(note = () => {}) {
+  const gh = github();
+  const runner = (cmd, args) => {
+    note("run", cmd, ...args);
+    if (cmd === "gh") return gh(args);
+    if (cmd !== "git") return { status: null, stdout: "", stderr: `${cmd}: ENOENT` };
+    if (args.includes("rev-parse")) return ok(`${HEAD}\n`);
+    if (args.includes("show")) return ok(`made up: ${args.at(-1).split(":")[1]}\n`);
+    if (args.includes("diff")) {
+      return ok(args.includes("--name-only") ? "src/app.js\n" : "diff --git a/x b/x\n+x\n");
+    }
+    if (args.includes("config")) return { status: 1, stdout: "", stderr: "" };
+    return ok();
+  };
+  runner.start = async (cmd, args) => {
+    note("start", cmd, ...args);
+    return { status: 0, aborted: false, stdout: Buffer.alloc(0), stderr: "" };
+  };
+  return runner;
+}
+
 /** Every file under `home`, by its path there, with its text. */
 function filesUnder(home) {
   return readdirSync(home, { recursive: true, withFileTypes: true })
@@ -188,23 +210,7 @@ export async function recordWhole(main, { stop = false, env = {} } = {}) {
     mkdirSync(cwd);
     const record = [];
     const note = (...entry) => record.push(entry);
-    const gh = github();
-    const runner = (cmd, args) => {
-      note("run", cmd, ...args);
-      if (cmd === "gh") return gh(args);
-      if (cmd !== "git") return { status: null, stdout: "", stderr: `${cmd}: ENOENT` };
-      if (args.includes("rev-parse")) return ok(`${HEAD}\n`);
-      if (args.includes("show")) return ok(`made up: ${args.at(-1).split(":")[1]}\n`);
-      if (args.includes("diff")) {
-        return ok(args.includes("--name-only") ? "src/app.js\n" : "diff --git a/x b/x\n+x\n");
-      }
-      if (args.includes("config")) return { status: 1, stdout: "", stderr: "" };
-      return ok();
-    };
-    runner.start = async (cmd, args) => {
-      note("start", cmd, ...args);
-      return { status: 0, aborted: false, stdout: Buffer.alloc(0), stderr: "" };
-    };
+    const runner = wholeRunner(note);
     const launch = async ({ signal: _, ...opts }) => {
       note("launch", JSON.stringify(opts));
       if (opts.resultPath !== undefined) {

@@ -27,7 +27,7 @@ import {
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
-import { watchStarter } from "../../host-starter.mjs";
+import { startedByTool, watchStarter } from "../../host-starter.mjs";
 import { createLocalEngine, LOCAL_ENGINE_NAME } from "../engine/local-engine.mjs";
 import { acquireLease, leaseMs, releaseLease, renewLease } from "../engine/lease.mjs";
 import { acquireLock, stateDirOf } from "../engine/lockfile.mjs";
@@ -37,7 +37,7 @@ import { claimsOf } from "../sweep/sweep-core.mjs";
 import { createS3 } from "./s3.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { createKeepAwake } from "./awake.mjs";
-import { createConfidential } from "./confidential-handover.mjs";
+import { createConfidential, HOST_SETTING } from "./confidential-handover.mjs";
 import { createGh, gitPushEnv } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
 import { createPipelines } from "./pipelines.mjs";
@@ -120,6 +120,13 @@ const alivePid = (pid) => {
  * @returns {Promise<number>}
  */
 export async function runFactoryRun(params) {
+  // A host that is set up for confidential audits reads no secret before its package is checked.
+  if (params.env[HOST_SETTING] !== undefined && !startedByTool(params.env)) {
+    params.err(
+      `factory run: refused: ${HOST_SETTING} is set, and the host's package tool did not start this engine`,
+    );
+    return 1;
+  }
   // The signal handlers go in first, so a Ctrl-C while the engine starts up is taken as a
   // drain too (the loop never begins, and the lease and lockfile are let go), not as the
   // default kill that would leave them behind.
@@ -130,6 +137,8 @@ export async function runFactoryRun(params) {
     engine: null,
     first: null,
     onFirst: () => {},
+    checkFailed: false,
+    onFailedCheck: () => {},
   };
   ctl.first = new Promise((resolve) => {
     ctl.onFirst = resolve;
@@ -145,6 +154,17 @@ export async function runFactoryRun(params) {
     } else params.out("factory run: stopping at once");
     if (ctl.stops >= 2) ctl.engine?.cancelAll();
     ctl.stopping.abort();
+    ctl.nap.abort();
+  };
+  // No signal, so the next one is still the first. `stopping` stays as it is: it
+  // would cut off a clean-up that runs beside the Stage whose check failed.
+  ctl.onFailedCheck = () => {
+    if (ctl.checkFailed) return;
+    ctl.checkFailed = true;
+    params.err(
+      "factory run: a package check failed: draining: no new Claims; running Stages finish up to the drain time, and the engine exits",
+    );
+    ctl.onFirst();
     ctl.nap.abort();
   };
   signals.on("SIGINT", onSignal);
@@ -375,6 +395,7 @@ async function runEngine(
     isRunning: (claim) => engine.running().some((run) => run.claim === claim),
     now: clock,
     log,
+    onFailedCheck: ctl.onFailedCheck,
     ...(accounts ? { accounts } : {}),
   });
   const engine = createLocalEngine({
@@ -561,7 +582,7 @@ async function runEngine(
   try {
     // Finishing old audits can take most of a lease, so then its age counts from its last renewal.
     if (!leftAtStart) lastRenewed = clock();
-    while (ctl.stops === 0) {
+    while (ctl.stops === 0 && !ctl.checkFailed) {
       try {
         let renewed;
         try {
@@ -591,7 +612,7 @@ async function runEngine(
           exit = 1;
           break;
         }
-        if (ctl.stops > 0) break;
+        if (ctl.stops > 0 || ctl.checkFailed) break;
         runFromEnvironment({
           gh,
           env: {
@@ -618,9 +639,9 @@ async function runEngine(
       ctl.nap = new AbortController();
       await sleep(pollMs, ctl.nap.signal);
     }
-    if (ctl.stops >= 1) {
+    if (ctl.stops >= 1 || ctl.checkFailed) {
       // Drain: Stages finish up to `--drain`; the second signal cancels them at once.
-      if (ctl.stops === 1) {
+      if (ctl.stops < 2) {
         // The drain can outlast the lease (10 minutes against 5 sweeps): keep renewing it.
         const keepAlive = new AbortController();
         const keeping = (async () => {
@@ -641,7 +662,7 @@ async function runEngine(
       } else {
         await engine.idle();
       }
-      if (ctl.stops === 1) {
+      if (ctl.stops < 2) {
         // Claims of runs the drain cut short: released `stopped`, no Attempt, tasks moved back.
         const cut = releaseOwnClaims({
           tracker,
@@ -654,7 +675,8 @@ async function runEngine(
         for (const r of cut)
           log(`drain: released ${r.stage} Claim ${r.claim} on #${r.issue} (stopped)`);
       }
-      exit = ctl.stops >= 2 ? 130 : exit;
+      if (ctl.checkFailed) exit = 1;
+      if (ctl.stops >= 2) exit = 130;
     }
   } finally {
     letGo();

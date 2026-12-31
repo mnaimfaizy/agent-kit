@@ -1,0 +1,330 @@
+// The Orchestrate engine and the host's package check: a start without the tool
+// reads no secret, and a failed check drains the engine without counting as a
+// signal. Integration: the engine in processes of its own with real signals, and
+// in this one over a made-up host.
+
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, describe, it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+import { main } from "../cli/src/cli.mjs";
+import { stateDirOf } from "../cli/src/factory/engine/lockfile.mjs";
+import { runFactoryRun } from "../cli/src/factory/run/command.mjs";
+import { ENV, NOW, wholeRunner } from "./factory-run-whole-fixtures.mjs";
+import { passed, refused, standInTool } from "./host-check-fixtures.mjs";
+
+const PROCESS = fileURLToPath(new URL("host-check-engine-process.mjs", import.meta.url));
+const HOST = "AGENT_KIT_CONFIDENTIAL_HOST";
+const STARTER = "AGENT_KIT_HOST_PACKAGE";
+const DRAINING = "factory run: draining:";
+const FAILED = "factory run: a package check failed:";
+const AT_ONCE = "factory run: stopping at once";
+const SWEPT = "factory sweep:";
+
+const homes = [];
+const newHome = () => {
+  const home = mkdtempSync(join(tmpdir(), "host-check-engine-suite-"));
+  homes.push(home);
+  return home;
+};
+after(() => {
+  for (const home of homes) rmSync(home, { recursive: true, force: true });
+});
+
+const times = (lines, start) => lines.filter((line) => line.startsWith(start)).length;
+const locks = (home) => readdirSync(stateDirOf(home, "o/r")).filter((name) => /lock/.test(name));
+
+describe("factory run on a host that is set up", () => {
+  async function start(env) {
+    const seen = { read: [], lines: [], err: [], runs: 0, signals: [] };
+    const code = await runFactoryRun({
+      env: new Proxy(env, {
+        get: (target, name) => (seen.read.push(name), target[name]),
+      }),
+      runner: () => ((seen.runs += 1), { status: 1, stdout: "", stderr: "" }),
+      signals: { on: (name) => seen.signals.push(name), off: () => {} },
+      out: (line) => seen.lines.push(line),
+      err: (line) => seen.err.push(line),
+    });
+    return { ...seen, code };
+  }
+
+  it("exits 1 with one line before it reads anything, when the tool did not start it", async () => {
+    for (const host of ["/made/up/host.json", ""]) {
+      for (const starter of [undefined, "1", `0${process.ppid}`]) {
+        const env = { ...ENV, [HOST]: host, ...(starter && { [STARTER]: starter }) };
+        const got = await start(env);
+        assert.equal(got.code, 1);
+        assert.deepEqual([got.lines, got.runs, got.signals], [[], 0, []]);
+        assert.equal(got.err.length, 1);
+        assert.match(got.err[0], new RegExp(`${HOST} is set, and .* did not start this engine`));
+        assert.doesNotMatch(got.err[0], /\//);
+        assert.deepEqual([...new Set(got.read)], [HOST, STARTER]);
+      }
+    }
+  });
+
+  it("goes on when the tool started it, and asks nothing without the setting", async () => {
+    const started = await start({ ...ENV, [HOST]: "/made/up", [STARTER]: String(process.ppid) });
+    assert.ok(started.runs > 0 && started.signals.length === 2);
+    const without = await start({ ...ENV, [STARTER]: "1" });
+    assert.ok(without.runs > 0);
+  });
+
+  it("does so through the CLI", async () => {
+    const err = [];
+    const code = await main(["factory", "run", "--once"], {
+      env: { ...ENV, [HOST]: "/made/up" },
+      stdout: () => {},
+      stderr: (line) => err.push(line),
+      runner: () => assert.fail("a command"),
+    });
+    assert.deepEqual([code, err.length], [1, 1]);
+  });
+});
+
+/** The engine in a process of its own, ended whatever a test does. */
+async function engine(
+  { once: isOnce = false, drain = "10m", plan = [refused("package")], checks = 1, stays = true },
+  drive,
+) {
+  const home = newHome();
+  const tool = standInTool(home, plan);
+  const env = {
+    PATH: process.env.PATH,
+    ...ENV,
+    [HOST]: join(home, "host.json"),
+    [STARTER]: String(process.pid),
+  };
+  const given = {
+    home,
+    env,
+    args: [...(isOnce ? ["--once"] : []), "--drain", drain],
+    hostTool: tool.path,
+    checks,
+    stays,
+  };
+  const child = spawn(process.execPath, [PROCESS, JSON.stringify(given)], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let text = "";
+  child.stdout.on("data", (data) => (text += data));
+  child.stderr.on("data", (data) => (text += data));
+  const ended = once(child, "close");
+  const lines = () => text.split("\n");
+  const limit = AbortSignal.timeout(30_000);
+  const shows = async (start) => {
+    while (times(lines(), start) === 0) {
+      assert.ok(!limit.aborted && child.exitCode === null, `no ${start} in:\n${text}`);
+      await sleep(20);
+    }
+  };
+  try {
+    await drive?.({ child, shows, lines, end: () => writeFileSync(join(home, "end"), "") });
+    const late = sleep(30_000, "late", { ref: false });
+    const got = await Promise.race([ended, late]);
+    assert.notEqual(got, "late", text);
+    return { code: got[0], lines: lines(), home, calls: tool.calls() };
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  }
+}
+
+for (const isOnce of [false, true]) {
+  describe(`a failed package check, ${isOnce ? "with" : "without"} --once`, () => {
+    it("drains: no new sweep, the running Stage goes on, and the exit is 1", async () => {
+      const got = await engine({ once: isOnce }, async ({ shows, lines, end }) => {
+        await shows(FAILED);
+        await shows("stage: package");
+        await sleep(200);
+        assert.equal(times(lines(), "stage: cancelled"), 0);
+        end();
+      });
+      assert.equal(got.code, 1);
+      assert.equal(times(got.lines, FAILED), 1);
+      assert.equal(times(got.lines, SWEPT), 1);
+      assert.equal(times(got.lines, "stage: done"), 1);
+      assert.equal(times(got.lines, DRAINING), 0);
+      assert.equal(times(got.lines, "drain: released"), 0);
+      assert.equal(times(got.lines, "factory run: stopped"), 1);
+      assert.deepEqual(locks(got.home), []);
+    });
+
+    it("cuts the Stage after the drain time, and releases its Claim as stopped", async () => {
+      const got = await engine({ once: isOnce, drain: "300ms" });
+      assert.equal(got.code, 1);
+      assert.equal(times(got.lines, "stage: cancelled"), 1);
+      assert.equal(times(got.lines, "drain: released security Claim claim-7-1"), 1);
+    });
+
+    it("counts a later signal as the first one", async () => {
+      const got = await engine({ once: isOnce }, async ({ child, shows, lines, end }) => {
+        await shows(FAILED);
+        child.kill("SIGINT");
+        await shows(DRAINING);
+        await sleep(200);
+        assert.equal(times(lines(), AT_ONCE), 0);
+        assert.equal(times(lines(), "stage: cancelled"), 0);
+        end();
+      });
+      assert.equal(got.code, 1);
+      assert.equal(times(got.lines, "stage: done"), 1);
+    });
+
+    it("stops at once only at the second signal after it, with 130", async () => {
+      const got = await engine({ once: isOnce }, async ({ child, shows }) => {
+        await shows(FAILED);
+        child.kill("SIGTERM");
+        await shows(DRAINING);
+        child.kill("SIGINT");
+      });
+      assert.equal(got.code, 130);
+      assert.equal(times(got.lines, AT_ONCE), 1);
+      assert.equal(times(got.lines, "stage: cancelled"), 1);
+      assert.equal(times(got.lines, "drain: released"), 0);
+    });
+
+    it("exits 1 when the Stage ends at the same moment", async () => {
+      const got = await engine({ once: isOnce, stays: false });
+      assert.equal(got.code, 1);
+      assert.equal(times(got.lines, "stage: done"), 1);
+      assert.equal(times(got.lines, SWEPT), 1);
+    });
+
+    it("says so once, whatever fails after it", async () => {
+      const got = await engine({ once: isOnce, checks: 2, stays: false });
+      assert.equal(got.code, 1);
+      assert.equal(times(got.lines, "stage: package"), 2);
+      assert.equal(times(got.lines, FAILED), 1);
+    });
+  });
+}
+
+describe("which failures stop the engine", () => {
+  it("goes on when the Consumer alone does not fit", async () => {
+    const got = await engine({ once: true, plan: [refused("consumer")], stays: false });
+    assert.equal(got.code, 0);
+    assert.equal(times(got.lines, "stage: consumer"), 1);
+    assert.equal(times(got.lines, FAILED), 0);
+  });
+
+  it("goes on after a check that passes", async () => {
+    const got = await engine({ once: true, plan: [passed()], stays: false });
+    assert.equal(got.code, 0);
+    assert.equal(times(got.lines, "stage: passed"), 1);
+    assert.equal(times(got.lines, FAILED), 0);
+  });
+
+  it("stops at every other reason", async () => {
+    const plans = [refused("clone"), passed({ package_root: "/made/up" }), { status: 1 }];
+    for (const plan of plans) {
+      const got = await engine({ once: true, plan: [plan], stays: false });
+      assert.equal(got.code, 1);
+      assert.equal(times(got.lines, FAILED), 1);
+    }
+  });
+});
+
+// The second sweep's clean-up is what runs when the check fails: the look at the
+// host's settings file, between two records, is where the test makes it fail.
+describe("a check that fails while a clean-up runs", () => {
+  it("lets the clean-up end, and starts no further sweep", async () => {
+    const home = newHome();
+    const hostFile = join(home, "host.json");
+    writeFileSync(hostFile, "{}");
+    chmodSync(hostFile, 0o600);
+    const confidentialDir = join(stateDirOf(home, "o/r"), "confidential");
+    const record = (claim, more = {}) => {
+      mkdirSync(join(confidentialDir, claim), { recursive: true, mode: 0o700 });
+      writeFileSync(
+        join(confidentialDir, claim, "record.json"),
+        JSON.stringify({
+          version: 1,
+          source: 515151,
+          key: `orchestrate:515151:${claim}`,
+          issue: 7,
+          head: "a".repeat(40),
+          base: "b".repeat(40),
+          harness: "claude-code",
+          kit: "1.0.0",
+          started_at: NOW,
+          ...more,
+        }),
+      );
+    };
+    const delivered = {
+      destination: 1,
+      transfer_key: `age1-${"a".repeat(8)}`,
+      state: "cancelled",
+      ended_at: NOW,
+      plaintext_gone: true,
+      handed_over: true,
+    };
+    const unadmitted = ["b1", "b2", "b3", "b4", "b5", "b6"];
+    const env = {
+      ...ENV,
+      [HOST]: hostFile,
+      [STARTER]: String(process.ppid),
+    };
+    const lines = [];
+    let stage;
+    let broke = false;
+    let release;
+    const signals = { on: () => {}, off: () => {} };
+    const code = await runFactoryRun({
+      repo: "o/r",
+      cwd: home,
+      runner: wholeRunner(),
+      env,
+      clock: () => NOW,
+      nonce: (issue, attempt) => `claim-${issue}-${attempt}`,
+      signals,
+      host: "alpha",
+      home,
+      pid: process.pid,
+      uuid: () => "me",
+      platform: "linux",
+      sleep: (_, signal) => sleep(20, undefined, { signal }).catch(() => {}),
+      pipelines: {
+        security: ({ confidential }) =>
+          new Promise((resolve) => {
+            record("a1", delivered);
+            for (const claim of unadmitted) record(claim);
+            stage = confidential;
+            release = resolve;
+          }),
+      },
+      accounts: {
+        look(path, info) {
+          if (path === hostFile && stage !== undefined && !broke) {
+            broke = true;
+            env[STARTER] = "1";
+            stage.checkBefore().then(() => release());
+          }
+          return info;
+        },
+      },
+      out: (line) => lines.push(line),
+      err: (line) => lines.push(line),
+    });
+    assert.equal(broke, true);
+    assert.equal(code, 1, lines.join("\n"));
+    assert.equal(times(lines, FAILED), 1);
+    assert.equal(times(lines, SWEPT), 1, "no sweep after it");
+    for (const claim of unadmitted) assert.ok(!existsSync(join(confidentialDir, claim)), claim);
+  });
+});

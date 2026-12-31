@@ -27,7 +27,8 @@
     "transfer-key-set.schema.json",
     "reporting-policy.schema.json",
     "host-run-record.schema.json",
-    "local-publication-request.schema.json"
+    "local-publication-request.schema.json",
+    "host-package-result.schema.json"
   ],
   "engines": {
     "node": ">=22"

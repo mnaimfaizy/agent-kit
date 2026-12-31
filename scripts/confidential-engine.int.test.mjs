@@ -660,6 +660,8 @@ async function engine(
       AGENT_KIT_GITHUB_TOKEN: TOKEN,
       ANTHROPIC_API_KEY: world.run.stageEnv.ANTHROPIC_API_KEY,
       [HOST_SETTING]: join(world.root, "host.json"),
+      // A host that is set up starts its engine through the package tool.
+      AGENT_KIT_HOST_PACKAGE: String(process.ppid),
       ...env,
     },
     clock,
