@@ -132,6 +132,21 @@ test("a closing word followed by a list names every issue in it", () => {
   ]);
 });
 
+test("the separators of GitLab's default closing pattern all read as a list", () => {
+  for (const [iid, text] of [
+    [11, "Closes #12, and #13"],
+    [12, "Closes #12 #13"],
+    [13, "Closes #12,#13"],
+    [14, "Closes #12 and #13"],
+  ]) {
+    fixture(`projects/:id/merge_requests/${iid}`, { ...MR, iid, description: text });
+    assert.deepEqual(JSON.parse(run(blocks("find-pull-request", { pr: String(iid) })[3]).out), [
+      { number: 12 },
+      { number: 13 },
+    ]);
+  }
+});
+
 test("a description that closes nothing gives an empty list", () => {
   fixture("projects/:id/merge_requests/8", { ...MR, iid: 8, description: null });
   assert.equal(run(blocks("find-pull-request", { pr: "8" })[3]).out.trim(), "[]");

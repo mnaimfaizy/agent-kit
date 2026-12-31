@@ -33,10 +33,10 @@ glab api "projects/:id/merge_requests/<pr>/closes_issues" | jq -c '[.[] | {numbe
 GitLab closes an issue only on a merge into the default branch, so for another target branch this list can be empty whatever the description says. Then read the description for a closing word.
 
 ```bash
-glab api "projects/:id/merge_requests/<pr>" | jq -c '[(.description // "") | match("\\b(?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?):? +(?:issues? +)?#[0-9]+(?:(?:, *| +and +)#[0-9]+)*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber] | unique | map({number: .})'
+glab api "projects/:id/merge_requests/<pr>" | jq -c '[(.description // "") | match("\\b(?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?):? +(?:issues? +)?#[0-9]+(?:(?: *,? +and +| *,? *)#[0-9]+)*"; "gi") | .string | match("#([0-9]+)"; "g") | .captures[0].string | tonumber] | unique | map({number: .})'
 ```
 
-The pattern is GitLab's closing pattern: a closing word, then a list of `#<n>` joined by a comma or `and`, as in `Closes #12, #13 and #14`. Both print the issues as `[{"number": <n>}]`. Several: the person says which is the subject. None: the person names it. With no `glab`, ask the person for the merge request's URL and its issue.
+The pattern is GitLab's closing pattern: a closing word, then a list of `#<n>` separated by a comma, spaces, `and` or `, and`, as in `Closes #12, #13 and #14`, `Closes #12, and #13` or `Closes #12 #13`: the separators of GitLab's default `issue_closing_pattern`. Both print the issues as `[{"number": <n>}]`. Several: the person says which is the subject. None: the person names it. With no `glab`, ask the person for the merge request's URL and its issue.
 
 ### `open-pull-request`
 
