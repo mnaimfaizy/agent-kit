@@ -39,7 +39,7 @@ export const PUBLISH_TARGETS = /** @type {const} */ ([
   "tracker-issue",
   "pr-comment",
 ]);
-export const TRACKERS = /** @type {const} */ (["github", "none"]);
+export const TRACKERS = /** @type {const} */ (["github", "gitlab", "none"]);
 export const RUN_KEYS = /** @type {const} */ ([
   "target",
   "surface",
@@ -536,7 +536,7 @@ function planProblems(sink, plan) {
         )
           sink.add(
             `${path}.to`,
-            `\`${rule.to}\` needs \`plan.tracker\` set: \`github\`, or \`none\` to keep plans in the working copy`,
+            `\`${rule.to}\` needs \`plan.tracker\` set: \`github\`, \`gitlab\`, or \`none\` to keep plans in the working copy`,
           );
       });
     }
@@ -747,7 +747,7 @@ export function runProblems(config, lines, options = {}) {
         sink.add("run.evidence.upload", "expected `none` or `gh-release:<tag>`");
     }
   }
-  return sink.problems;
+  return [...sink.problems, ...gitlabUploadProblems(config, lines)];
 }
 
 /**
@@ -3979,4 +3979,23 @@ if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(process.arg
   const { code, out } = main(process.argv.slice(2));
   process.stdout.write(out);
   process.exitCode = code;
+}
+
+/**
+ * `gh-release:<tag>` uploads to a GitHub release, so it has no place on GitLab.
+ *
+ * @param {Record<string, any>} config
+ * @param {Map<string, number> | undefined} lines
+ * @returns {string[]}
+ */
+function gitlabUploadProblems(config, lines) {
+  const upload = config.run?.evidence?.upload;
+  if (config.plan?.tracker !== "gitlab" || typeof upload !== "string") return [];
+  if (!upload.startsWith("gh-release:")) return [];
+  const sink = problemSink(lines);
+  sink.add(
+    "run.evidence.upload",
+    "`gh-release:<tag>` uploads to a GitHub release, but `plan.tracker` is `gitlab`: expected `none`",
+  );
+  return sink.problems;
 }

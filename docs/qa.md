@@ -43,7 +43,7 @@ The keys, in short:
 
 Suite commands run in the platform's default shell: `cmd.exe` on Windows, `/bin/sh` on Linux and macOS. For one config across both, keep each `command` to a program and its arguments chained with `&&`, and put anything more in a script in the repository ([which shell runs `command`](../skills/qa-plan/ADAPTER.md#which-shell-runs-command)).
 
-A few rules the reader enforces that are easy to miss: `plan.tracker` defaults to `none`, and a `tracker-issue` or `pr-comment` rule with no `tracker` set is a problem; a rule after a `default: true` rule is never reached, which is a problem; `label` is allowed on a `tracker-issue` rule only; `accounts.restore` must contain `{id}`; a role id is letters, digits, `_` and `-`; `version_endpoint` is a path on the build's own host (`/version`), not a URL; `evidence.upload` is `none` or `gh-release:<tag>`.
+A few rules the reader enforces that are easy to miss: `plan.tracker` is `github`, `gitlab` or `none` and defaults to `none`; `gitlab` takes the same `publish` rules as `github`, with each skill's `trackers/<tracker>.md` saying how its reads and writes are done; and a `tracker-issue` or `pr-comment` rule with no `tracker` set is a problem; a rule after a `default: true` rule is never reached, which is a problem; `label` is allowed on a `tracker-issue` rule only; `accounts.restore` must contain `{id}`; a role id is letters, digits, `_` and `-`; `version_endpoint` is a path on the build's own host (`/version`), not a URL; `evidence.upload` is `none` or `gh-release:<tag>`, and with `tracker: gitlab` only `none`.
 
 ## Readiness check
 

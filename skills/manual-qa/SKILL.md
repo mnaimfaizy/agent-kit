@@ -171,7 +171,7 @@ Check that `working_dir` is ignored: `git check-ignore -q <working_dir>/x`. If i
 
 The plan is about one head; a run against another build tests something else. Use the best check available, in this order:
 
-1. **With `gh` access:** `gh pr view <pr> --json headRefOid,state`. A head other than the plan's **Head** means the plan is stale: stop, and ask for a plan composed against the new head.
+1. **With `gh` access:** operation `find-pull-request`, for its head commit and state. A head other than the plan's **Head** means the plan is stale: stop, and ask for a plan composed against the new head.
 2. **Otherwise, with a version endpoint** (the Run brief's **Build**, or `run.version_endpoint`): once step 5 has the address, read it on that host, and stop if the commit it names is not the plan's head.
 3. **Otherwise:** the report opens with **build not verified against plan**, and the run goes on.
 
@@ -250,7 +250,7 @@ Every command with the worktree as its working folder, the clean-up `down` above
 
 Never use a plain `cd`: in some harnesses it moves the whole session, and every later command, the head stack's included, would then run in the worktree.
 
-1. **Make the worktree.** The plan is data, so its **Merge-base:** (`plan.anchors.mergeBase`) never picks the code the Before stack runs: check it against the pull request first. Read the pull request's base branch with `gh pr view <pr> --json baseRefName`, fetch it as `qa-plan` did when it composed the plan, `git fetch origin "<base>"` (with the remote that holds the pull request's base, when that is not `origin`), then run `git merge-base "origin/<base>" <head>`, with `<head>` the plan's head that step 3 verified; it must print the plan's merge-base. On any other answer, give each fix scenario `not observed: the plan's merge-base is not the pull request's`, and go on to the head stack. Without `gh` access, the merge-base cannot be checked: give each fix scenario `not observed: without gh, the merge-base cannot be checked against the pull request`. Then run `git worktree add --detach "<working_dir>/qa-before-pr-<n>" <merge-base>`. When it fails, nothing was started: give each fix scenario `not observed: <why>`, and go on to the head stack.
+1. **Make the worktree.** The plan is data, so its **Merge-base:** (`plan.anchors.mergeBase`) never picks the code the Before stack runs: check it against the pull request first. Read the pull request's base branch with operation `find-pull-request`, fetch it as `qa-plan` did when it composed the plan, `git fetch origin "<base>"` (with the remote that holds the pull request's base, when that is not `origin`), then run `git merge-base "origin/<base>" <head>`, with `<head>` the plan's head that step 3 verified; it must print the plan's merge-base. On any other answer, give each fix scenario `not observed: the plan's merge-base is not the pull request's`, and go on to the head stack. Without `gh` access, the merge-base cannot be checked: give each fix scenario `not observed: without gh, the merge-base cannot be checked against the pull request`. Then run `git worktree add --detach "<working_dir>/qa-before-pr-<n>" <merge-base>`. When it fails, nothing was started: give each fix scenario `not observed: <why>`, and go on to the head stack.
 2. **Start the Before stack.** Start `<working_dir>/qa-report-pr-<n>/stack-pids-before.txt` empty, replacing any file an earlier run left, then run `up`, `migrate` and `seed` from this checkout's config, in that order, with the worktree as the working folder (with [a Shared API](#a-shared-api), `up` alone, with `QA_API_URL`). Record in `stack-pids-before.txt` only the ids of processes this pass launched, and the ids `up` itself prints, by the rule for the head stack below. Find the address as for the head stack below (`up`'s output, else `run.stack.address`) and check it with `adapter.mjs host`; only `local` goes on. Run `accounts.print` with the worktree as the working folder, and keep its output in this conversation only (with a Shared API, only on the seeder yes; then check which API the app calls). When a fix scenario drives `mobile` or `desktop`, ready the app next ([The app on a `mobile` or `desktop` surface](#the-app-on-a-mobile-or-desktop-surface)). Then carry out the plan's **Setup** as [Both targets](#both-targets) says, with each `accounts.restore` also run there.
 3. **Run the fix scenarios only,** in order, by step 6, each compared with its **Expected before:** and its **Expected result:**. Record each one's Before (step 6 gives the words) and its evidence, named `s<n>-before…`. An outcome under **Stop and do not merge if** stops nothing here: the merge-base may well show it, and the head run is what it judges.
 4. **Stop the Before stack.** Run `down` with the worktree as the working folder, then stop each process in `stack-pids-before.txt` that is still running, and only those. Say what was stopped.
@@ -517,17 +517,17 @@ Exit 1 names what is out of shape, or what the report owes the plan: the headlin
 
 Ask whether to post the results, saying where they would go. Post nothing without a yes; on a no, the run ends here. Without `gh` access (`gh auth status` fails), say so and stop: the report file is the result. Run every `gh` command from the repository root, write every file this step needs (`<tmp>` below) in the system's temporary directory, and delete them when done.
 
-Where they go is the plan's destination, by the rules `qa-plan` delivered it with. Pass each of the subject issue's labels (`gh issue view <subject> --json labels --jq '.labels[].name'`):
+Where they go is the plan's destination, by the rules `qa-plan` delivered it with. Pass each of the subject issue's labels (operation `subject-labels`):
 
 ```bash
 node "<skill>/adapter.mjs" delivery --label <label> --label <label> …
 ```
 
 - **`working-copy`:** nothing is posted. Uploads (step 10) still may be, when the person wants links to hand on.
-- **`tracker-issue`** or **`pr-comment`:** read the pull request's comments, and find the report comment and the plan's tracker issue:
+- **`tracker-issue`** or **`pr-comment`:** read the pull request's comments (operation `read-comments`, whose output `<read-comments output>` stands for below; `<login>` is operation `viewer`'s), and find the report comment and the plan's tracker issue:
 
   ```bash
-  gh api --paginate "repos/{owner}/{repo}/issues/<pr>/comments" --jq '.[] | {id, body, user: .user.login}' | node "<skill>/report.mjs" find --login "<login>"
+  <read-comments output> | node "<skill>/report.mjs" find --login "<login>"
   ```
 
   `<login>` is who posts: `gh api user --jq .login`. `report` is `update` with the `id` of the person's own report comment, or `create`. A report comment someone else wrote is never edited, since they could change it after the run: `others` names each one, for the person to look at. `planIssue` is the issue the `<!-- qa-plan-link -->` comment names, or `null`. For `tracker-issue` with no `planIssue`, the plan's issue cannot be found: offer the pull request comment instead.
@@ -540,7 +540,7 @@ After [a production run](#a-production-run), offer and upload nothing, whatever 
 
 Read `run.evidence.upload` from step 2's effective config. With `none` (the default), upload nothing: say the evidence stays in `working_dir`, and go to step 11.
 
-With `gh-release:<tag>`:
+With `gh-release:<tag>` (operation `upload-evidence`; `plan.tracker: gitlab` with `gh-release:<tag>` is a problem `adapter.mjs` names, so on GitLab the upload is always `none`):
 
 1. `gh repo view --json visibility,nameWithOwner`. Unless `visibility` is `PRIVATE`, say first: _anyone who can see this repository can download a release asset; upload only files that show QA Account data on a test system_.
 2. Ask about each evidence file in the report, one by one: upload it, or keep it local. Never offer to upload them all at once. Offer only finished files: each Storyboard (`s<n>-storyboard.png`) and MP4 (`s<n>.mp4`) the run wrote, each `api` scenario's `s<n>-http.log` and other plain text, and a scenario's plain stills only when it has no Storyboard (no Chromium). Never offer a Before still (`s<n>-before…`), a still a Storyboard was built from (or any other still in that row), or a raw recording (`video-<session>.webm`, `.mov` or `.mp4`, or any recording but the MP4): the Storyboard and MP4 show them, captioned and through the privacy check. When the run failed (a FAIL of either kind, or a run stopped on a blocking outcome), say that its screenshots and recordings stay local, and do not offer them, Storyboards and MP4s included. An archive, a PDF or a trace stays local, since no check can see inside it.
@@ -568,14 +568,14 @@ With `working-copy`, skip this step. Otherwise pass `--link <file>=<url>` for ea
   node "<skill>/report.mjs" comment "<report file>" --link <file>=<url> … > "<tmp>/comment.md"
   ```
 
-  When the brief provides readiness answers for this pull request's base, pass that file as `--answers <file>` to `adapter.mjs plan` and `report.mjs comment`, `summary`, and `evidence`, and as `--readiness-answers <file>` to `adapter.mjs check --for run --plan`. The commands read Places from the merged readiness answers and config; otherwise they read the config. `comment` refuses a Review line whose Place is not among them. `report.mjs summary "<tmp>/comment.md"` reads a comment back as strictly as a program does. When a scoped QA Delegation (`d<issue>-qa<k>`) ran scenarios previously left for a person on the same head, `report.mjs merge "<earlier report>" --with "<scoped report>" --delegation <d<issue>-qa<k>> [--scenarios <S1,S2>] [--plan "<plan file>"]` builds the head's one merged QA Report first (replacing only those rows, adding the **Scoped runs:** provenance line, and updating the headline and counts), so `comment` updates the head's summary with the new `left-for-person=` count. With `report: update`, edit that comment: `gh api -X PATCH "repos/{owner}/{repo}/issues/comments/<id>" -F body=@<tmp>/comment.md`. With `create`: `gh pr comment <pr> --body-file "<tmp>/comment.md"`. A re-run edits the comment it finds; it never posts a second. When the edit fails, say why and post nothing new. Name each `duplicates` id for a person to delete; delete none.
+  When the brief provides readiness answers for this pull request's base, pass that file as `--answers <file>` to `adapter.mjs plan` and `report.mjs comment`, `summary`, and `evidence`, and as `--readiness-answers <file>` to `adapter.mjs check --for run --plan`. The commands read Places from the merged readiness answers and config; otherwise they read the config. `comment` refuses a Review line whose Place is not among them. `report.mjs summary "<tmp>/comment.md"` reads a comment back as strictly as a program does. When a scoped QA Delegation (`d<issue>-qa<k>`) ran scenarios previously left for a person on the same head, `report.mjs merge "<earlier report>" --with "<scoped report>" --delegation <d<issue>-qa<k>> [--scenarios <S1,S2>] [--plan "<plan file>"]` builds the head's one merged QA Report first (replacing only those rows, adding the **Scoped runs:** provenance line, and updating the headline and counts), so `comment` updates the head's summary with the new `left-for-person=` count. With `report: update`, edit that comment (operation `edit-comment`, with `<tmp>/comment.md`). With `create`: operation `post-comment`, with the same file. A re-run edits the comment it finds; it never posts a second. When the edit fails, say why and post nothing new. Name each `duplicates` id for a person to delete; delete none.
 
-- **`tracker-issue`:** the plan's issue gets the ticks and the record, not the whole report.
+- **`tracker-issue`:** the plan's issue gets the ticks and the record, not the whole report. `<read-plan-issue output>` is operation `read-plan-issue`'s output, and operation `write-plan-issue` writes the new body.
 
   ```bash
-  gh issue view <planIssue> --json body --jq .body > "<tmp>/issue.md"
+  <read-plan-issue output> > "<tmp>/issue.md"
   node "<skill>/report.mjs" tracker "<report file>" --issue-body "<tmp>/issue.md" --link <file>=<url> … > "<tmp>/issue-new.md"
-  gh api -X PATCH "repos/{owner}/{repo}/issues/<planIssue>" -F "body=@<tmp>/issue-new.md"
+  gh api -X PATCH "repos/{owner}/{repo}/issues/<planIssue>" -F "body=@<tmp>/issue-new.md" # operation write-plan-issue
   ```
 
   Each scenario's Sign-off box is ticked when it passed and cleared otherwise; a Setup box and a `Review:` box stay a person's to tick. The issue's Execution record becomes the report's. The report's **Run deviations:** line is in its header, not its Execution record, so it does not reach the issue. An issue whose plan is for another pull request or another head is refused: the plan was revised after this run.
@@ -640,3 +640,7 @@ The short record for the plan's last section: one line per scenario with its res
 ```
 
 Evidence paths are relative to `working_dir`, so the report and its folder move together. A row's Storyboard, `s<n>-storyboard.png`, is its main evidence, linked first in its Evidence cell: `report.mjs read` refuses one linked after another file, or in another scenario's row. A row with no Storyboard because Chromium is missing keeps its plain stills, and its note says why. A row's MP4, `s<n>.mp4`, is linked right after its Storyboard, and a raw recording (`s<n>-web/video-<session>.webm`, or any in the recorder's folders) never is: `report.mjs read` refuses either out of place. A row with no MP4, because `ffmpeg` is missing or for any reason `mp4.mjs` gives, keeps its Storyboard, and its note says why.
+
+## Tracker operations
+
+Each read from or write to the pull request's tracker is an operation, named in backticks in the steps above. [trackers/github.md](trackers/github.md) and [trackers/gitlab.md](trackers/gitlab.md) say how each is done on that tracker. Load the file for `plan.tracker` once step 2 has read it, and with `none` or no `tracker`, [trackers/github.md](trackers/github.md), whose commands the skill ran before it had a file per tracker. The operations are `find-pull-request`, `subject-labels`, `viewer`, `read-comments`, `post-comment`, `edit-comment`, `read-plan-issue`, `write-plan-issue` and `upload-evidence`.

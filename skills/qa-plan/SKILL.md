@@ -62,10 +62,10 @@ A QA Plan is about one pull request at one head. Find it: the pull request the p
 Stop and name the next step when:
 
 - the checkout is on the default branch or a detached head: _create a branch for the change, push it and open a pull request, then run `/qa-plan` again_;
-- the branch has no open pull request: _push it and open one (`gh pr create --draft`), then run `/qa-plan` again_;
+- the branch has no open pull request: _push it and open one (operation `open-pull-request`), then run `/qa-plan` again_;
 - the local `HEAD` is not the pull request's head commit: _push (or pull) so the two agree; the plan is pinned to the head the tester will get_.
 
-Without `gh`, ask the person for the pull request's URL and the issue it closes; never compose a provisional plan for a change that has no pull request.
+The current branch's pull request is operation `find-pull-request`. Without the tracker's CLI, ask the person for the pull request's URL and the issue it closes; never compose a provisional plan for a change that has no pull request.
 
 **Done when:** one open pull request is identified, and its head SHA equals the local `HEAD`.
 
@@ -96,7 +96,7 @@ Check that `working_dir` is ignored: `git check-ignore -q <working_dir>/x`. If i
 - **Merge-base:** `git fetch` the base ref, then `git merge-base <base_ref> HEAD`.
 - **Head:** the pull request's head SHA from step 1.
 - **Subject issue:** the issue the pull request closes (`closingIssuesReferences`, or a `Closes #n` in its body). Several: ask which one is the subject. None: ask the person; compose no plan without one.
-- **Child issues:** the subject's GitHub sub-issues (`gh api repos/{owner}/{repo}/issues/<n>/sub_issues`). With none, the branch's commits (`git log --reverse <merge-base>..HEAD`) are the breakdown of the change instead.
+- **Child issues:** the subject's sub-issues (operation `child-issues`). With none, the branch's commits (`git log --reverse <merge-base>..HEAD`) are the breakdown of the change instead.
 
 Read the subject, each child, and their comments: their acceptance criteria are what the change promises.
 
@@ -124,7 +124,7 @@ It runs each `plan.suites` command in the platform's default shell (`cmd.exe` on
   - `skipped at head`: proves nothing.
   - _Degraded suites_: say each one and why. A suite with no JUnit, or with a merge-base that will not build, is compared by exit code only, and its claims stay `[reconstructed]`.
 
-Then, for each promise, find what proves it: the rows for the tests the diff adds or changes (`git diff --stat <merge-base> HEAD`), the suites whose `surfaces` cover the changed paths, and what the issue history says was tested. When the table has one row for the whole suite (no JUnit), or only a count of passing tests with no merge-base results, it names no new test: take each test the diff adds or unskips from `git diff <merge-base> HEAD`, name it by its file and title, and tag it `[reconstructed]`, since the suite's exit code does not show that it ran. A CI check on the head (`gh pr checks`) that is not a configured suite gives a `[reconstructed]` claim; so does a failure on it, which is a red herring only when it also fails at the merge-base.
+Then, for each promise, find what proves it: the rows for the tests the diff adds or changes (`git diff --stat <merge-base> HEAD`), the suites whose `surfaces` cover the changed paths, and what the issue history says was tested. When the table has one row for the whole suite (no JUnit), or only a count of passing tests with no merge-base results, it names no new test: take each test the diff adds or unskips from `git diff <merge-base> HEAD`, name it by its file and title, and tag it `[reconstructed]`, since the suite's exit code does not show that it ran. A CI check on the head (operation `pull-checks`) that is not a configured suite gives a `[reconstructed]` claim; so does a failure on it, which is a red herring only when it also fails at the merge-base.
 
 **A double does not prove a live path.** A suite that replaces a service the QA Stack provides (a database, a cache, a queue) with a double, such as SQLite for Postgres or a mocked Redis, proves the code against the double. Its claim does not by itself cover a promise whose code path reaches that service, however green it is. A suite's `services` ([ADAPTER.md](ADAPTER.md#plansuites-entries)) lists the services it runs against for real; a suite without it ran against doubles only. Such a promise is covered only when a suite against the real services covers it too: a configured suite whose `services` names each one, or a CI check on the head whose workflow starts them (a `services:` block, a compose file), read from the workflow and tagged `[reconstructed]`. Name that suite or check as the promise's live check, beside the in-memory claim. With none, the promise stays for the Residue.
 
@@ -218,10 +218,10 @@ Pass each of the subject issue's labels. It prints `to`, and the rule that chose
 - **`working-copy`:** the file from step 7 is the plan. Give the person its path to hand on.
 - **`tracker-issue`:** one issue per subject. Find the one already there before creating one, in this order, and accept a candidate only when its body's first line starts with `<!-- qa-plan format=1 subject=#<n> `, `<!-- qa-plan format=2 subject=#<n> `, `<!-- qa-plan format=3 subject=#<n> `, `<!-- qa-plan format=4 subject=#<n> ` or `<!-- qa-plan format=5 subject=#<n> ` (a plan written in an older format is still the one to replace):
   1. the issue named in the pull request's link comment (the comment whose body starts with `<!-- qa-plan-link -->`);
-  2. with a rule `label`, each issue carrying it: `gh issue list --state all --label <label> --limit 200 --json number,body`;
-  3. otherwise a search, `gh issue list --state all --search "qa-plan subject=#<n> in:body" --json number,body`, which can lag behind an issue created minutes ago.
+  2. with a rule `label`, each issue carrying it: operation `find-plan-issue` by label;
+  3. otherwise a search, operation `find-plan-issue` by search, which can lag behind an issue created minutes ago.
 
-  Edit the issue found (`gh api -X PATCH repos/{owner}/{repo}/issues/<m> -F body=@<plan>`). Create one only when none is found (`gh issue create --title "QA Plan: #<n> <title>" --body-file <plan>`, with `--label <label>` when the rule names one), then post the link comment on the pull request: `<!-- qa-plan-link -->` on its first line, then `QA Plan: #<m>`.
+  Edit the issue found (operation `write-plan-issue`, edit; on GitHub `gh api -X PATCH repos/{owner}/{repo}/issues/<m> -F body=@<plan>`). Create one only when none is found (operation `write-plan-issue`, create, with the rule's label when it names one), then post the link comment on the pull request (operation `post-comment`): `<!-- qa-plan-link -->` on its first line, then `QA Plan: #<m>`.
 
 - **`pr-comment`:** one comment on the pull request. Find the comment whose body starts with the plan's marker, or the same marker with `format=1`, `format=2` or `format=3`, and edit it; post a new one only when there is none.
 
@@ -230,20 +230,24 @@ A revision of the plan replaces the delivered one; it never adds a second. With 
 Then check for a QA Report left over from an older head. `manual-qa` posts one comment on the pull request, its first line `<!-- qa-report -->`, whose header line (`QA Report: result=…; commit=<sha>; …`; on an older comment, its **Plan:** line) names the head it ran on; after a revision for a new head it describes a plan that no longer exists. Read it with `manual-qa`'s own `report.mjs`, in the `manual-qa` folder beside this one, rather than parsing the comment here:
 
 ```bash
-gh api --paginate "repos/{owner}/{repo}/issues/<pr>/comments" --jq '.[] | {id, body, user: .user.login}' | node "<skill>/../manual-qa/report.mjs" find --login "<login>" --head <head>
+<read-comments output> | node "<skill>/../manual-qa/report.mjs" find --login "<login>" --head <head>
 ```
 
-`<login>` is `gh api user --jq .login`, and `<head>` is the plan's full head anchor (step 3). Write every file this check needs (`<tmp>` below) in the system's temporary directory, and delete them when done. Skip this check, and change nothing, when `gh` cannot reach the pull request, when there is no `manual-qa/report.mjs` beside this folder, when `report` is `create` (no report comment of the person's own), when `report` has no `stale` key (an older `manual-qa` that does not read `--head`), or when `find` exits 1 (the plan's head is not a full SHA: show the person the problems). A report comment someone else wrote, named in `others`, is never edited here.
+`<read-comments output>` is operation `read-comments`'s output, `<login>` is operation `viewer`'s, and `<head>` is the plan's full head anchor (step 3). Write every file this check needs (`<tmp>` below) in the system's temporary directory, and delete them when done. Skip this check, and change nothing, when the tracker's CLI cannot reach the pull request, when there is no `manual-qa/report.mjs` beside this folder, when `report` is `create` (no report comment of the person's own), when `report` has no `stale` key (an older `manual-qa` that does not read `--head`), or when `find` exits 1 (the plan's head is not a full SHA: show the person the problems). A report comment someone else wrote, named in `others`, is never edited here.
 
 - **`stale` is `false`:** the report is for the plan's head, or its **Stale:** line already names it. Say nothing about it.
 - **`stale` is `null`:** the comment's **Plan:** line names no full head SHA. Tell the person its URL (as below) and that it could not be checked against the plan's head; offer no edit.
-- **`stale` is `true`:** tell the person the comment's URL (`gh api "repos/{owner}/{repo}/issues/comments/<id>" --jq .html_url`), the head the report is for (`report.head`) and the plan's head, and ask whether to mark it stale. Editing the comment notifies the people watching the pull request, so do it only on their yes:
+- **`stale` is `true`:** tell the person the comment's URL (operation `comment-url`), the head the report is for (`report.head`) and the plan's head, and ask whether to mark it stale. Editing the comment notifies the people watching the pull request, so do it only on their yes (`<read-comment output>` is operation `read-comment`'s output):
 
   ```bash
-  gh api "repos/{owner}/{repo}/issues/comments/<id>" --jq .body | node "<skill>/../manual-qa/report.mjs" stale --head <head> > "<tmp>/stale.md" &&
-    gh api -X PATCH "repos/{owner}/{repo}/issues/comments/<id>" -F body=@<tmp>/stale.md
+  <read-comment output> | node "<skill>/../manual-qa/report.mjs" stale --head <head> > "<tmp>/stale.md" &&
+    <edit-comment with the body from "<tmp>/stale.md">
   ```
 
-  Run the PATCH only after `stale` exits 0. On exit 1, `stale.md` holds `{"problems": …}`, not a comment body: show the person the problems and edit nothing. It adds `**Stale:** the plan was revised for head <head>; this report is for <old head>.` after the marker, and leaves the report itself as it is. On a no, leave the comment as it is. Never delete or hide it: the next `manual-qa` run replaces the whole comment, Stale line included. That run is also what clears a Stale line that is no longer true, such as after the plan is revised back to the report's head. This step never removes one.
+  Run the edit (operation `edit-comment`) only after `stale` exits 0. On exit 1, `stale.md` holds `{"problems": …}`, not a comment body: show the person the problems and edit nothing. It adds `**Stale:** the plan was revised for head <head>; this report is for <old head>.` after the marker, and leaves the report itself as it is. On a no, leave the comment as it is. Never delete or hide it: the next `manual-qa` run replaces the whole comment, Stale line included. That run is also what clears a Stale line that is no longer true, such as after the plan is revised back to the report's head. This step never removes one.
 
 **Done when:** the plan is at the target the rules chose, the person has its path or URL, nothing was committed, and, when the pull request carries a QA Report comment for another head, the person has its URL and both heads and has answered whether to mark it stale.
+
+## Tracker operations
+
+Each read from or write to the pull request's tracker is an operation, named in backticks in the steps above. [trackers/github.md](trackers/github.md) and [trackers/gitlab.md](trackers/gitlab.md) say how each is done on that tracker. Load the file for `plan.tracker` once step 2 has read it, and with `none` or no `tracker`, [trackers/github.md](trackers/github.md), whose commands the skill ran before it had a file per tracker. Before step 2, the pull request is read with the file for the repository's host. The operations are `find-pull-request`, `open-pull-request`, `child-issues`, `pull-checks`, `viewer`, `read-comments`, `find-plan-issue`, `write-plan-issue`, `post-comment`, `read-comment`, `edit-comment` and `comment-url`.

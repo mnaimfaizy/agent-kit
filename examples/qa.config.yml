@@ -42,7 +42,7 @@ plan:
     - { when_label: prd, to: tracker-issue, label: qa }
     - { when_label: hotfix, to: pr-comment }
     - { default: true, to: working-copy } # last: rules after a default are never reached
-  tracker: github # github | none; none keeps every plan in the working copy
+  tracker: github # github | gitlab | none; none keeps every plan in the working copy
 
 hazards: # Hazard packs; each path is relative to the repository root
   - pack: docs/qa-hazards/sign-in.md # start from examples/qa-hazards/sign-in.md
@@ -80,7 +80,7 @@ run:
         purpose: "an ordinary member with no admin rights"
   version_endpoint: /version # a path on the build's own host that names its commit
   evidence:
-    upload: none # none | gh-release:<tag>, such as gh-release:qa-artifacts
+    upload: none # none | gh-release:<tag>, such as gh-release:qa-artifacts; with tracker: gitlab, only none
 
 report: # the Places a posted QA Report tags each item left for a person with
   places: [local, staging, production] # a list of lowercase words, or `none` to leave items untagged
