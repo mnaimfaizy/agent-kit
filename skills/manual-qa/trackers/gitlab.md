@@ -37,7 +37,7 @@ glab api user | jq -r .username
 The merge request's notes, oldest first, system notes left out (GitLab lists them in the same list), each as `{id, body, user}`, the shape `report.mjs find` reads. Only the person's own note is edited, whatever the role of whoever runs this: a Maintainer can edit another's note, and `find` never offers one.
 
 ```bash
-glab api --paginate --output ndjson "projects/:id/merge_requests/<pr>/notes" | jq -c 'select(.system | not) | {id, body, user: .author.username}'
+glab api --paginate --output ndjson "projects/:id/merge_requests/<pr>/notes?sort=asc&order_by=created_at&per_page=100" | jq -c 'select(.system | not) | {id, body, user: .author.username}'
 ```
 
 ### `post-comment`
@@ -54,8 +54,10 @@ glab api -X PUT "projects/:id/merge_requests/<pr>/notes/<id>" -F body=@"<tmp>/co
 
 ### `read-plan-issue`
 
+A failed read, or an issue with no description, exits non-zero (`jq -e`), and prints nothing: no body is written on it.
+
 ```bash
-glab api "projects/:id/issues/<planIssue>" | jq -r .description
+glab api "projects/:id/issues/<planIssue>" | jq -re '.description // empty'
 ```
 
 ### `write-plan-issue`

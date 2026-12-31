@@ -105,7 +105,7 @@ test(
 function find(notes, login) {
   const cmd = command(["manual-qa", "trackers", "gitlab.md"], "read-comments").replace("<pr>", "7");
   const bin = stub({
-    "projects/:id/merge_requests/7/notes": `${notes.join("\n")}\n`,
+    "projects/:id/merge_requests/7/notes?sort=asc&order_by=created_at&per_page=100": `${notes.join("\n")}\n`,
   });
   const listed = run(bin, cmd);
   assert.equal(listed.status, 0, listed.stderr);
@@ -120,7 +120,7 @@ function find(notes, login) {
 test("read-comments leaves system notes out and gives { id, body, user }", { skip: !hasJq }, () => {
   const cmd = command(["manual-qa", "trackers", "gitlab.md"], "read-comments").replace("<pr>", "7");
   const bin = stub({
-    "projects/:id/merge_requests/7/notes": `${note(1, "ann", "hello")}\n${note(2, "ann", OWN, true)}\n`,
+    "projects/:id/merge_requests/7/notes?sort=asc&order_by=created_at&per_page=100": `${note(1, "ann", "hello")}\n${note(2, "ann", OWN, true)}\n`,
   });
   const result = run(bin, cmd);
   assert.deepEqual(
@@ -183,3 +183,22 @@ test("note.mjs of manual-qa refuses a report with a line that starts with `/`", 
   writeFileSync(file, OWN);
   assert.equal(spawnSync(process.execPath, [NOTE, "check", file]).status, 0);
 });
+
+test(
+  "the plan issue's read fails on no description, and the notes are read oldest first",
+  { skip: !hasJq },
+  () => {
+    const cmd = command(["manual-qa", "trackers", "gitlab.md"], "read-plan-issue").replace(
+      "<planIssue>",
+      "3",
+    );
+    const bin = stub({ "projects/:id/issues/3": JSON.stringify({ description: null }) });
+    const result = run(bin, cmd);
+    assert.notEqual(result.status, 0);
+    assert.equal(result.stdout, "");
+    assert.match(
+      command(["manual-qa", "trackers", "gitlab.md"], "read-comments"),
+      /sort=asc&order_by=created_at/,
+    );
+  },
+);

@@ -48,7 +48,8 @@ const run = (bin) =>
 const note = (id, username, body, system = false) =>
   `${JSON.stringify({ id, body, author: { username }, system })}\n`;
 
-test("it reads the merge request's notes with `glab` alone", () => {
+test("it reads the merge request's notes with `glab` alone, oldest first", () => {
+  assert.match(COMMAND, /sort=asc&order_by=created_at/);
   assert.match(COMMAND, /^set -o pipefail\nglab api --paginate --output ndjson /);
   assert.match(COMMAND, /projects\/:id\/merge_requests\/<mr>\/notes/);
 });

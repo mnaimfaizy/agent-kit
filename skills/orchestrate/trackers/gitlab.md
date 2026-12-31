@@ -219,7 +219,7 @@ One JSON line for each thread still open: a discussion with a note that can be r
 
 ```bash
 set -o pipefail
-glab api --paginate --output ndjson "projects/:id/merge_requests/<mr>/notes?per_page=100" | jq -c 'select(.system | not) | {id, body, user: .author.username}'
+glab api --paginate --output ndjson "projects/:id/merge_requests/<mr>/notes?sort=asc&order_by=created_at&per_page=100" | jq -c 'select(.system | not) | {id, body, user: .author.username}'
 ```
 
 One JSON line for each note of the merge request, oldest first, system notes left out (GitLab lists them among the others). Step 9 takes the one whose first line is `<!-- qa-report -->`, saves its `body` to a file and runs `report.mjs summary` on it. A command that fails is no list, and its empty output is not a merge request with no QA Report: say so, and count the claim as unchecked.

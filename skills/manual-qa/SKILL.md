@@ -171,7 +171,7 @@ Check that `working_dir` is ignored: `git check-ignore -q <working_dir>/x`. If i
 
 The plan is about one head; a run against another build tests something else. Use the best check available, in this order:
 
-1. **With `gh` access:** on GitLab, with `glab` signed in; operation `find-pull-request`, for its head commit and state. A head other than the plan's **Head** means the plan is stale: stop, and ask for a plan composed against the new head. A merge request that is not open (on GitLab, `state` is not `opened`) stops the run too. A read that fails, or prints nothing or no head commit, is no check: go on to 2, and never count it as verified.
+1. **With `gh` access:** (on GitLab: with `glab` signed in) operation `find-pull-request`, for its head commit and state. A head other than the plan's **Head** means the plan is stale: stop, and ask for a plan composed against the new head. A merge request that is not open (on GitLab, `state` is not `opened`) stops the run too. A read that fails, or prints nothing or no head commit, is no check: go on to 2, and never count it as verified.
 2. **Otherwise, with a version endpoint** (the Run brief's **Build**, or `run.version_endpoint`): once step 5 has the address, read it on that host, and stop if the commit it names is not the plan's head.
 3. **Otherwise:** the report opens with **build not verified against plan**, and the run goes on.
 
@@ -573,7 +573,7 @@ With `working-copy`, skip this step. Otherwise pass `--link <file>=<url>` for ea
 - **`tracker-issue`:** the plan's issue gets the ticks and the record, not the whole report. `<read-plan-issue output>` is operation `read-plan-issue`'s output, and operation `write-plan-issue` writes the new body.
 
   ```bash
-  <read-plan-issue output> > "<tmp>/issue.md"
+  <read-plan-issue output> > "<tmp>/issue.md" # a read that fails, or an empty issue.md: stop, and write nothing
   node "<skill>/report.mjs" tracker "<report file>" --issue-body "<tmp>/issue.md" --link <file>=<url> … > "<tmp>/issue-new.md"
   gh api -X PATCH "repos/{owner}/{repo}/issues/<planIssue>" -F "body=@<tmp>/issue-new.md" # operation write-plan-issue; on GitLab its command in trackers/gitlab.md, after `note.mjs check`
   ```

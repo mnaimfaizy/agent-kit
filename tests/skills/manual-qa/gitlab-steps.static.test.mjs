@@ -25,7 +25,7 @@ const step = (n) => steps.split(/\n### /).find((part) => part.startsWith(`${n}. 
 
 test("step 3 checks the head with `glab` on GitLab, and a failed read is no check", () => {
   const three = step(3);
-  assert.match(three, /on GitLab, with `glab` signed in; operation `find-pull-request`/);
+  assert.match(three, /\(on GitLab: with `glab` signed in\) operation `find-pull-request`/);
   assert.match(three, /`state` is not `opened`/);
   assert.match(three, /A read that fails, or prints nothing or no head commit, is no check/);
 });
