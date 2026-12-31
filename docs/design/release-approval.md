@@ -206,7 +206,7 @@ jobs:
 - **The tag must be a release that holds this workflow.** Look for the file at that tag before you add the Caller; an older release does not have it. `agent-kit upgrade` then moves the tag with the other pins.
 - **`branches` must name the default branch.** The filter keeps a second pull request with the same head, into another branch, from putting a green result beside a refusal. If the default branch gets another name, change it here too. With a wrong name no run starts, and nobody sees that unless a rule demands the check.
 - **After the set-up, look whether the next pull request shows a run.**
-- **The check stops a merge only where the repository's own rules demand it.** Protect the workflow files by a review of code owners as well.
+- **The check stops a merge only where rules demand it.** The repository's own rules must demand the check, and they must also demand that a branch is up to date before merging ("Require branches to be up to date before merging"). Without that, a green check says nothing of the merged result. Protect the workflow files by a review of code owners as well.
 
 The pull request that adds the Caller is not checked by it, and neither is a set that comes before it or with it. A person compares that one, [with the command above](#taking-a-set-in).
 
@@ -260,7 +260,7 @@ A warning does not fail the run. Read it before the merge.
 
 ### What a green check does not say
 
-- **It compares the head commit, not the merged result.** If the default branch took in another set meanwhile, Git reports a conflict in `approval.json`. The run's own checks refuse a set whose files do not fit together.
+- **It compares the head commit, not the merged result.** A merge can bring a change into the set without a conflict. For example, the default branch has moved a folder to the set's place, and an older branch changes the files in the old folder: the check finds nothing to compare, and Git puts the changes into the set. Something like it can happen where two branches have more than one merge base. Files that fit together then pass the run's own checks too. Once the branch has taken in the tip of the default branch, the check sees the change. So the rules must demand [a branch that is up to date](#the-caller).
 - **It sees nothing that comes after it was green:** a withdrawal, or a moved `main`.
 - **It does not say that a version is the newest.** An older approved set passes.
 - **It reads one line in one file.** A call from another workflow file passes as "no line". So does a line that YAML reads but this text does not show, for example with an escape inside a quoted value, or in a file in another text encoding. A person reads every change of a workflow file.
@@ -314,6 +314,7 @@ Every release, record, approval and commit is made up, and no test reaches a net
 | `scripts/release-approval-compare-set.int.test.mjs`       | which proposed sets it refuses, by which word, and which word wins                                                                                                                                                           |
 | `scripts/release-approval-compare-line.int.test.mjs`      | the two lines it reads: the Caller's own and the confidential audit's                                                                                                                                                        |
 | `scripts/release-approval-compare-passes.int.test.mjs`    | what passes and what the run says, and the order of merges                                                                                                                                                                   |
+| `scripts/release-approval-compare-merges.int.test.mjs`    | merges that bring a change into the set without a conflict: what the check says before and after the branch is up to date                                                                                                    |
 | `scripts/release-approval-compare-failures.int.test.mjs`  | each answer of GitHub that is missing, cut or of another form                                                                                                                                                                |
 | `scripts/release-approval-compare-programs.int.test.mjs`  | each program that fails, at each of its starts                                                                                                                                                                               |
 | `scripts/release-approval-compare-hostile.int.test.mjs`   | that nothing of a hostile pull request is printed or run, and that only two repositories are read                                                                                                                            |

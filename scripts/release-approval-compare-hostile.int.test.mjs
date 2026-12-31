@@ -16,6 +16,9 @@ import {
   WHOLE,
   auditText,
   callerText,
+  commit,
+  holds,
+  makeFork,
   makeWorld,
   passesAs,
   propose,
@@ -72,11 +75,41 @@ test("main must be a branch that points at a commit", async () => {
   }
 });
 
-test("only the two repositories are named, and the head of a fork is read in the Consumer's", async () => {
-  const run = await passesAs(world, WHOLE, whole);
-  for (const call of run.calls) {
+const named = (calls) => {
+  for (const call of calls) {
     assert.match(call, new RegExp(`^api --method GET (-H \\S+ \\S+ )?repos/(${OWN}|${KIT})(/|$)`));
   }
+};
+
+test("the head of a fork is read in the Consumer's repository, and no call names the fork", async () => {
+  const fork = "made-up-stranger/made-up-app";
+  const base = commit(world, "own", BASE);
+  makeFork(world);
+  const fromFork = (files) => {
+    const head = commit(world, "fork", { ...BASE, ...line, ...set(files) }, [base]);
+    assert.ok(holds(world, "fork", head));
+    assert.ok(!holds(world, "own", head));
+    const pull_request = {
+      head: { sha: head, ref: "main", repo: { full_name: fork, fork: true } },
+      base: { ref: "main", repo: { full_name: OWN } },
+    };
+    const event = { pull_request, repository: { default_branch: "main", full_name: OWN } };
+    return { base, head, github: { event } };
+  };
+  const good = fromFork(world.approved);
+  const forged = fromFork({ ...world.approved, "expected.json": "{}" });
+  for (const [how, run] of [
+    [good, await passesAs(world, ["compared"], good)],
+    [forged, await refusedAs(world, "differs", forged)],
+  ]) {
+    named(run.calls);
+    assert.ok(run.calls.every((call) => !call.includes("made-up-stranger")));
+    assert.ok(run.calls.includes(`api --method GET repos/${OWN}/git/commits/${how.head}`));
+  }
+});
+
+test("only the two repositories are named, and a head that is not there is refused", async () => {
+  named((await passesAs(world, WHOLE, whole)).calls);
   // A head with no history in common is not found, as GitHub says for one it lacks.
   const absent = "0".repeat(40);
   await refusedAs(world, "read", { ...whole, head: absent });

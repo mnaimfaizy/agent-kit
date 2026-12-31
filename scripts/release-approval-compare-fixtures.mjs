@@ -187,11 +187,46 @@ export function makeWorld() {
   return world;
 }
 
+function gitIn(world, repo, args, input) {
+  const result = spawnSync("git", args, {
+    cwd: join(world.root, repo),
+    env: { PATH: process.env.PATH, HOME: join(world.root, "home"), GIT_CONFIG_NOSYSTEM: "1" },
+    input,
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  assert.equal(result.status, 0, `git ${args[0]}: ${result.stderr}`);
+  return result.stdout;
+}
+
+/** A second repository with all that the Consumer's holds now. */
+export const makeFork = (world) =>
+  void gitIn(world, ".", ["clone", "-q", "--bare", "--no-hardlinks", "own", "fork"]);
+
+/** Whether a repository holds an object itself. */
+export const holds = (world, repo, id) =>
+  gitIn(world, repo, ["cat-file", "--batch-check"], `${id}\n`)
+    .toString()
+    .startsWith(`${id} commit `);
+
+/** All merge bases of two commits of the Consumer. */
+export const mergeBases = (world, one, other) =>
+  gitIn(world, "own", ["merge-base", "--all", one, other]).toString().trim().split("\n");
+
+/** What Git itself makes of a merge, which must have no conflict. */
+export function merge(world, into, from) {
+  const run = (...args) => gitIn(world, "own", args).toString().trim();
+  const tree = run("merge-tree", "--write-tree", into, from);
+  assert.match(tree, /^[0-9a-f]{40}$/);
+  const who = ["-c", "user.name=A", "-c", "user.email=a@example.invalid"];
+  const id = run(...who, "commit-tree", "-p", into, "-p", from, "-m", "x", tree);
+  return handOut(world, "own", id);
+}
+
 /**
  * Commits `files` and hands out its objects. A value is bytes, `{ link }`,
  * `{ submodule }` or `{ mode, bytes }`; `null` leaves the path out.
  */
-export function commit(world, side, files, parents = []) {
+export function commit(world, repo, files, parents = []) {
   const parts = [
     `commit refs/heads/made-up\nmark :1\ncommitter A <a@example.invalid> 1700000000 +0000\ndata 1\nx\n`,
     ...parents.map((id, i) => `${i === 0 ? "from" : "merge"} ${id}\n`),
@@ -213,18 +248,15 @@ export function commit(world, side, files, parents = []) {
     );
   }
   parts.push("get-mark :1\n");
-  const run = (args, input) => {
-    const result = spawnSync("git", args, {
-      cwd: join(world.root, side),
-      env: { PATH: process.env.PATH, HOME: join(world.root, "home"), GIT_CONFIG_NOSYSTEM: "1" },
-      input,
-      maxBuffer: 256 * 1024 * 1024,
-    });
-    assert.equal(result.status, 0, `git ${args[0]}: ${result.stderr}`);
-    return result.stdout;
-  };
   const input = Buffer.concat(parts.map((part) => Buffer.from(part)));
-  const id = run(["fast-import", "--quiet", "--force"], input).toString().trim();
+  const id = gitIn(world, repo, ["fast-import", "--quiet", "--force"], input).toString().trim();
+  return handOut(world, repo, id);
+}
+
+/** Hands out a commit's objects: a fork's under the Consumer's name, as GitHub does. */
+function handOut(world, repo, id) {
+  const side = repo === "fork" ? "own" : repo;
+  const run = (args, input) => gitIn(world, repo, args, input);
   const objects = [
     id,
     ...run(["rev-list", "--objects", "--no-object-names", `${id}^{tree}`])
