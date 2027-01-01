@@ -291,7 +291,13 @@ for (const engine of ["workflow", "orchestrate"]) {
     });
 
     it("is finished by the next sweep when it stops after any action", () => {
-      for (const evidence of [PASS, HELD, FOREIGN, judged()]) {
+      for (const [evidence, extra] of [
+        [PASS, []],
+        [HELD, []],
+        [FOREIGN, []],
+        [judged(), []],
+        [PASS, [stopComment]],
+      ]) {
         const end = (read) => {
           for (let sweeps = 0; sweeps < 3; sweeps += 1)
             apply(read, run(read, { engine, evidence }));
@@ -303,13 +309,13 @@ for (const engine of ["workflow", "orchestrate"]) {
             notes: bodies.filter((b) => b.startsWith("<!-- factory:note")).length,
           };
         };
-        const whole = end(tracker(engine));
-        const actions = sweepOf(tracker(engine), evidence);
+        const whole = end(tracker(engine, { extra }));
+        const actions = sweepOf(tracker(engine, { extra }), evidence);
         for (let done = 0; done <= actions.length; done += 1) {
-          // The Decision Request and its move are no part of these writes.
-          const types = actions.slice(0, done).map((a) => a.type);
-          if (types.includes("post-decision-request") && !types.includes("set-state")) continue;
-          const read = apply(tracker(engine), actions.slice(0, done));
+          // The answer to a stop.
+          const last = actions[done - 1];
+          if (extra.length && last?.type === "post-decision-request") continue;
+          const read = apply(tracker(engine, { extra }), actions.slice(0, done));
           assert.deepEqual(end(read), whole, `after ${done} actions`);
         }
       }
@@ -326,20 +332,31 @@ for (const engine of ["workflow", "orchestrate"]) {
           usage: [PASS, WAIT],
         }[kind];
         for (const evidence of answers) {
-          const read = tracker(engine, { kinds: kind === "usage" ? [] : [kind] });
+          const kinds = kind === "usage" ? [] : [kind];
+          // The engine's label stands only with a record; the sweep writes that of a Usage hold.
+          const labels = kinds.length ? [PAUSED] : [];
+          const read = tracker(engine, { kinds, timeline: true, labels });
           if (kind === "usage") {
             read.issues[0].comments = read.issues[0].comments.map((c) =>
               c.id === total.id ? { ...c, body: c.body.replace("100", "unknown") } : c,
             );
           }
+          // While the evidence of a hold that is looked at is waited for, the label stays off.
+          const waits = evidence === WAIT && (kind === "delivery" || kind === "unattributed");
           const all = [];
+          let removed = 0;
           for (let sweeps = 0; sweeps < 10; sweeps += 1) {
             if (sweeps === 3 || sweeps === 7) {
-              read.issues[0].labels = read.issues[0].labels.filter((l) => l !== PAUSED);
+              if (read.issues[0].labels.includes(PAUSED)) {
+                takeLabelOff(read);
+                removed += 1;
+              }
             }
             const actions = run(read, { engine, evidence });
             all.push(...actions);
             apply(read, actions);
+            const returns = !(waits && sweeps >= 3);
+            assert.equal(read.issues[0].labels.includes(PAUSED), returns, `sweep ${sweeps}`);
           }
           assert.deepEqual(startsIn(all), []);
           assert.deepEqual(movesOf(all), []);
@@ -347,6 +364,11 @@ for (const engine of ["workflow", "orchestrate"]) {
             recordsIn(read).filter(([k]) => k === kind),
             [[kind, false]],
           );
+          assert.equal(removed, waits ? 1 : 2);
+          const [readds] = holdRecordsOf(read.issues[0].comments, (l) => l === BOT)
+            .filter((r) => r.kind === kind)
+            .map((r) => r.readds);
+          assert.equal(readds, waits ? 0 : 2);
         }
       });
     }
@@ -384,16 +406,21 @@ describe("the texts of the two holds", () => {
   });
 
   it("are the same for every result that was withheld, and name no reader's reason", () => {
-    const held = (evidence) =>
-      run(
-        tracker("workflow", {
-          kinds: [],
-          claimed: { released: null },
-        }),
-        { evidence },
-      )
+    const held = (evidence) => {
+      const read = tracker("workflow", { kinds: [], claimed: { released: null } });
+      // The audit has ended: its status says no result.
+      read.statuses[HEAD].unshift({
+        context: "factory/security",
+        state: "failure",
+        description: "no audit result",
+        creator: BOT,
+        createdAt: "2026-12-02T09:30:00Z",
+        targetUrl: "https://github.com/o/r/issues/7#s2",
+      });
+      return run(read, { evidence })
         .filter((a) => a.type === "comment" && a.body.startsWith("<!-- factory:hold "))
         .map((a) => a.body);
+    };
     const both = [judged({ result: "pass" }), judged({ result: "held" }), judged()].map((e) =>
       held({ ...e, delivery: "unconfirmed", authority: "unattributed", reason: "second-run" }),
     );

@@ -16,6 +16,11 @@ import { noteMarker, releaseClaimBody } from "../cli/src/factory/sweep/markers.m
 import { renderReleaseComment } from "../cli/src/factory/claims/release.mjs";
 import { renderRefusalComment } from "../cli/src/factory/sweep/refusal-pause.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
+import {
+  apply as write,
+  tracker as heldTask,
+  run as sweepAsTheShell,
+} from "./factory-security-tracker-fixtures.mjs";
 
 const BOT = "github-actions[bot]";
 const OWNER = "owner";
@@ -480,6 +485,31 @@ describe("an expired Claim with the engine's refusal comment", () => {
       const comments = [claimOf(engine, { expires: OVER })];
       const got = writes(run(tracker(engine, { comments }), { engine, evidence: IDLE }));
       assert.ok(!paused(got), JSON.stringify(typesOf(got)));
+    });
+  }
+});
+
+describe("a new audit after a genuine refusal", () => {
+  for (const engine of ["workflow", "orchestrate"]) {
+    it(`is one, once the label is off with the status still there, the ${engine} engine`, () => {
+      const read = heldTask(engine, {
+        kinds: [],
+        claimed: { released: "paused" },
+        extra: [saidFor(2, "advisories-token", engine)],
+        timeline: true,
+      });
+      read.statuses[HEAD].unshift(
+        check(SECURITY_CONTEXT, "error", refusalDescription("advisories-token"), {
+          targetUrl: "https://github.com/o/r/issues/7#s2",
+        }),
+      );
+      const audits = [0, 1, 2].map(() => {
+        const actions = sweepAsTheShell(read, { engine, evidence: NEVER_RAN });
+        write(read, actions);
+        return actions.filter((a) => a.type === "claim" && a.claim.stage === "security").length;
+      });
+      assert.equal(audits[0] + audits[1] + audits[2], 1, String(audits));
+      assert.equal(audits[0] + audits[1], 1, String(audits));
     });
   }
 });

@@ -115,10 +115,11 @@ export function tracker(engine, given = {}) {
   const { kinds = ["delivery", "unattributed"], claimed, extra = [], labels = [] } = given;
   const read = structuredClone(FIXTURE.read);
   const issue = read.issues[0];
+  // `claimed: null` is a task with no security Claim.
+  const own = claimed === null ? [] : [claimOf(engine, claimed), total];
   issue.comments[0].body = issue.comments[0].body.replace("engine=workflow", `engine=${engine}`);
   issue.comments.push(
-    claimOf(engine, claimed),
-    total,
+    ...own,
     ...kinds.map((kind) => record(kind, { engine })),
     ...structuredClone(extra),
   );
@@ -127,6 +128,9 @@ export function tracker(engine, given = {}) {
   issue.writers = [OWNER];
   read.writers = [OWNER];
   read.statuses = { [HEAD]: [qa()] };
+  if (given.reviewed && !given.timeline) {
+    read.statuses[HEAD].push({ ...qa(), context: "factory/review" });
+  }
   if (given.timeline) {
     // A passed review is what supports `checking`; the engine moved the task there.
     read.statuses[HEAD].push({ ...qa(), context: "factory/review" });
@@ -135,26 +139,48 @@ export function tracker(engine, given = {}) {
   return read;
 }
 
-/** One run of the core; `evidence` answers for the Claim, and `null` is a task not reached. */
+/**
+ * One sweep as the shell makes it: the core plans with no answers, and only what that plan
+ * asks for is answered, for a second plan. `evidence` answers for the Claim `s2`, and `null`
+ * is a task that the shell does not reach. `given.answer` is what else the shell would add.
+ */
 export function run(read, given = {}) {
-  const { engine = "workflow", evidence = WAIT, policy = "confidential" } = given;
-  // `given.answer` is a task's whole answer, as the shell would give it.
-  const answer = {
-    looked: true,
-    ...(given.answer ?? (evidence ? { claim: "s2", evidence } : {})),
-  };
-  return sweep({
-    read,
-    config: {},
-    killSwitch: "true",
-    now: NOW,
-    ctx: {
-      engine: { name: engine, identity: BOT },
-      run: "1001",
-      nonce: (issue, attempt) => `n${issue}a${attempt}`,
-      capabilities: { securityEvidence: { policy, records: [], answers: { 7: answer } } },
-    },
-  });
+  const { engine = "workflow", evidence = WAIT, policy = "confidential", now = NOW } = given;
+  const sweepWith = (answers) =>
+    sweep({
+      read,
+      config: {},
+      killSwitch: "true",
+      now,
+      ctx: {
+        engine: { name: engine, identity: BOT },
+        run: "1001",
+        nonce: (issue, attempt) => `n${issue}a${attempt}`,
+        capabilities: {
+          securityEvidence: { policy, records: [], ...(answers ? { answers } : {}) },
+          // As the shell sets it: nothing differs when absent or private, and a policy that
+          // cannot be read starts nothing.
+          ...(["absent", "private"].includes(policy)
+            ? {}
+            : {
+                securityStart: {
+                  stop: policy === "confidential" ? null : { code: "stop", message: "made up" },
+                  resume: { code: "resume", message: "made up" },
+                },
+              }),
+        },
+      },
+    });
+  const first = sweepWith();
+  const ask = first.find((a) => a.type === "ask-evidence" && a.issue === 7);
+  if (!ask) return first;
+  if (evidence === null && !given.answer) return sweepWith({});
+  const judged = ask.claim?.claim === "s2" && evidence ? { claim: "s2", evidence } : {};
+  // Of the authors asked about, those who may write.
+  const writers = ask.authors?.length
+    ? { writers: ask.authors.filter((login) => read.writers.includes(login)) }
+    : {};
+  return sweepWith({ 7: { looked: ask.look, ...writers, ...(given.answer ?? judged) } });
 }
 
 /** Writes what the shell would write for each action. */
@@ -167,7 +193,8 @@ export function apply(read, actions) {
         id: ++next,
         author: BOT,
         createdAt: "2026-12-02T10:00:00Z",
-        body: action.body,
+        // A confidential start's Claim names the pull request, and the shell adds the base.
+        body: action.pull ? withClaimBase(action.body, BASE) : action.body,
       });
     } else if (action.type === "release") {
       const comment = issue.comments.find((c) => c.id === action.commentId);

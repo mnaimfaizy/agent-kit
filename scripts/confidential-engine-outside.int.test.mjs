@@ -20,6 +20,7 @@ import { createTeardown } from "../cli/src/factory/run/teardown.mjs";
 import { renderClaimComment } from "../cli/src/factory/sweep/markers.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
 import { createGithubTracker } from "../cli/src/factory/tracker/github.mjs";
+import { deliveryIdentity } from "../cli/src/security/delivery-identity.mjs";
 import { fixture, marker, plant } from "./audit-payload-fixtures.mjs";
 import {
   assertHidden,
@@ -30,6 +31,7 @@ import {
   makeWorld,
   requestOf,
   withHost,
+  putReceived,
 } from "./confidential-audit-fixtures.mjs";
 import { evidenceHostOf } from "../cli/src/factory/run/command.mjs";
 import { HOST_SETTING } from "../cli/src/factory/run/confidential-handover.mjs";
@@ -264,8 +266,11 @@ async function whole(world, adjust = () => {}) {
       comments: issue.comments.map(({ body }) => body),
     };
   };
-  // Not one of the fields that the ends are compared by.
-  return Object.defineProperty(got, "past", { value: past });
+  // Neither is one of the fields that the ends are compared by.
+  return Object.defineProperties(got, {
+    past: { value: past },
+    standIn: { value: standIn },
+  });
 }
 
 const TEXT = `text-${randomBytes(6).toString("hex")}`;
@@ -402,6 +407,38 @@ describe("an admitted audit, from the sweep that starts it to the sweeps after i
     for (const name of ["findings", "failed", "no report"]) {
       assert.deepEqual(await heldOf(name), clean, name);
     }
+  });
+
+  it("ends a Delivery hold on the receipt that arrives later, and that hold alone", async () => {
+    const { world, got } = await endOf(ENDS.clean);
+    const held = await got.past();
+    assert.deepEqual(held.labels, ["factory:checking", "factory:paused"]);
+    const starts = [...held.starts];
+
+    // The publisher's account writes the receipt of the request, as it would have at once.
+    const [name] = fs.readdirSync(world.at("spool")).filter((n) => n !== "policy.json");
+    const facts = JSON.parse(fs.readFileSync(join(world.at("spool"), name, "facts.json")));
+    const { execution, destination } = facts;
+    const delivery = deliveryIdentity(execution, destination);
+    const confirmed = Date.now();
+    putReceived(world, name, { version: 1, delivery, execution, destination, confirmed });
+    // A person takes the label off.
+    const [issue] = got.standIn.issues;
+    issue.labels = issue.labels.filter((label) => label !== "factory:paused");
+
+    const after = await got.past();
+    const records = after.comments.filter((body) => body.startsWith("<!-- factory:hold "));
+    assert.deepEqual(
+      records.map((body) => [/kind=(\w+)/.exec(body)[1], body.split("\n")[0].includes(" ended=1")]),
+      [
+        ["delivery", true],
+        ["unattributed", false],
+      ],
+    );
+    assert.deepEqual(after.labels, ["factory:checking", "factory:paused"]);
+    assert.deepEqual(after.starts, starts);
+    assert.deepEqual(after.statuses, held.statuses);
+    assert.equal(after.comments.length, held.comments.length);
   });
 
   it("gives the release and the Run Record the hand-over's usage", () => {

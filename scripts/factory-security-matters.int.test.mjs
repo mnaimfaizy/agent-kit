@@ -14,6 +14,8 @@ import { createTrustedReads } from "../cli/src/factory/security/trusted-reads.mj
 import { evidenceReadsOf } from "../cli/src/factory/sweep/evidence-reads.mjs";
 import { renderHoldRecord } from "../cli/src/factory/sweep/security-hold.mjs";
 import { noteMarker } from "../cli/src/factory/sweep/markers.mjs";
+import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
+import { renderRefusalComment } from "../cli/src/factory/sweep/refusal-pause.mjs";
 import { deliveryIdentity } from "../cli/src/security/delivery-identity.mjs";
 import {
   apply,
@@ -24,6 +26,7 @@ import {
   HELD,
   judged,
   NEITHER,
+  NOW,
   NO_RECEIPT,
   NOT_IN_FORCE,
   OTHER_HEAD,
@@ -97,11 +100,16 @@ const task = (engine, { released = null, found, timeline, extra = [], third } = 
 };
 const moves = (actions) => actions.filter((a) => a.type === "set-state").map((a) => a.to);
 const starts = (actions) => actions.filter((a) => ["claim", "start-stage"].includes(a.type));
-/** Runs `sweeps` sweeps and writes what each one does; returns all their actions. */
+const BETWEEN_SWEEPS = 30 * 60_000;
+/**
+ * Runs `sweeps` sweeps, half an hour apart, and writes what each one does; returns all their
+ * actions. A Claim with no answered status is judged once it has expired.
+ */
 const settle = (read, engine, evidence, sweeps = 3) => {
   const all = [];
   for (let done = 0; done < sweeps; done += 1) {
-    const actions = run(read, { engine, evidence });
+    const now = NOW + done * BETWEEN_SWEEPS;
+    const actions = run(read, { engine, evidence, now });
     all.push(...actions);
     apply(read, actions);
   }
@@ -146,9 +154,11 @@ describe("a task that was not reached", () => {
   }
 });
 
-/** What the sweeps leave on the tracker. */
+/** What the sweeps leave on the tracker, but for when a Claim expires. */
 const left = (read) => {
-  const bodies = read.issues[0].comments.map((c) => c.body);
+  const bodies = read.issues[0].comments.map((c) =>
+    c.body.replace(/expires=[0-9T:.-]+Z/, "expires=<time>"),
+  );
   const of = (pattern) => bodies.flatMap((b) => pattern.exec(b)?.[0] ?? []).sort();
   return {
     labels: [...read.issues[0].labels].sort(),
@@ -173,13 +183,20 @@ describe("a sweep that stops after any action is finished by the next", () => {
         assert.equal(new Set(list).size, list.length);
       }
       assert.ok(whole.requests <= 1);
-      const actions = run(task(engine, { released }), { engine, evidence });
-      for (let done = 0; done < actions.length; done += 1) {
-        // The Decision Request and its move are no part of these writes.
-        const types = actions.slice(0, done).map((a) => a.type);
-        if (types.includes("post-decision-request") && !types.includes("set-state")) continue;
-        const read = apply(task(engine, { released }), actions.slice(0, done));
-        assert.deepEqual(end(read), whole, `after ${done} actions`);
+      // Each of the first two sweeps is cut after each of its actions: the second takes the
+      // hold that follows an unread note.
+      for (const sweeps of [0, 1]) {
+        const before = () => {
+          const read = task(engine, { released });
+          settle(read, engine, evidence, sweeps);
+          return read;
+        };
+        const now = NOW + sweeps * BETWEEN_SWEEPS;
+        const actions = run(before(), { engine, evidence, now });
+        for (let done = 0; done < actions.length; done += 1) {
+          const read = apply(before(), actions.slice(0, done));
+          assert.deepEqual(end(read), whole, `sweep ${sweeps}, after ${done} actions`);
+        }
       }
     });
   }
@@ -201,14 +218,14 @@ describe("label reconciliation undoes no move of the sweep", () => {
 describe("late evidence", () => {
   for (const engine of ENGINES) {
     it(`in time, it moves the task with no hold, on the ${engine} engine`, () => {
-      const read = task(engine);
+      const read = task(engine, { found: STATUSES["no audit result"] });
       settle(read, engine, WAIT);
       assert.deepEqual(moves(settle(read, engine, PASS)), ["ready-to-merge"]);
       assert.deepEqual(left(read).records, []);
     });
 
     it(`past the time, it ends the holds once the label is off, on the ${engine} engine`, () => {
-      const read = task(engine);
+      const read = task(engine, { found: STATUSES["no audit result"] });
       settle(read, engine, OVERDUE);
       assert.equal(left(read).records.length, 2);
       // Nothing changes while the label is on.
@@ -229,31 +246,38 @@ describe("a policy that changes, with a head that goes away and comes back", () 
         it(`${first} then ${second}, on the ${engine} engine`, () => {
           for (const released of Object.values(CLAIMS)) {
             const read = task(engine, { released, found: STATUSES["its own passed"] });
+            read.statuses[HEAD].push({ ...status("success", "passed"), context: "factory/review" });
             const all = [];
-            for (const [policy, head] of [
+            const steps = [
               [first, HEAD],
               [second, OTHER_HEAD],
               [second, HEAD],
               [first, HEAD],
-            ]) {
+            ];
+            // The evidence is waited for until the last step, so no label freezes the task
+            // before each change of the policy has reached the judgement.
+            for (const [at, [policy, head]] of steps.entries()) {
               read.issues[0].pulls[0].head = head;
-              read.statuses[head] ??= [read.statuses[HEAD].find((s) => s.context === "factory/qa")];
-              const evidence = policy === "unreadable" ? null : NEITHER;
+              read.statuses[head] ??= read.statuses[HEAD].filter(
+                (s) => s.context !== SECURITY_CONTEXT,
+              );
               for (let sweeps = 0; sweeps < 2; sweeps += 1) {
+                const evidence = at === steps.length - 1 ? NEITHER : WAIT;
                 const actions = run(read, { engine, evidence, policy });
+                if (policy === "unreadable") assert.deepEqual(starts(actions), []);
                 all.push(...actions);
-                apply(
-                  read,
-                  actions.filter((a) => a.type !== "start-stage"),
-                );
+                apply(read, actions);
               }
             }
             // The Claim is in force by its third line, whatever the policy says now.
             assert.ok(!moves(all).includes("ready-to-merge"));
-            const audits = all.filter(
-              (a) => a.type === "claim" && a.claim.stage === "security" && a.body.includes(HEAD),
+            const audits = all.filter((a) => a.type === "claim" && a.claim.stage === "security");
+            const on = (head) => audits.filter((a) => a.body.includes(head)).length;
+            assert.deepEqual([on(OTHER_HEAD), on(HEAD)], [second === "unreadable" ? 0 : 1, 0]);
+            const held = all.flatMap(
+              (a) => /^<!-- factory:hold v=1 kind=(\w+) .*head=a/.exec(a.body ?? "")?.[1] ?? [],
             );
-            assert.deepEqual(audits, []);
+            assert.deepEqual(held, first === "unreadable" ? [] : ["delivery", "unattributed"]);
           }
         });
       }
@@ -271,6 +295,8 @@ const comment = (body, extra) => ({
 const other = (engine) => (engine === "workflow" ? "orchestrate" : "workflow");
 const FORGED = {
   "an ending note": () => `${noteMarker("security-ending-paused-s2")}\nMade up.`,
+  "a refusal comment": (engine) =>
+    renderRefusalComment({ stage: "security", claim: "s2", value: "advisories-token", engine }),
   "an unread note": () => `${noteMarker("security-unread-s2")}\nMade up.`,
   "a standing hold record": () =>
     renderHoldRecord({ kind: "unattributed", claim: "s2", head: HEAD, pull: 9 }),
@@ -304,13 +330,34 @@ describe("forged input changes nothing", () => {
       }
     }
 
-    it(`a passed on a head without a Claim, on the ${engine} engine`, () => {
+    const audits = (actions) =>
+      actions.filter((a) => a.type === "claim" && a.claim.stage === "security");
+    const bare = (extra = []) =>
+      tracker(engine, { kinds: [], claimed: null, extra, reviewed: true });
+
+    it(`the engine's own refusal comment changes the plan, on the ${engine} engine`, () => {
+      const under = (extra) =>
+        writes(run(tracker(engine, { kinds: [], claimed: { released: null }, extra }), { engine }));
+      const own = comment(FORGED["a refusal comment"](engine));
+      assert.notDeepEqual(under([own]), under([]));
+    });
+
+    for (const [who, by] of Object.entries(BY_ANYONE_ELSE)) {
+      it(`the other engine's Claim alone, by ${who}, on the ${engine} engine`, () => {
+        const claimed = claimOf(other(engine), { released: null });
+        const plan = (extra) => writes(run(bare(extra), { engine }));
+        const got = plan([{ ...claimed, id: 50, ...by }]);
+        assert.deepEqual(got, plan([]));
+        assert.equal(audits(got).length, 1);
+      });
+    }
+
+    it(`a passed on a head without a Claim starts one audit, on the ${engine} engine`, () => {
       for (const creator of [BOT, STRANGER]) {
-        const read = tracker(engine, { kinds: [] });
-        read.issues[0].comments = read.issues[0].comments.filter((c) => c.id !== total.id);
-        read.issues[0].comments.splice(1);
+        const read = bare();
         read.statuses[HEAD].unshift(status("success", "passed", { creator }));
-        assert.deepEqual(moves(settle(read, engine, null)), [], creator);
+        const all = settle(read, engine, WAIT);
+        assert.deepEqual([moves(all), audits(all).length], [[], 1], creator);
       }
     });
 
@@ -427,10 +474,44 @@ describe("a record or a receipt a minute before and after the two hours", () => 
   });
 });
 
-describe("six and more tasks", () => {
-  it("each gets its turn over the start times, five judged in each sweep", () => {
-    const numbers = [11, 12, 13, 14, 15, 16, 17];
+describe("seven tasks in one whole sweep", () => {
+  const numbers = [11, 12, 13, 14, 15, 16, 17];
+  /** Seven held-for-evidence tasks in `checking`, each with its own build and security Claim. */
+  const seven = () => {
+    const read = tracker("workflow", { kinds: [], claimed: { released: "done" } });
+    const [one] = read.issues;
+    read.issues = numbers.map((number) => {
+      const issue = structuredClone(one);
+      issue.number = number;
+      issue.comments = issue.comments.map((c) => ({
+        ...c,
+        id: number * 100 + c.id,
+        body: c.body.replaceAll("claim=s2", `claim=s${number}`).replaceAll("b7", `b${number}`),
+      }));
+      issue.pulls = issue.pulls.map((p) => ({
+        ...p,
+        number: number + 100,
+        branch: p.branch.replace("/7/", `/${number}/`),
+      }));
+      return issue;
+    });
+    read.statuses[HEAD].push({ ...read.statuses[HEAD][0], context: "factory/review" });
+    read.statuses[HEAD].unshift(status("failure", "no audit result", { targetUrl: undefined }));
+    return read;
+  };
+  /** One sweep as the shell makes it, over the shell's own choice of whom to read. */
+  const sweepAll = (read, now) => {
     const engine = { name: "workflow", identity: BOT };
+    const ctx = (answers) => ({
+      engine,
+      run: "1001",
+      nonce: (issue, attempt) => `n${issue}a${attempt}`,
+      capabilities: {
+        securityEvidence: { policy: "confidential", records: [], ...(answers && { answers }) },
+      },
+    });
+    const given = { read, config: { max_running: 20 }, killSwitch: "true", now };
+    const first = sweep({ ...given, ctx: ctx() });
     const reads = evidenceReadsOf({
       policy: "confidential",
       gh: () => assert.fail("the evidence is made up"),
@@ -441,29 +522,32 @@ describe("six and more tasks", () => {
       evidence: () => PASS,
       log: () => {},
     });
-    const asks = numbers.map((issue) => ({
-      issue,
-      look: false,
-      older: false,
-      authors: [],
-      task: { state: "checking", policy: "confidential" },
-      claim: {
-        claim: `s${issue}`,
-        value: { engine: "workflow", claim: `s${issue}` },
-        head: HEAD,
-        local: false,
-      },
-    }));
+    const asks = first.filter((a) => a.type === "ask-evidence");
+    assert.equal(asks.length, 7);
+    const capability = { policy: "confidential", records: [] };
+    const { answers } = reads.answered(capability, { asks, read, now });
+    return { answers, actions: sweep({ ...given, ctx: ctx(answers) }) };
+  };
+
+  it("judges five and writes nothing that depends on the evidence for the other two", () => {
     const turns = new Map(numbers.map((issue) => [issue, 0]));
-    for (let start = 0; start < 60; start += 1) {
-      const now = Date.parse("2026-12-02T10:00:00Z") + start * MINUTE;
-      const capability = { policy: "confidential", records: [] };
-      const { answers } = reads.answered(capability, { asks, read: { issues: [] }, now });
-      assert.equal(Object.keys(answers).length, 5);
-      for (const issue of Object.keys(answers)) {
-        turns.set(Number(issue), turns.get(Number(issue)) + 1);
+    for (let start = 0; start < 30; start += 1) {
+      const { answers, actions } = sweepAll(seven(), NOW + start * MINUTE);
+      const judgedNow = Object.keys(answers).map(Number);
+      assert.equal(judgedNow.length, 5);
+      for (const issue of numbers) {
+        const moved = actions.filter(
+          (a) => a.issue === issue && !["notice", "ask-evidence"].includes(a.type),
+        );
+        const types = moved.map((a) => a.type);
+        if (judgedNow.includes(issue)) {
+          turns.set(issue, turns.get(issue) + 1);
+          assert.ok(types.includes("set-state"), `${issue}: ${types}`);
+        } else {
+          assert.deepEqual(types, [], String(issue));
+        }
       }
     }
-    assert.ok(Math.min(...turns.values()) >= 20, JSON.stringify([...turns]));
+    assert.ok(Math.min(...turns.values()) >= 10, JSON.stringify([...turns]));
   });
 });

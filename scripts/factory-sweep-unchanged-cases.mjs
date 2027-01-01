@@ -71,7 +71,7 @@ const expiredOnAnotherHead = (route) => (fixture) => {
   );
 };
 
-const EXTRA = Object.freeze({
+export const EXTRA = Object.freeze({
   "an expired security Claim on another head": { name: CHECKING, edit: expiredOnAnotherHead },
   "a security Claim of the other engine in checking": { name: CHECKING, edit: otherClaim },
   "an issue with more than 100 comments": { name: CHECKING, edit: truncated },
@@ -170,7 +170,7 @@ export const ENGINE_RUN = "the local engine through factory run";
 /** The read of all comments of an issue, which a confidential start asks for. */
 export const ALL_COMMENTS = "comments(first: 100, after";
 
-const allComments = (comments) => ({
+export const allComments = (comments) => ({
   status: 0,
   stderr: "",
   stdout: JSON.stringify({
