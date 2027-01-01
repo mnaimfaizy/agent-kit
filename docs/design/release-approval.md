@@ -140,7 +140,7 @@ If another release holds `main` at that time, the merge starts that release's qu
 
 ## Withdrawing an approval
 
-Withdrawing needs no key: the old signature stays and counts for nothing. The tool has no command for it. `approval.json` is one line without spaces and without a line break at its end. In a reviewed pull request, change the one word of its `state`, from the top folder of the clone:
+Withdrawing needs no key: the old signature stays and counts for nothing. Whoever can change the file can put the approved one back, and its signature is good again until it ends; the review of that change guards it. The tool has no command for it. `approval.json` is one line without spaces and without a line break at its end. In a reviewed pull request, change the one word of its `state`, from the top folder of the clone:
 
 ```bash
 sed -i 's/"state":"approved"/"state":"withdrawn"/' release-approvals/<version>/approval.json
