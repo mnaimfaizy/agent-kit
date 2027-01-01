@@ -113,7 +113,12 @@ describe("how an answer releases a Claim", () => {
       (as) => ({ reason: as, cancel: true }),
     ],
     ["releases a completed audit done", answer(), {}, () => done],
-    ["releases it done when nothing shows", answer({ completed: null }), {}, () => done],
+    [
+      "releases it done and cancels it when nothing shows",
+      answer({ completed: null }),
+      {},
+      () => ({ reason: "done", cancel: true }),
+    ],
     ["releases a completed audit done after a pause", answer(), { ended: true }, () => done],
     [
       "releases as today when ended on purpose and nothing shows",
@@ -131,7 +136,7 @@ describe("how an answer releases a Claim", () => {
       "releases done past its time once the note is there",
       waiting({ overdue: true }),
       { unreadNoted: true },
-      () => done,
+      () => ({ reason: "done", cancel: true }),
     ],
     [
       "releases as today where no evidence is needed",

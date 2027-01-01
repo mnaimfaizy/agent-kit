@@ -22,7 +22,7 @@ import {
   releaseClaimBody,
   renderClaimComment,
 } from "../cli/src/factory/sweep/markers.mjs";
-import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
+import { budgetOf, sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const BOT = "github-actions[bot]";
 const OWNER = "owner";
@@ -86,7 +86,7 @@ const RUNNING = { ...IDLE, running: true };
 const OVERDUE = { ...IDLE, overdue: true };
 
 /** A made-up tracker: the read of one task in `checking`, which `apply` writes to. */
-function tracker(engine, { comments, labels, statuses = [], state } = {}) {
+function tracker(engine, { comments, labels, statuses = [], state, timeline } = {}) {
   const read = structuredClone(FIXTURE.read);
   const issue = read.issues[0];
   issue.comments[0].body = issue.comments[0].body.replace("engine=workflow", `engine=${engine}`);
@@ -96,6 +96,14 @@ function tracker(engine, { comments, labels, statuses = [], state } = {}) {
   issue.writers = [OWNER];
   read.writers = [OWNER];
   read.statuses = { [HEAD]: [...statuses, QA] };
+  if (timeline) {
+    // A passed review is what supports `checking`.
+    read.statuses[HEAD].push(check("factory/review", "success", "passed"));
+    // The engine moved the task to where it is; a pause that a test adds is a person's.
+    issue.timeline = issue.labels.map((label) =>
+      moved("labeled", label, label === "factory:paused" ? OWNER : BOT, "08:00"),
+    );
+  }
   return read;
 }
 
@@ -119,6 +127,13 @@ function run(read, given = {}) {
   });
 }
 
+const moved = (kind, label, actor = BOT, time = "10:00") => ({
+  kind,
+  label,
+  actor,
+  at: `2026-12-02T${time}:00Z`,
+});
+
 /** Writes what the shell would write for each action. */
 function apply(read, actions) {
   const issue = read.issues[0];
@@ -138,7 +153,12 @@ function apply(read, actions) {
       issue.comments.find((c) => c.id === action.commentId).body = action.body;
     } else if (action.type === "add-label") {
       issue.labels.push(action.label);
+      issue.timeline?.push(moved("labeled", action.label));
     } else if (action.type === "set-state") {
+      issue.timeline?.push(
+        moved("unlabeled", `factory:${action.from}`),
+        moved("labeled", `factory:${action.to}`),
+      );
       issue.labels = issue.labels.map((l) =>
         l === `factory:${action.from}` ? `factory:${action.to}` : l,
       );
@@ -229,6 +249,8 @@ const PLACES = {
 // For each answer, what each place gives: the release's reason, the cancels, the note.
 const LEFT = [[], 0, []];
 const DONE = [["done"], 0, []];
+// Nothing shows that the run has ended, so it is cancelled all the same.
+const DONE_AND_CANCELLED = [["done"], 1, []];
 const as = (reason) => [[reason], 1, []];
 const waits = (why) => [[], 1, [`security-ending-${why}-s2`]];
 const ROWS = {
@@ -243,7 +265,15 @@ const ROWS = {
   "a completed audit": [judged(), [DONE, DONE, DONE, DONE, DONE, DONE]],
   "nothing that shows completion": [
     judged({ completed: null }),
-    [DONE, DONE, DONE, DONE, DONE, DONE],
+    [
+      // Its passed status alone answers nothing here, so a hold takes it.
+      DONE_AND_CANCELLED,
+      DONE_AND_CANCELLED,
+      DONE_AND_CANCELLED,
+      DONE_AND_CANCELLED,
+      DONE_AND_CANCELLED,
+      DONE_AND_CANCELLED,
+    ],
   ],
   "a run that did not complete": [
     judged({ completed: false, delivery: "unconfirmed" }),
@@ -396,8 +426,111 @@ describe("the table's line for a run that never was", () => {
 
   it("releases done where nothing ended it on purpose", () => {
     for (const why of ["expired", "held", "engine-restart"]) {
-      assert.deepEqual(evidenceRelease(never, { as: why }), { reason: "done", cancel: false });
+      assert.deepEqual(evidenceRelease(never, { as: why }), { reason: "done", cancel: true });
     }
+  });
+});
+
+describe("a run that nothing shows as completed", () => {
+  const refused = judged({
+    completed: null,
+    executed: null,
+    authority: "unattributed",
+    delivery: "unconfirmed",
+    reason: "approval",
+  });
+
+  for (const place of ["a pause", "a stop"]) {
+    it(`is cancelled by ${place}, its Claim released done`, () => {
+      const actions = run(tracker("workflow", PLACES[place]("workflow")), { evidence: refused });
+      assert.deepEqual([releasesOf(actions), cancelsOf(actions)], [["done"], 1]);
+      const types = actions.map((a) => a.type);
+      assert.ok(types.indexOf("cancel-stage") < types.indexOf("release"));
+    });
+  }
+
+  it("is cancelled on the host past the end of its wait", () => {
+    const comments = [claimOf("orchestrate"), note("security-unread-s2")];
+    const read = tracker("orchestrate", { comments, labels: ["factory:paused"] });
+    const actions = run(read, { engine: "orchestrate", evidence: OVERDUE });
+    assert.deepEqual([releasesOf(actions), cancelsOf(actions)], [["done"], 1]);
+  });
+
+  it("is not cancelled where its result answered", () => {
+    assert.deepEqual(evidenceRelease(refused, { as: "done" }), { reason: "done", cancel: false });
+  });
+});
+
+describe("a task in `checking` without an open pull request", () => {
+  const closed = (comments) => {
+    const read = tracker("workflow", { comments });
+    read.issues[0].pulls = [];
+    return read;
+  };
+  const expired = () => closed([claimOf("workflow", { expires: OVER }), knownTotal]);
+
+  it("releases its expired Claim by the table", () => {
+    for (const [evidence, expected] of [
+      [IDLE, [[], 0]],
+      [RUNNING, [["expired"], 1]],
+      [judged(), [["done"], 0]],
+    ]) {
+      const actions = run(expired(), { evidence });
+      assert.deepEqual([releasesOf(actions), cancelsOf(actions)], expected);
+    }
+  });
+
+  it("asks about an expired Claim and not about a released one", () => {
+    const asked = (comments) =>
+      run(closed(comments), { evidence: null }).filter((a) => a.type === "ask-evidence").length;
+    assert.equal(asked([claimOf("workflow", { expires: OVER }), knownTotal]), 1);
+    assert.equal(asked([claimOf("workflow", { released: "done" })]), 0);
+  });
+});
+
+describe("a noted Claim that a move releases", () => {
+  for (const why of ["paused", "stopped"]) {
+    it(`keeps ${why}`, () => {
+      const comments = [claimOf("workflow"), note(`security-ending-${why}-s2`)];
+      const read = tracker("workflow", { comments });
+      read.statuses[HEAD] = [check("factory/qa", "failure", "failed")];
+      const actions = run(read);
+      assert.ok(actions.some((a) => a.type === "set-state" && a.from === "checking"));
+      assert.deepEqual(releasesOf(actions), [why]);
+    });
+  }
+});
+
+describe("the Daily cap and a Claim that waits on a paused task", () => {
+  const spent = (comments) => {
+    const read = tracker("workflow", { comments, labels: ["factory:paused"] });
+    read.spend = { comments: [] };
+    return budgetOf({
+      read,
+      config: { budget: { daily_tokens: 100_000_000 } },
+      engine: { name: "workflow", identity: BOT },
+      now: NOW,
+    }).spent;
+  };
+
+  it("charges it as a released one", () => {
+    const released = spent([claimOf("workflow", { released: "paused" })]);
+    const waiting = [claimOf("workflow"), note("security-ending-paused-s2")];
+    assert.ok(released > spent([]));
+    assert.equal(spent(waiting), released);
+  });
+
+  it("charges it once beside its release comment", () => {
+    const noted = [claimOf("workflow"), note("security-ending-paused-s2"), totalComment(100)];
+    const read = tracker("workflow", { comments: noted, labels: ["factory:paused"] });
+    read.spend = { comments: [{ ...totalComment(100), issue: 7 }] };
+    const state = budgetOf({
+      read,
+      config: { budget: { daily_tokens: 100_000_000 } },
+      engine: { name: "workflow", identity: BOT },
+      now: NOW,
+    });
+    assert.equal(state.spent, spent([]) + 100);
   });
 });
 
@@ -444,9 +577,9 @@ describe("a Claim with an ending note", () => {
   });
 
   it("is released with its note's reason also where a hold takes the task", () => {
-    const read = noted("paused", { extra: [unknownTotal] });
+    const read = noted("engine-restart", { extra: [unknownTotal] });
     const actions = run(read, { evidence: RUNNING });
-    assert.deepEqual(releasesOf(actions), ["paused"]);
+    assert.deepEqual([releasesOf(actions), holdsOf(actions)], [["engine-restart"], ["usage"]]);
   });
 
   it("ends on purpose also when it expired: no hold and no Attempt", () => {
@@ -534,7 +667,7 @@ describe("the note that the evidence cannot be read", () => {
       comments: [claimOf("workflow"), note("security-unread-s2")],
     });
     const actions = run(read, { evidence: OVERDUE });
-    assert.deepEqual([releasesOf(actions), cancelsOf(actions)], [["done"], 0]);
+    assert.deepEqual([releasesOf(actions), cancelsOf(actions)], [["done"], 1]);
   });
 });
 
@@ -608,11 +741,12 @@ describe("label reconciliation", () => {
     ["a hold", "a hold"],
   ]) {
     it(`undoes no move of ${what}, with the Claim waiting or released`, () => {
-      const read = tracker("workflow", PLACES[place]("workflow"));
+      const read = tracker("workflow", { ...PLACES[place]("workflow"), timeline: true });
       apply(read, run(read));
       const labels = [...read.issues[0].labels];
       for (const evidence of [IDLE, IDLE, judged(), judged()]) {
         const actions = run(read, { evidence });
+        assert.ok(!actions.some((a) => a.code === "mover-unreadable"));
         assert.deepEqual(
           actions.filter((a) => ["revert-label", "set-state", "remove-label"].includes(a.type)),
           [],
@@ -622,4 +756,10 @@ describe("label reconciliation", () => {
       }
     });
   }
+
+  it("does judge these labels: a stranger's pause is put back", () => {
+    const read = tracker("workflow", { labels: ["factory:paused"], timeline: true });
+    read.issues[0].timeline.at(-1).actor = "stranger";
+    assert.ok(run(read).some((a) => a.type === "revert-label" && a.label === "factory:paused"));
+  });
 });

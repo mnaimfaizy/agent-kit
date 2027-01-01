@@ -621,8 +621,9 @@ test("a Claim that expires under a confidential policy ends as any other", () =>
     }));
   assert.deepEqual(records(asPrivate), ["technical", "usage"]);
   // In force, the evidence says how the run ended, and the status and `expires` no longer do.
-  // Nothing shows that the audit did not complete, so its Claim is released `done`, not
-  // cancelled and `held`. Under an unreadable policy the release waits with the evidence.
+  // Nothing shows that the audit did not complete, so its Claim is released `done`, not `held`,
+  // and its run is cancelled: nothing shows that it ended either. Under an unreadable policy the
+  // release waits with the evidence.
   for (const [delivery, holds, released] of [
     ["confidential", ["delivery", "unattributed", "usage"], "done"],
     // Nothing is read under a policy that cannot be read, so the evidence is waited for.
@@ -634,7 +635,9 @@ test("a Claim that expires under a confidential policy ends as any other", () =>
     // The printed lines differ by the evidence's line, the release and one comment for each hold.
     const comment = "done: comment #7";
     const after = asPrivate.lines.slice(asPrivate.lines.lastIndexOf(comment) + 1, -1);
-    const releases = released ? ["done: release #7"] : [];
+    const releases = released
+      ? ["done: cancel-stage #7 security claim security7", "done: release #7"]
+      : [];
     assert.deepEqual(
       r.lines,
       [
@@ -646,11 +649,15 @@ test("a Claim that expires under a confidential policy ends as any other", () =>
       ],
       delivery,
     );
-    // Everything else on the tracker is as under a private policy, the Claim's release aside.
+    // Everything else on the tracker is as under a private policy, that Claim's release aside.
     const unreleased = (r) =>
       others(r).map((i) => ({
         ...i,
-        comments: i.comments.map((c) => ({ ...c, body: c.body.replace(/ released=[a-z]+/, "") })),
+        comments: i.comments.map((c) =>
+          c.id === issue.comments[0].id
+            ? { ...c, body: c.body.replace(/ released=[a-z]+/, "") }
+            : c,
+        ),
       }));
     assert.deepEqual(unreleased(r), unreleased(asPrivate), delivery);
   }

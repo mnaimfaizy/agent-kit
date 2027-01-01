@@ -859,7 +859,11 @@ export function budgetOf({ read, config, engine, now }) {
         }
         missing.push({ stage, issue: raw.number });
       } else if (
-        !live &&
+        // On a paused task, a Claim whose release waits holds nothing and has no total yet.
+        (!live ||
+          (paused &&
+            claim.stage === "security" &&
+            securityEndingNote(view.comments, isEngine, claim.claim))) &&
         claim.released !== "lost-race" &&
         Date.parse(claim.createdAt) >= dayStart &&
         !releases.has(key)
@@ -2022,10 +2026,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       );
       continue;
     }
-    // In every other state an expired Claim in force is released here, and the state's own
-    // rules do not ask for it again. One left waiting is still released as today by a move.
+    // In every other state, and in `checking` without a pull request head, an expired Claim in
+    // force is released here and the state's own rules do not ask for it again. One left waiting
+    // is still released as today by a move.
     const ownExpired =
-      state === "checking"
+      state === "checking" && buildPullOf(issue, claims)?.head
         ? undefined
         : live.find(
             (c) =>
@@ -3561,10 +3566,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             // An answered Stage ran to a result (a `failure` is that result, counted through the
             // failed head, not as a Stage run without one): its Claim is `done`.
             if (answered(stage)) return releaseOf(claim, "done");
+            // A Claim that was ended on purpose keeps why, so it counts no Attempt.
+            const why = endingOf(claim);
             return cancelAndRelease(
               issue,
               claim,
-              expiredNow.includes(claim) ? "expired" : "stopped",
+              ["paused", "stopped"].includes(why)
+                ? why
+                : expiredNow.includes(claim)
+                  ? "expired"
+                  : "stopped",
             );
           }),
         );

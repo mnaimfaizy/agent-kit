@@ -299,8 +299,11 @@ export function evidenceQuestion({ task, comments, rawComments = comments, claim
     task.paused ||
     task.stopped ||
     standingHolds(holds, { head: task.head, paused: task.paused }).length > 0;
+  // Without a head nothing follows from a Claim that is released.
   const asked =
-    judged && claimQuestion({ task, comments, rawComments, claim: judged, holds, isEngine });
+    judged &&
+    (task.head !== undefined || judged.released === undefined) &&
+    claimQuestion({ task, comments, rawComments, claim: judged, holds, isEngine });
   const others =
     !halted &&
     task.state === "checking" &&
@@ -417,5 +420,8 @@ export function evidenceRelease(answer, { as, ended = false, unreadNoted = false
   const never = a.executed === false && ENDED_REASONS.includes(as);
   const done =
     a.state === "judged" && (a.completed === true || (a.completed === null && !ended && !never));
-  return done ? { reason: "done", cancel: false } : { reason: as, cancel: true };
+  // A `null` does not say that the run has ended, so only a result that answered cancels none.
+  return done
+    ? { reason: "done", cancel: a.completed !== true && as !== "done" }
+    : { reason: as, cancel: true };
 }
