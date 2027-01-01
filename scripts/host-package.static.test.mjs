@@ -126,6 +126,7 @@ test("only test files and fixtures use the factory", () => {
   );
   assert.deepEqual(users.sort(), [
     "host-package-child.mjs",
+    "host-package-entry-hook.mjs",
     "host-package.mjs",
     "host-package.static.test.mjs",
   ]);
