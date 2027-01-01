@@ -943,10 +943,10 @@ describe("a carried head whose source Claim is still live", () => {
 describe("a pending check after its Claim's expiry", () => {
   it("is overdue", () => {
     const read = structuredClone(FIXTURE.read);
-    read.issues[0].comments.push(claimOf("workflow", { expires: "2026-12-02T09:30:00Z" }));
-    read.statuses = {
-      [HEAD]: [{ ...says("pending", "running"), createdAt: "2026-12-02T09:00:00Z" }],
-    };
+    // The check is a minute old, so its age alone does not make it overdue.
+    const at = (ms) => new Date(NOW + ms).toISOString().replace(/\.\d+/, "");
+    read.issues[0].comments.push(claimOf("workflow", { expires: at(-30_000) }));
+    read.statuses = { [HEAD]: [{ ...says("pending", "running"), createdAt: at(-60_000) }] };
     const live = liveClaimsOf({
       read,
       config: {},
@@ -987,14 +987,20 @@ describe("an edited comment of the engine's on the pull request", () => {
   it("is passed over where it still shows another form of the engine's", () => {
     for (const body of [
       "**Agent-kit review report**\nmade up",
-      "<!-- factory:review-held v=1 -->\nmade up",
+      "<!-- factory:note v=1 reason=superseded-by-12 -->\nmade up",
+      "<!-- qa-report -->\nmade up",
     ]) {
       assert.equal(carriedHead([gate, edited(body)], isEngine, HEAD), OTHER_HEAD);
     }
   });
 
   it("stops where it may have been the gate's", () => {
-    for (const body of ["made up", `${gate.body}\nmade up`, "<!-- factory:gate broken"]) {
+    for (const body of [
+      "made up",
+      `${gate.body}\nmade up`,
+      "<!-- factory:gate broken",
+      "<!-- factory:made-up v=1 -->\nmade up",
+    ]) {
       assert.throws(() => carriedHead([gate, edited(body)], isEngine, HEAD), { edited: true });
     }
   });

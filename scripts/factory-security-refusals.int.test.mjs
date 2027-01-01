@@ -13,6 +13,7 @@ import {
   withClaimBase,
 } from "../cli/src/factory/sweep/security-hold.mjs";
 import { noteMarker, releaseClaimBody } from "../cli/src/factory/sweep/markers.mjs";
+import { renderReleaseComment } from "../cli/src/factory/claims/release.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const BOT = "github-actions[bot]";
@@ -305,6 +306,35 @@ for (const engine of ["workflow", "orchestrate"]) {
     });
   });
 }
+
+describe("a genuine refusal beside a Usage hold", () => {
+  for (const engine of ["workflow", "orchestrate"]) {
+    it(`gains no other hold once the label is off, the ${engine} engine`, () => {
+      const total = {
+        id: 9,
+        author: BOT,
+        createdAt: "2026-12-02T09:45:00Z",
+        body: renderReleaseComment({
+          claim: "s2",
+          stage: "security",
+          attempt: 1,
+          outcome: "failed",
+          tokens: "unknown",
+        }),
+      };
+      const read = tracker(engine, { ...refused(engine), comments: [claimOf(engine), total] });
+      const first = writes(run(read, { engine, evidence: NEVER_RAN }));
+      assert.deepEqual(holdsOf(first), ["usage"]);
+      apply(read, first);
+      read.issues[0].labels = read.issues[0].labels.filter((l) => l !== "factory:paused");
+      const second = run(read, { engine, evidence: NEVER_RAN });
+      assert.deepEqual(holdsOf(second), []);
+      // Where the audit did run, the status is no refusal, and rule 6 names its holds.
+      const ran = { ...NEVER_RAN, executed: true };
+      assert.ok(holdsOf(run(read, { engine, evidence: ran })).includes("delivery"));
+    });
+  }
+});
 
 const releasesOf = (actions, id = 2) =>
   actions.filter((a) => a.type === "release" && a.commentId === id).map((a) => a.reason);

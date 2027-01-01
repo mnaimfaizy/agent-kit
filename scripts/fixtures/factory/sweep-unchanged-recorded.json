@@ -3489,6 +3489,11 @@
     "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
     "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
   },
+  "an expired security Claim on another head": {
+    "dispatcher": ["94f5ca123dda7464", "94f5ca123dda7464"],
+    "hand": ["a7c8410dd0430157", "7b300c3026aca49f"],
+    "engine": ["262632d696cb7d91", "02da5a6cce6b4e40"]
+  },
   "a security Claim of the other engine in checking": {
     "dispatcher": ["3472bcc19d7d8b30", "3472bcc19d7d8b30"],
     "hand": ["d8b0722b41fcd5a9", "fcaa757103ddd8cb"],

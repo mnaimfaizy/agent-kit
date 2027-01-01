@@ -47,7 +47,30 @@ const truncated = () => (fixture) => {
   for (const issue of fixture.read.issues) issue.commentsTruncated = true;
 };
 
+/** A live, expired security Claim on another head than the pull request's, its total known. */
+const expiredOnAnotherHead = (route) => (fixture) => {
+  const engine = route === "engine" ? "orchestrate" : "workflow";
+  const [issue] = fixture.read.issues;
+  const author = "github-actions[bot]";
+  const claim = `engine=${engine} claim=old-1 stage=security attempt=1`;
+  issue.comments.push(
+    {
+      id: 990002,
+      author,
+      createdAt: "2026-12-02T08:00:00Z",
+      body: `<!-- factory:claim v=1 ${claim} run=1 expires=2026-12-02T09:00:00Z -->\n<!-- factory:claim-head v=1 head=${"c3".repeat(20)} -->`,
+    },
+    {
+      id: 990003,
+      author,
+      createdAt: "2026-12-02T08:30:00Z",
+      body: "<!-- factory:release v=1 claim=old-1 stage=security attempt=1 outcome=done tokens=100 -->",
+    },
+  );
+};
+
 const EXTRA = Object.freeze({
+  "an expired security Claim on another head": { name: CHECKING, edit: expiredOnAnotherHead },
   "a security Claim of the other engine in checking": { name: CHECKING, edit: otherClaim },
   "an issue with more than 100 comments": { name: CHECKING, edit: truncated },
 });

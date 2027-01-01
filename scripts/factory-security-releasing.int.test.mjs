@@ -456,6 +456,14 @@ describe("a run that nothing shows as completed", () => {
     assert.deepEqual([releasesOf(actions), cancelsOf(actions)], [["done"], 1]);
   });
 
+  it("is released where the host says that it ran and cannot say how it ended", () => {
+    const comments = [claimOf("orchestrate"), note("security-unread-s2")];
+    const read = tracker("orchestrate", { comments, labels: ["factory:paused"] });
+    const evidence = judged({ completed: null, executed: true, delivery: "unconfirmed" });
+    const actions = run(read, { engine: "orchestrate", evidence });
+    assert.deepEqual([releasesOf(actions), cancelsOf(actions)], [["done"], 1]);
+  });
+
   it("is not cancelled where its result answered", () => {
     assert.deepEqual(evidenceRelease(refused, { as: "done" }), { reason: "done", cancel: false });
   });
@@ -491,12 +499,21 @@ describe("a task in `checking` without an open pull request", () => {
 describe("a noted Claim that a move releases", () => {
   for (const why of ["paused", "stopped"]) {
     it(`keeps ${why}`, () => {
-      const comments = [claimOf("workflow"), note(`security-ending-${why}-s2`)];
+      const claimed = claimOf("workflow", { expires: OVER });
+      const comments = [claimed, knownTotal, note(`security-ending-${why}-s2`)];
       const read = tracker("workflow", { comments });
       read.statuses[HEAD] = [check("factory/qa", "failure", "failed")];
       const actions = run(read);
       assert.ok(actions.some((a) => a.type === "set-state" && a.from === "checking"));
       assert.deepEqual(releasesOf(actions), [why]);
+
+      // Back in `checking`, that release has used no Attempt: security is started again.
+      const ended = [claimOf("workflow", { released: why }), knownTotal];
+      const next = run(tracker("workflow", { comments: ended }), {
+        evidence: { state: "not-in-force" },
+        policy: "private",
+      });
+      assert.ok(startsOf(next) > 0, JSON.stringify(next));
     });
   }
 });
@@ -761,5 +778,44 @@ describe("label reconciliation", () => {
     const read = tracker("workflow", { labels: ["factory:paused"], timeline: true });
     read.issues[0].timeline.at(-1).actor = "stranger";
     assert.ok(run(read).some((a) => a.type === "revert-label" && a.label === "factory:paused"));
+  });
+});
+
+describe("a Claim that a new head has released", () => {
+  /** A live, expired Claim on another head; the current head has only `statuses`, without QA. */
+  const moved = (engine, third, statuses = []) => {
+    const comments = [claimOf(engine, { head: OTHER_HEAD, expires: OVER, third }), knownTotal];
+    const read = tracker(engine, { comments });
+    read.statuses[HEAD] = statuses;
+    return read;
+  };
+
+  for (const [name, statuses, last] of [
+    ["expired", [], "expired"],
+    ["left by an answered Stage", [PASSED], "done"],
+  ]) {
+    it(`is released as it always was where it is not in force: ${name}`, () => {
+      const got = run(moved("workflow", false, statuses), { evidence: null, policy: "private" });
+      assert.deepEqual(releasesOf(got), ["stopped", last]);
+    });
+
+    it(`is released once where it is in force: ${name}`, () => {
+      // An answer by which the Claim can be released, so a second release would show.
+      const evidence = judged({ result: "pass" });
+      const got = run(moved("workflow", true, statuses), { evidence });
+      assert.equal(releasesOf(got).length, 1, JSON.stringify(releasesOf(got)));
+    });
+  }
+});
+
+describe("a noted Claim that a move closes", () => {
+  it("is cancelled once in one sweep", () => {
+    const read = tracker("workflow", {
+      comments: [claimOf("workflow"), note("security-ending-stopped-s2")],
+    });
+    read.statuses[HEAD] = [check("factory/qa", "failure", "made up")];
+    const got = run(read, { evidence: IDLE });
+    assert.equal(cancelsOf(got), 1, JSON.stringify(got));
+    assert.deepEqual(releasesOf(got), ["stopped"]);
   });
 });

@@ -16277,10 +16277,14 @@ function carrySources({ task, comments, claims, isEngine }) {
   });
 }
 
-/** Whether a comment of the engine's still shows a form of its own that is not the gate's. */
+/**
+ * Whether a comment of the engine's still shows the form of another comment that it posts
+ * on a pull request: its Review report, its QA report, or its note on a replaced one.
+ */
 const showsAnotherForm = (body) =>
   String(body ?? "").startsWith(ENGINE_REPORT_TITLE) ||
-  /^<!-- factory:(?!gate\b)[a-z][a-z-]* /.test(String(body ?? ""));
+  String(body ?? "").startsWith(QA_REPORT_MARKER) ||
+  String(body ?? "").startsWith("<!-- factory:note ");
 
 /**
  * The head that the engine's gate comment shows `head` as carried from, or null. Throws when
@@ -20273,8 +20277,24 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         return securityOutcome({ ...facts, spending, qaFailed }).holds;
       };
       // The newest run, ended with no valid result as well, is held for both.
+      // A genuine refusal beside its Usage hold stays one after the label is taken off,
+      // when its Claim is no longer live: the answer names no hold beside it.
+      const refusedForUsage = (claim, head) => {
+        const own = holdRecords.filter((r) => r.claim === claim.claim);
+        return (
+          own.length > 0 &&
+          own.every((r) => r.kind === "usage") &&
+          (() => {
+            const status = newestSecurityStatus(read.statuses?.[head], isEngine);
+            return (
+              Boolean(checkRefusal(status, claim)) && refusalCounts(issue, claim, status, answer)
+            );
+          })()
+        );
+      };
       const besideUsage = () => {
         if (!unknown || unknown.commentId !== newest.commentId) return [];
+        if (refusedForUsage(unknown, runHead)) return [];
         const status = newestSecurityStatus(read.statuses?.[runHead], isEngine);
         // In force, a refusal status on an expired Claim says nothing: the answer decides.
         if (checkRefusal(status, unknown) && !evidenceInForce(issue, unknown)) return [];
@@ -20287,7 +20307,12 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       };
       // The label goes on after the last record, so without it a sweep may have stopped
       // between two: the answer names them all again.
-      if (!paused && state === "checking" && holds.some((h) => h.claim === judgedRun?.claim)) {
+      if (
+        !paused &&
+        state === "checking" &&
+        holds.some((h) => h.claim === judgedRun?.claim) &&
+        !refusedForUsage(judgedRun, holdPull?.head)
+      ) {
         for (const kind of ofEvidence(judgedRun, holdPull?.head, "known") ?? []) {
           if (!holds.some((h) => h.kind === kind && h.claim === judgedRun.claim)) {
             holds.push({ kind, claim: judgedRun.claim, head: holdPull?.head });
@@ -21895,7 +21920,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             if (answered(stage)) return releaseOf(claim, "done");
             // A Claim that was ended on purpose keeps why, so it counts no Attempt.
             const why = endingOf(claim);
-            return cancelAndRelease(
+            const out = cancelAndRelease(
               issue,
               claim,
               ["paused", "stopped"].includes(why)
@@ -21904,6 +21929,10 @@ function sweep({ read, config, killSwitch, now, ctx }) {
                   ? "expired"
                   : "stopped",
             );
+            // One cancel for a Claim in one sweep.
+            return cancelled.has(claim.commentId)
+              ? out.filter((a) => a.type !== "cancel-stage")
+              : out;
           }),
         );
       for (const claim of replaced) {
@@ -22255,6 +22284,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           if (answered(stage)) {
             // A Claim an answered Stage left live (its own release not yet written).
             for (const claim of stageClaims(stage)) {
+              if (handled.has(claim) && evidenceInForce(issue, claim)) continue;
               handled.add(claim);
               actions.push(...releaseOf(claim, "done"));
             }
@@ -22285,7 +22315,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             });
           }
           for (const claim of expiredNow.filter((c) => c.stage === stage && !replaced.has(c))) {
-            if (handled.has(claim)) continue;
+            // Once for a Claim in force; any other is released as it always was.
+            if (handled.has(claim) && evidenceInForce(issue, claim)) continue;
             const out = releaseOf(claim, "expired");
             // One left live is still released as today by a move out of `checking`.
             if (out.some((a) => a.type === "release")) handled.add(claim);

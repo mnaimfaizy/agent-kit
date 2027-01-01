@@ -3,6 +3,7 @@
 // it over comments that are voided already, and nothing here reads anything.
 // See ADR 0035
 
+import { QA_REPORT_MARKER } from "../checks/qa.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import { parseGateComment } from "../gate/comment.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
@@ -172,10 +173,14 @@ export function carrySources({ task, comments, claims, isEngine }) {
   });
 }
 
-/** Whether a comment of the engine's still shows a form of its own that is not the gate's. */
+/**
+ * Whether a comment of the engine's still shows the form of another comment that it posts
+ * on a pull request: its Review report, its QA report, or its note on a replaced one.
+ */
 const showsAnotherForm = (body) =>
   String(body ?? "").startsWith(ENGINE_REPORT_TITLE) ||
-  /^<!-- factory:(?!gate\b)[a-z][a-z-]* /.test(String(body ?? ""));
+  String(body ?? "").startsWith(QA_REPORT_MARKER) ||
+  String(body ?? "").startsWith("<!-- factory:note ");
 
 /**
  * The head that the engine's gate comment shows `head` as carried from, or null. Throws when
