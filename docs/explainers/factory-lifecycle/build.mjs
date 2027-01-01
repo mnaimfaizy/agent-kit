@@ -433,7 +433,7 @@ const back = table(
     [
       `↩ ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")}`,
       `${c("factory:paused")} was removed after a pause (resumed). No Attempt was spent.`,
-      `${c(SC + ":2597-2606")}, ${c(SC + ":2598-2606")}`,
+      `${c(SC + ":2597-2606")}, ${c(SC + ":2944-2953")}`,
     ],
     [
       `✋ ${c("planning")} → ${c("needs-decision")}`,
@@ -712,9 +712,9 @@ ${holdList}
     "Pause and the Kill switch",
     "how do I stop it?",
     `          <ul>
-            <li>${c("factory:paused")} cancels each live Stage by its nonce and releases its Claim as ${c("paused")}; that is never an Attempt, and nothing else starts or moves. ${refs([SC + ":2175-2196"])}</li>
+            <li>${c("factory:paused")} cancels each live Stage by its nonce and releases its Claim as ${c("paused")}; that is never an Attempt, and nothing else starts or moves. ${refs([SC + ":2175-2198"])}</li>
             <li>A person with write access sets it; the engine may also add it on a refusal or a security hold, and that add stands. Only a person removes it. ${refs(["cli/src/factory/labels/reconcile.mjs:153-162"])}</li>
-            <li>Removing the label resumes the task: ${c("planning")} goes back to ${c("queued")}, ${c("building")} to ${c("planned")}, and the other states pick up from their own evidence. ${refs([SC + ":2562-2565", SC + ":2597-2606", SC + ":2598-2606"])}</li>
+            <li>Removing the label resumes the task: ${c("planning")} goes back to ${c("queued")}, ${c("building")} to ${c("planned")}, and the other states pick up from their own evidence. ${refs([SC + ":2562-2565", SC + ":2597-2606", SC + ":2944-2953"])}</li>
             <li>A Kill switch that is not exactly ${c("true")} makes the sweep post one notice and do nothing else: no Claim, move, comment or merge. A running Stage finishes. ${refs([SC + ":1126-1128"])}</li>
             <li>The pause and Kill switch lines restate the sweep core's header comment, the documented contract. ${refs([SC + ":1111-1129"])}</li>
             <li>A paused task holds no slot. ${refs([SC + ":1259-1262"])}</li>
@@ -732,11 +732,11 @@ ${holdList}
 ${refusalTable}
           <ul>
             <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its ${c("Refused:")} line. ${refs([SC + ":2567-2584", RP + ":51-60", REL + ":251"])}</li>
-            <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":42-43", SC + ":3355-3366", SC + ":4135-4152", SC + ":4208-4211"])} Where the security evidence is needed, a security refusal counts only when the evidence shows that no audit was executed. ${refs([SC + ":1897-1901"])}</li>
+            <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":42-43", SC + ":3355-3366", SC + ":4135-4152", SC + ":4208-4211"])} Where the security evidence is needed, a security refusal counts only when the evidence shows that no audit was executed. ${refs([SC + ":4969-4978"])}</li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason ${c("refused-<stage>-<claim>")}); add ${c("factory:paused")} (reason ${c("refused")}); release the Claim ${c("paused")}. ${refs([RP + ":66-67", RP + ":70-84", RP + ":107-134"])}</li>
             <li>The comment tells the person to remove ${c("factory:paused")} once it is fixed. ${refs([RP + ":82"])}</li>
             <li>The refused run's release comment reads ${c("refused before it started")} and carries ${c("tokens=0")}; its marker keeps outcome ${c("failed")}, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim ${c("paused")}, so no Attempt is spent. ${refs(["cli/src/factory/claims/command.mjs:181-194", REL + ":244-251"])}</li>
-            <li>Resume after the label is removed: ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")} (the next build is a new Attempt number, so a new branch); review and security claim again. ${refs([SC + ":2597-2606", SC + ":2598-2606", SC + ":2928", SC + ":3405-3415"])}</li>
+            <li>Resume after the label is removed: ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")} (the next build is a new Attempt number, so a new branch); review and security claim again. ${refs([SC + ":2597-2606", SC + ":2944-2953", SC + ":2928", SC + ":3405-3415"])}</li>
           </ul>`,
   ),
   panel(

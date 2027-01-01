@@ -47,7 +47,7 @@ The file is a regular file and no link, at most 64 KiB, belongs to the engine's 
 7. **The sandbox is torn down**, and its runtime is [asked what is left](#the-sandbox-is-gone-first).
 8. **The package is checked again,** once the process has ended, however it ended, also when the gate refused it. The record of an admitted run says how it went.
 9. **The [hand-over](#the-hand-over).** It comes before the Stage check, and whatever fails in it does not stop the check. A failed package check does not hold it back.
-10. **The Stage check** is `failure`, `no audit result`, for every admitted audit that was not cancelled, whatever its word was. So the task is paused as a [Technical hold](../factory/pause.md#a-security-hold). A cancelled one writes no check, as today. The usage goes to the run's `usage.json`, for the release and the Run Record.
+10. **The Stage check** is `failure`, `no audit result`, for every admitted audit that was not cancelled, whatever its word was. An admitted audit has a Host run record, so the sweep does not go by `no audit result`: the [security evidence decides](../factory/pause.md#under-confidential-delivery). A cancelled one writes no check, as today. The usage goes to the run's `usage.json`, for the release and the Run Record.
 
 A cancel that comes during step 8 changes nothing of the audit: its record keeps how it ended. The Stage still counts as cancelled, so it writes no check and hands nothing over itself; a later sweep [does](#what-was-interrupted). The check runs after a cancel too, so a cancelled Stage can end up to two minutes later.
 

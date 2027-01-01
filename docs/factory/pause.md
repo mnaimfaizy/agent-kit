@@ -87,7 +87,7 @@ For a task in `factory:repairing-ci`, the Claim is the repair Claim that a defer
 
 ### A refusal under Confidential delivery
 
-Where the security evidence is needed, a refusal status alone moves no label. It counts only when the evidence shows that no audit was executed: on the Workflow engine the run's `publish` job was skipped, on the Orchestrate engine the Stage for the Claim has ended with no Host run record. A refusal that counts pauses the task as above, also over a restart of the engine. Once the engine's refusal comment is on the issue it is the proof: a sweep that stopped part way is finished also when the status is gone. The engine's pause stays over a new head; only a person takes the label off, also before the Claim's release was written. A `/agent stop` goes before the pause.
+Where the security evidence is needed, a refusal status alone moves no label. It counts only when the evidence shows that no audit was executed: on the Workflow engine the run's `publish` job was skipped, on the Orchestrate engine the Stage for the Claim has ended with no Host run record. A refusal that counts pauses the task as above, also over a restart of the engine. Once the engine's refusal comment is on the issue it is the proof: a sweep that stopped part way is finished also when the status is gone. The engine's pause stays over a new head; only a person takes the label off, also before the Claim's release was written.
 
 ## A security hold
 
@@ -108,7 +108,7 @@ A run released `paused`, `stopped` or `question` ended on purpose: no hold, no A
 
 In the sweep, a security status alone passes and fails nothing where the evidence is needed (the merge gate still decides from the status): under a `confidential` reporting policy, or one that cannot be read, for a Claim that was started for a confidential audit, and on the Orchestrate engine for a Claim with a Host run record. The sweep then reads the [security evidence](../design/security-evidence.md) of the run. A new commit, a person's restart or withdrawal and every other move out of `factory:checking` release the Claim as always.
 
-A live Claim that a hold releases here is released `done` when the audit completed, or nothing shows whether it did, and `held`, `expired`, `paused` or `stopped` as above otherwise. While the answer may still come, the Claim stays live.
+A live Claim is released `done` when the audit completed, or when nothing shows whether it did and it was not ended on purpose. Otherwise, also while its run is known to be still going on, it is released `held`, `expired`, `paused` or `stopped` as above. While the answer may still come and the run is not known to be going on, the Claim stays live.
 
 | Hold         | Taken when                                                                   | Ends on                                                                      |
 | ------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -126,7 +126,7 @@ A run that is found and did not complete takes a Technical and an Unattributed h
 When a person removes `factory:paused`, a Delivery and an Unattributed hold of the pull request's current head are looked at before the label goes back, for a task in `factory:checking`:
 
 - What the hold waited for is confirmed: its record is marked `ended=1`. When no hold is left, the original result applies to the same head in the same sweep, with no model call.
-- The answer is still a wait: the label stays off, the hold stands, and the next sweep asks again. With an unanswered `/agent stop` on the issue the label goes back at once.
+- The answer is still a wait: the label stays off, the hold stands, and the next sweep asks again.
 - The answer is final and does not confirm it: the label goes back.
 
 A hold of a carried head, or of the other engine's Claim, is not looked at: it ends on a restart or a withdrawal. On the Workflow engine no receipt can be added to a run that has ended, so only a receipt that was there and could not be read can still end a Delivery hold.
