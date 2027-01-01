@@ -546,8 +546,12 @@ function shown(kind, path, bytes) {
     `key of this build: ${fingerprint}`,
   ];
   if (!unsigned) return { status: result.status === "signed" ? 0 : 1, lines };
+  // No command follows a refusal, so that the last lines never ask for a signature.
   const late = kind === "approval" ? endProblem(values.expires) : null;
-  if (late !== null) lines.push(`DO NOT SIGN: the end is refused, ${late}; attach refuses it.`);
+  if (late !== null) {
+    const warning = `DO NOT SIGN: the end is refused, ${late}; attach refuses it.`;
+    return { status: 3, lines: [...lines, warning] };
+  }
   return {
     status: 3,
     lines: [

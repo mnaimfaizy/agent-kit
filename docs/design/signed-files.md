@@ -87,7 +87,7 @@ node scripts/signed-files.mjs show <file>
 
 - **`make`** writes the canonical bytes with `signature` `null`, so the maintainer signs the file as it is. An approval in that state is a mixture, which no reader takes. It prints what `show` prints and the command for `show`.
 - **`attach`** writes a third file, and only when the signature passes the check with the build's key. For an approval it judges the end again, as `approval make` does: one that has passed or lies more than 184 times 24 hours ahead is refused, and `show` says so on a file that is still to be signed. It ends with the command that shows the new file.
-- **`show`** says first what state the file is in, then every value. For a file that is still to be signed it ends with the `ssh-keygen` command. Of a withdrawn approval it says only that it allows nothing.
+- **`show`** says first what state the file is in, then every value. For a file that is still to be signed it ends with the `ssh-keygen` command, unless it says `DO NOT SIGN`: then it prints no command. Of a withdrawn approval it says only that it allows nothing.
 - **Output** is one line for each value. Control characters and characters that turn the reading direction are written as `\u{…}`.
 - **What each needs.** `approval make` and `session make --set` need Linux and `git` 2.41 or later, and `session make` for a test copy needs that `git`. By the code, `show`, `attach` and `session make` on `local` need neither; only Linux has been tried.
 - **Any other error** prints `failed: unexpected error` and no more.

@@ -550,6 +550,7 @@ describe("attach", () => {
       const shown = show(w, out);
       assert.equal(shown.status, 3);
       const warnings = shown.lines.filter((line) => line.startsWith("DO NOT SIGN"));
+      assert.equal(shown.stdout.includes("ssh-keygen"), problem === null);
       if (problem === null) {
         assert.deepEqual(warnings, []);
         passes(w, attachArgs(w, "approval", out, signature));
@@ -557,6 +558,7 @@ describe("attach", () => {
         assert.deepEqual(warnings, [
           `DO NOT SIGN: the end is refused, ${problem}; attach refuses it.`,
         ]);
+        assert.equal(shown.lines.at(-1), warnings[0]);
         refused(w, attachArgs(w, "approval", out, signature), `expires: ${problem}`);
       }
     }
