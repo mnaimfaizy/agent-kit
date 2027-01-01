@@ -247,7 +247,7 @@ Handing security finding text only to a draft GitHub Security Advisory (plus opt
 _Avoid_: report upload, publishing findings
 
 **Confidential delivery**:
-A security audit delivery path, not yet built, that a Consumer would turn on. Where it is in force, every audit execution must leave a minimal record in the Consumer's Reporting destination, an audit with findings to act on adds its one report-level record, and a delivery counts only once read back from there. The one exception is an execution whose Execution facts or stored admission cannot be had; it counts as undelivered ([ADR 0075](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) point 2). It is separate from Private delivery, not a wider meaning of it ([ADR 0075](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md)).
+A security audit delivery path, not yet built, that a Consumer would turn on. Where it is in force, every audit execution must leave a minimal record in the Consumer's Reporting destination, an audit with findings to act on adds its one report-level record, and a delivery counts only once read back from there. It is separate from Private delivery, not a wider meaning of it ([ADR 0075](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md)). The one exception is an execution whose Execution facts or stored admission cannot be had; it counts as undelivered ([ADR 0075](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) point 2).
 _Avoid_: private reporting, private delivery
 
 **Reporting destination**:
