@@ -50,7 +50,7 @@ A `conflict` request is the same comment under [markers of its own](#the-resolve
 
 ## The security Stage's request
 
-When the security Stage has a change only a person may apply ([security](security.md#when-the-audit-writes-a-fix)), the sweep posts one request (kind `security`), moves the task to `factory:needs-decision` and counts no Attempt. Its text is fixed apart from the pull request's number, and names no finding. It asks "Should the Factory plan and build this task again?"; to apply the review suggestions yourself, do that on the pull request and merge it, without re-queueing. A re-queue plans again whatever the answer says: a yes never approves an earlier plan.
+When the security Stage has a change only a person may apply ([security](security.md#when-the-audit-writes-a-fix)), the sweep posts one request (kind `security`), moves the task to `factory:needs-decision` and counts no Attempt. Its text is fixed apart from the pull request's number, and names no finding. It asks "Should the Factory plan and build this task again?"; to apply the review suggestions yourself, do that on the pull request and merge it, without re-queueing. A re-queue plans again whatever the answer says: a yes never approves an earlier plan. A second request of the kind `security` is for a delivered report that [waits for a person](pause.md#under-confidential-delivery): there the failed check counts an Attempt, and the request then starts the count anew.
 
 ## The resolve Stage's requests
 

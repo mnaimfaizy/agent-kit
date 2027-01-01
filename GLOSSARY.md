@@ -323,11 +323,11 @@ What shows that the Kit's own confidential workflow, started by the default bran
 _Avoid_: start token (the token it is read from), run attribution
 
 **Start record**:
-The name of the job that the Factory's **Dispatcher** leaves in its own run for one security **Stage** it started under a confidential reporting policy: the **Claim**'s nonce, the started run's id, the head and the base. It is evidence about one start, not a store, and the tracker stays the only state. Not the **Start proof**, which shows what runs an audit and not who started it. It is built, and no sweep or gate reads it yet ([design](docs/design/workflow-publication.md#the-start-record)).
+The name of the job that the Factory's **Dispatcher** leaves in its own run for one security **Stage** it started under a confidential reporting policy: the **Claim**'s nonce, the started run's id, the head and the base. It is evidence about one start, not a store, and the tracker stays the only state. Not the **Start proof**, which shows what runs an audit and not who started it. The sweep reads it through the security evidence; the merge gate does not yet ([design](docs/design/workflow-publication.md#the-start-record)).
 _Avoid_: start log, dispatch record, Run Record (a Stage's cost and result)
 
 **Host run record**:
-What the Orchestrate engine keeps on its own computer of one confidential security audit: the **Claim**'s execution, what its sandbox is made of, how the run ended, and whether anything of it is left. The engine writes it before each step it describes, so that a start after a kill can finish the run and hand it over once. It is private to the engine's account and is never uploaded. It is built, this build never admits such an audit, and no sweep or gate reads the record as evidence yet ([design](docs/design/local-publication.md#the-host-run-record)).
+What the Orchestrate engine keeps on its own computer of one confidential security audit: the **Claim**'s execution, what its sandbox is made of, how the run ended, and whether anything of it is left. The engine writes it before each step it describes, so that a start after a kill can finish the run and hand it over once. It is private to the engine's account and is never uploaded. It is built, this build never admits such an audit, and the sweep reads the record as evidence, through the security evidence; the merge gate does not yet ([design](docs/design/local-publication.md#the-host-run-record)).
 _Avoid_: Run Record (a Stage's cost and result), Start record, execution record
 
 **Execution authority**:

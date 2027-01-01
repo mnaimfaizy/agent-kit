@@ -49,7 +49,7 @@ Before it starts review, QA or security on a pull request head, the sweep reads 
 
 ## Security evidence
 
-Where the [security evidence is needed](pause.md#under-confidential-delivery), the sweep plans twice: the first plan names the tasks whose next step depends on a run's evidence, the shell reads it, and the second plan is carried out. One sweep reads for at most five tasks; another one waits for a later sweep. A task that waits for its evidence keeps its state and its Claim. To judge a Claim of the other engine the sweep reads once per sweep, for each login concerned, whether it may write; a stranger's comment can cause one such read. Without a confidential policy none of this is read.
+Where the [security evidence is needed](pause.md#under-confidential-delivery), the sweep plans twice: the first plan names the tasks whose next step depends on a run's evidence, the shell reads it, and the second plan is carried out. One sweep reads for at most five tasks; another one waits for a later sweep. A task that waits for its evidence keeps its state and its Claim. To judge a Claim of the other engine the sweep reads once per sweep, for each login concerned, whether it may write; a stranger's comment can cause one such read. Without a confidential policy, a Claim that was started for a confidential audit or a Host run record, none of this is read.
 
 ## The Claim
 
@@ -96,7 +96,7 @@ The log has one notice that says why. The sweep writes no security Claim, counts
 
 **A queued security Claim that has the third line is never resumed,** by the Dispatcher, by hand or on the Orchestrate engine, whatever the policy says now: that start would have no head and base. The sweep says so in one notice. The resume that is left out still takes a [Slot](slots.md#slots-max_running) in that sweep's plan.
 
-**What follows the expiry.** A Claim that is not resumed expires, and what its run spent is then unknown, so the sweep holds the task: it adds `factory:paused`, starts nothing and records a Technical and a Usage hold, as after such a Claim under a confidential policy. A person ends it by restarting or withdrawing the task ([a security hold](pause.md#a-security-hold)).
+**What follows the expiry.** A Claim that is not resumed expires, and what its run spent is then unknown, so the sweep holds the task: it adds `factory:paused`, starts nothing and records a Usage hold and the holds that the evidence names (Delivery and Unattributed when nothing shows an audit), and no Technical one. A person ends it by restarting or withdrawing the task ([a security hold](pause.md#a-security-hold)).
 
 **The Claim of a confidential start** records the pull request's base on its [third line](../design/security-evidence.md#the-claims-third-line). The sentence for a person is the fourth.
 

@@ -6,7 +6,7 @@ The module alone calls the [run reader](workflow-publication.md#the-run-reader) 
 
 ## Who asks
 
-The sweep of both engines plans first and names the tasks whose next step depends on a security run's evidence; the shell then reads, and the sweep plans again with the answers. One sweep reads for at most five tasks, and one judgement takes ten requests or more. A task that was not reached counts as `wait`, not reached. Without a confidential policy nothing is read. Before a security Stage starts under such a policy, the sweep first looks for an older result that the new audit would repeat: older comments of a task with more than 100, a Claim of the other engine on the head, and a head that the merge gate's comment shows as carried. What the sweep does with an answer is on the [pause page](../factory/pause.md#under-confidential-delivery).
+The sweep of both engines plans first and names the tasks whose next step depends on a security run's evidence; the shell then reads, and the sweep plans again with the answers. One sweep reads for at most five tasks, and one judgement of a workflow run takes ten requests or more. A task that was not reached counts as `wait`, not reached. Without a confidential policy, such a Claim or a Host run record, nothing is read. Before a security Stage starts under such a policy, the sweep first looks for an older result that the new audit would repeat: older comments of a task with more than 100, a Claim of the other engine on the head, and a head that the merge gate's comment shows as carried. What the sweep does with an answer is on the [pause page](../factory/pause.md#under-confidential-delivery).
 
 ## When the evidence is needed
 
@@ -60,7 +60,7 @@ It gives one of these, and nothing else:
 
 - `{ state: "not-in-force" }`;
 - `{ state: "wait", running, reached, overdue }`: the evidence may still come. `reached` is `false` when this caller did not or could not ask. `overdue` is `true` only where a read failed (rows 7 and 11) more than two hours after the run's end, or after the Claim's `expires` when no end is known;
-- `{ state: "judged", authority, delivery, completed, executed, result, reason }`. `result` is `pass`, `held` or `no-pass`. `completed` is `null` when nothing shows it. `executed` is `false` only where nothing ran: on the Workflow engine the run was found, ended, with its `publish` job skipped; on the Orchestrate engine there is no Host run record and the engine does not run the Claim. It is `true` where that is not shown, and `null` when no run was found or it has not ended. `reason` is one fixed id for the log, never for a person, and a delivered audit gets the same id whether it was held or not.
+- `{ state: "judged", authority, delivery, completed, executed, result, reason }`. `result` is `pass`, `held` or `no-pass`. `completed` is `null` when nothing shows it. `executed` is `false` only where nothing ran: on the Workflow engine the run was found, ended, with its `publish` job skipped; on the Orchestrate engine there is no Host run record and the engine does not run the Claim. On the Workflow engine it is `true` where that is not shown, and `null` when no run was found or it has not ended; on the Orchestrate engine it is `true` as soon as there is a record or the engine runs the Claim. `reason` is one fixed id for the log, never for a person, and a delivered audit gets the same id whether it was held or not.
 
 **A pass needs two answers:** `progress` from Execution authority and `pass` from the run reader. A status, a label or a comment never gives one of them. `createSecurityEvidence({ judge })` gives the same function over another Execution authority, for the suites alone.
 
@@ -99,7 +99,7 @@ Two hours after the run's end when it has ended, otherwise two hours after the C
 
 **The times come from different clocks,** nothing corrects for that, and no bound on how far they differ is known: a run's end is GitHub's time, on the Orchestrate engine the end in the Host run record is that computer's, a Claim's `expires` is the clock of the sweep that wrote it, and the reader compares them with its own. A clock that is off by some amount ends the wait that much earlier or later.
 
-**A Claim's `expires`** has to cover the whole run, because an item that ends after it is refused. A security Claim written under a confidential policy lasts the security limit (at least the default, 45 minutes) plus the usual 15 minutes plus 120: 180 minutes with the defaults, on both engines. The confidential workflow's jobs make 100 minutes; the rest is for a Caller's own jobs and the wait for each job's machine. The scan's own limit is unchanged.
+**A Claim's `expires`** has to cover the whole run, because an item that ends after it is refused. A security Claim written under a confidential policy lasts the security limit (at least the default, 45 minutes) plus the usual 15 minutes plus 120: 180 minutes with the defaults, on both engines. The confidential workflow's jobs make 100 minutes; the rest is for a Caller's own jobs and for waiting: GitHub promises no limit for the wait for a job's machine, and a wait for a required reviewer of the environment counts too. An audit that ends after `expires` is held. The scan's own limit is unchanged.
 
 ## The reads over the API
 
