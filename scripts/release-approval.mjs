@@ -31,7 +31,8 @@ import { problems } from "../cli/src/harness/custom/schema.mjs";
 import { serialise } from "./candidate-manifest.mjs";
 import { Refusal as VerifierRefusal, readExpected } from "./verify-cli-package.mjs";
 
-const ROOT = realpathSync(dirname(dirname(fileURLToPath(import.meta.url))));
+const SCRIPT = fileURLToPath(import.meta.url);
+const ROOT = realpathSync(dirname(dirname(SCRIPT)));
 const APPROVAL_SCHEMA = "./release-approval.schema.json";
 const RECORD_SCHEMA = "./release-publication-record.schema.json";
 // Parsed only where it is used: a damaged one would otherwise end the run in
@@ -92,7 +93,7 @@ const NOT_PROVEN = [
   "not proven: the archive's digests, the record's digest and approver",
 ];
 
-class Refusal extends Error {
+export class Refusal extends Error {
   constructor(reason, detail) {
     super(`refused: ${reason}: ${oneLine(detail)}`);
     this.reason = reason;
@@ -255,6 +256,7 @@ function openClone(home) {
   };
 
   return {
+    git,
     checkFit,
     format: () => text(["rev-parse", "--show-object-format"]),
     resolved: (commit, kind) => text(["rev-parse", "--verify", "--quiet", `${commit}^{${kind}}`]),
@@ -285,7 +287,11 @@ function isAbsent(path) {
   }
 }
 
-function withClone(use) {
+/**
+ * Runs `use` with this script's own clone, and removes the home `git` was
+ * given. The maintainer's tool for signed files reads through it too.
+ */
+export function withClone(use) {
   const temp = mkdtempSync(join(TEMP_ROOT, `release-approval-${process.pid}-`));
   try {
     const home = join(temp, "home");
@@ -742,10 +748,12 @@ function execute(argv) {
   return RUN[command](options);
 }
 
-try {
-  for (const line of execute(process.argv.slice(2))) console.log(line);
-} catch (e) {
-  // Any other error's message can hold what a file held, so it is not printed.
-  console.error(e instanceof Refusal ? e.message : "failed: unexpected error");
-  process.exitCode = e instanceof Refusal && e.reason === "usage" ? 2 : 1;
+if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(SCRIPT)) {
+  try {
+    for (const line of execute(process.argv.slice(2))) console.log(line);
+  } catch (e) {
+    // Any other error's message can hold what a file held, so it is not printed.
+    console.error(e instanceof Refusal ? e.message : "failed: unexpected error");
+    process.exitCode = e instanceof Refusal && e.reason === "usage" ? 2 : 1;
+  }
 }

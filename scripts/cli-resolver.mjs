@@ -956,7 +956,8 @@ function checkScope(admission, profiles) {
   }
 }
 
-function run({ command, options }, git) {
+/** Every region and each file as `generate` would leave it. Writes nothing. */
+function renderRegions(options, git) {
   let identity;
   let admission = null;
   if (Object.hasOwn(options, "candidate")) {
@@ -1008,6 +1009,11 @@ function run({ command, options }, git) {
     changes.push({ path, before, after });
   }
   const drifted = regions.filter((r) => r.body !== rendered[r.name]).map((r) => r.name);
+  return { regions, changes, drifted, held };
+}
+
+function run({ command, options }, git) {
+  const { regions, changes, drifted, held } = renderRegions(options, git);
   const line = (r, result) => `${r.name}: ${result}${held(r) ? " (held)" : ""}`;
 
   if (command === "check") {
@@ -1027,11 +1033,26 @@ function run({ command, options }, git) {
  */
 export function execute(argv) {
   const args = parseArgs(argv);
+  return withGit((git) => run(args, git));
+}
+
+/**
+ * The text of each file that holds a region, as `generate` would write it for
+ * these options. It writes nothing.
+ * @param {string[]} argv the options of `check`, without the command
+ * @returns {{ path: string, before: string, after: string }[]}
+ */
+export function renderedFiles(argv) {
+  const { options } = parseArgs(["check", ...argv]);
+  return withGit((git) => renderRegions(options, git).changes);
+}
+
+function withGit(use) {
   const temp = mkdtempSync(join(TEMP_ROOT, `cli-resolver-${process.pid}-`));
   try {
     const home = join(temp, "home");
     mkdirSync(home);
-    return run(args, gitRunner(home));
+    return use(gitRunner(home));
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
