@@ -152,12 +152,13 @@ export function world() {
 }
 
 /** Runs the clone's own tool. */
-export function runTool(world, args, { cwd = world.root, repo = world.repo } = {}) {
+export function runTool(world, args, how = {}) {
+  const { cwd = world.root, repo = world.repo, path = process.env.PATH } = how;
   const home = join(world.root, "home");
   mkdirSync(home, { recursive: true });
   const run = spawnSync(process.execPath, [join(repo, "scripts/signed-files.mjs"), ...args], {
     cwd,
-    env: { PATH: process.env.PATH, HOME: home },
+    env: { PATH: path, HOME: home },
     encoding: "utf8",
     timeout: 60_000,
   });

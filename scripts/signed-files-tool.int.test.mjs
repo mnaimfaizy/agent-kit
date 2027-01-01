@@ -202,6 +202,29 @@ describe("session make", () => {
     });
   }
 
+  it("refuses a set whose approval changes while the check runs", () => {
+    const w = world();
+    const set = releaseSet(w, { sign: {} });
+    const other = releaseSet(w, { sign: {}, approval: (v) => (v.approver = "other-login") });
+    // The check asks git before it reads the set, so a git of the test's own changes it there.
+    const bin = join(w.root, "bin");
+    mkdirSync(bin);
+    const git = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    writeFileSync(
+      join(bin, "git"),
+      `#!/bin/sh\ncp '${other}/approval.json' '${set}/approval.json'\nexec '${git}' "$@"\n`,
+      { mode: 0o755 },
+    );
+    const args = makeArgs(w, {
+      set,
+      candidate: undefined,
+      admission: undefined,
+      "admission-sha256": undefined,
+      "copy-commit": undefined,
+    });
+    refused(w, args, "set: it changed", { path: `${bin}:${process.env.PATH}` });
+  });
+
   it("refuses a withdrawn set, and a set the check refuses", () => {
     const w = world();
     const over = {
@@ -322,7 +345,13 @@ describe("attach", () => {
     const signature = sign(w, file);
     const out = join(w.root, "signed.json");
     const lines = passes(w, attachArgs(w, "session", file, signature, out));
-    assert.deepEqual(lines, [`written: ${out}`, `SHA-256: ${sha256(readFileSync(out))}`]);
+    assert.deepEqual(lines, [
+      `written: ${out}`,
+      `SHA-256: ${sha256(readFileSync(out))}`,
+      "",
+      "Read it again from a fresh clone:",
+      `  node scripts/signed-files.mjs show '${out}'`,
+    ]);
     assert.equal(readFileSync(file, "utf8"), before);
     const value = readJson(out);
     assert.equal(value.signature.length, 272);
@@ -334,10 +363,9 @@ describe("attach", () => {
     const file = toSign(w);
     const out = join(w.root, "two\n\u202elines.json");
     const lines = passes(w, attachArgs(w, "session", file, sign(w, file), out));
-    assert.deepEqual(lines, [
-      `written: ${join(w.root, "two\\u{a}\\u{202e}lines.json")}`,
-      `SHA-256: ${sha256(readFileSync(out))}`,
-    ]);
+    assert.equal(lines.length, 5);
+    assert.equal(lines[0], `written: ${join(w.root, "two\\u{a}\\u{202e}lines.json")}`);
+    assert.equal(/[\p{C}\p{Zl}\p{Zp}]/u.test(lines.join("")), false);
   });
 
   it("takes a signature file with CRLF line ends", () => {
@@ -365,7 +393,7 @@ describe("attach", () => {
     [
       "a signature by another key",
       (w, file) => sign(w, file, SESSION_NS, w.keys.key()),
-      "signature: key",
+      "signature: the signature is by another key",
     ],
     [
       "a signature of another file",
@@ -374,7 +402,7 @@ describe("attach", () => {
         toSign(w, { runs: 4, out: other });
         return sign(w, other);
       },
-      "signature: signature",
+      "signature: the signature does not fit the file",
     ],
     ["a file that is no signature", (w, file) => file, "unreadable: --signature"],
     [

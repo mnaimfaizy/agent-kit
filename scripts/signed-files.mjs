@@ -354,18 +354,19 @@ function subjectOf(options) {
 const count = (text) => (/^[1-9][0-9]*$/.test(text) ? Number(text) : 0);
 const list = (text) => (text === "" ? [] : text.split(",").sort());
 
+const readAgain = (path, when = "") => [
+  "",
+  `Read it again from a fresh clone${when}:`,
+  `  node scripts/signed-files.mjs show ${quoted(path)}`,
+];
+
 function writeToSign(kind, values, out) {
   const bytes = canonicalBytes(values);
   const read = KINDS[kind].toSign(bytes);
   if (read.status !== "to-sign") refuse(read.status, read.place ?? "the file");
   const path = resolve(out);
   writeNew(path, bytes);
-  return [
-    ...shown(kind, path, bytes).lines,
-    "",
-    "Read it again from a fresh clone before you sign it:",
-    `  node scripts/signed-files.mjs show ${quoted(path)}`,
-  ];
+  return [...shown(kind, path, bytes).lines, ...readAgain(path, " before you sign it")];
 }
 
 function sessionMake(words) {
@@ -408,6 +409,14 @@ function approvalMake(words) {
   return writeToSign("approval", values, options.out);
 }
 
+const REASONS = {
+  "no-key": "this build holds no public key, so no signature can be checked",
+  namespace: "the signature was made for another purpose",
+  form: "the signature is not of the accepted form",
+  key: "the signature is by another key",
+  signature: "the signature does not fit the file",
+};
+
 /** The base64 of OpenSSH's signature file, without its first and last line. */
 function armored(bytes) {
   const lines = bytes.toString("latin1").replaceAll("\r\n", "\n").replace(/\n$/, "").split("\n");
@@ -431,10 +440,11 @@ function attach(words) {
   const bytes = canonicalBytes({ ...unsigned.values, signature });
   const signed = read(bytes);
   if (signed.status === "form") refuse("signature", "not a signature for this kind of file");
-  if (signed.status !== "signed") refuse("signature", signed.check ?? signed.status);
+  if (signed.status === "signature") refuse("signature", REASONS[signed.check]);
+  if (signed.status !== "signed") refuse("signature", signed.status);
   const out = resolve(options.out);
   writeNew(out, bytes);
-  return [`written: ${out}`, `SHA-256: ${signed.sha256}`];
+  return [`written: ${out}`, `SHA-256: ${signed.sha256}`, ...readAgain(out)];
 }
 
 const windowOf = (start, end) => {
@@ -485,14 +495,6 @@ function approvalWords(v) {
       : [`use: for ${USES[v.use]}`, `until: ${v.expires}`, windowOf(null, v.expires)]),
   ];
 }
-
-const REASONS = {
-  "no-key": "this build holds no public key, so no signature can be checked",
-  namespace: "the signature was made for another purpose",
-  form: "the signature is not of the accepted form",
-  key: "the signature is by another key",
-  signature: "the signature does not fit the file",
-};
 
 /** What a file says, and the exit status that stands for it. */
 function shown(kind, path, bytes) {
