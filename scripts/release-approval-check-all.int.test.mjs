@@ -96,7 +96,10 @@ test("a withdrawn set is judged on every other row", () => {
     });
   const { release, later } = clone.commits;
   const at = `${AT}: approval.json:`;
-  refusedAll(withdrawn({ approval: (a) => (a.use = "tests") }), `later-field: ${at} use`);
+  refusedAll(
+    withdrawn({ approval: (a) => (a.use = "test") }),
+    `approval-invalid: ${at} signature, expires, use`,
+  );
   refusedAll(
     withdrawn({ approval: (a) => (a.approver = "-") }),
     `approval-invalid: ${at} approver`,

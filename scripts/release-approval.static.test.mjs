@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { problems } from "../cli/src/harness/custom/schema.mjs";
+import { TIME_PATTERN } from "../cli/src/security/signed-files.mjs";
 import { VERIFIER_FILES } from "./cli-resolver.mjs";
 import { NAME, SET_FILES, TOOL_FILES, VERIFIER_PATHS } from "./release-approval-fixtures.mjs";
 
@@ -140,7 +141,7 @@ test("the five paths of version 1 are the resolver's today, in byte order", () =
   assert.deepEqual(SCHEMA.properties.version, { enum: [1] });
 });
 
-test("the schema asks for every key it knows, allows no other, and holds later work at null", () => {
+test("the schema asks for every key it knows, allows no other, and gives the signed keys a form", () => {
   const objects = [];
   const visit = (schema) => {
     if (schema.type === "object") objects.push(schema);
@@ -153,9 +154,11 @@ test("the schema asks for every key it knows, allows no other, and holds later w
     assert.equal(additionalProperties, false);
     assert.deepEqual([...required].sort(), Object.keys(properties).sort());
   }
-  for (const key of ["signature", "expires", "use"]) {
-    assert.deepEqual(SCHEMA.properties[key], { type: "null" });
-  }
+  const orNull = (pattern) => ({ anyOf: [{ type: "null" }, { type: "string", pattern }] });
+  const { signature, expires, use } = SCHEMA.properties;
+  assert.deepEqual(signature, orNull("^[A-Za-z0-9+/]{265}[AQgw]==(?![^!]|!)"));
+  assert.deepEqual(expires, orNull(TIME_PATTERN));
+  assert.deepEqual(use, { enum: [null, "test", "general"] });
   assert.notDeepEqual(problems(SCHEMA, {}), []);
 });
 

@@ -22,7 +22,10 @@ const CHANGED = Buffer.from("changed\n");
 // One fault for each row, each of which can stand beside every other one.
 const FAULTS = [
   ["set-files: extra", { files: { extra: CHANGED } }],
-  ["later-field: approval.json: use", { approval: (a) => (a.use = "tests") }],
+  [
+    "approval-invalid: approval.json: signature, expires, use",
+    { approval: (a) => (a.use = "test") },
+  ],
   ["approval-invalid: approval.json: approver", { approval: (a) => (a.approver = "-") }],
   ["withdrawn: approval.json: state", { approval: (a) => (a.state = "withdrawn") }],
   [

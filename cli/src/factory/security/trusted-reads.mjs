@@ -24,6 +24,12 @@ const TRUSTED_RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+\.\d+)?$/;
 const TRUSTED_RELEASE_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const TRUSTED_RELEASE_COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const TRUSTED_RELEASE_DIGEST = /^[0-9a-f]{64}$/;
+// A copy of TIME_PATTERN in the signed files' module, held equal by a test.
+const TRUSTED_RELEASE_TIME = new RegExp(
+  "^(?:20[0-9]{2}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|20(?:0[048]|[2468][048]|[13579][26])-02-29)T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z(?![^!]|!)",
+  "u",
+);
+const TRUSTED_RELEASE_SIGNATURE = /^[A-Za-z0-9+/]{265}[AQgw]==$/;
 const TRUSTED_RELEASE_VERIFIER = [
   "cli/src/harness/custom/schema.mjs",
   "scripts/candidate-manifest.mjs",
@@ -65,10 +71,14 @@ const TRUSTED_RELEASE_FORM = closed({
   }),
   approver: inForm(TRUSTED_RELEASE_LOGIN),
   state: only("approved"),
-  signature: only(null),
-  expires: only(null),
-  use: only(null),
+  signature: (v) => v === null || inForm(TRUSTED_RELEASE_SIGNATURE)(v),
+  expires: (v) => v === null || inForm(TRUSTED_RELEASE_TIME)(v),
+  use: (v) => v === null || v === "test" || v === "general",
 });
+
+/** All three null or all three set. Neither the signature nor the date is judged. */
+const signedTogether = ({ signature, expires, use }) =>
+  new Set([signature === null, expires === null, use === null]).size === 1;
 
 const utfText = (bytes) => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
 
@@ -76,7 +86,8 @@ function approvedCommit(bytes) {
   if (bytes.length > TRUSTED_RELEASE_BYTES_MAX) return null;
   try {
     const approval = JSON.parse(utfText(bytes));
-    if (!TRUSTED_RELEASE_FORM(approval) || !canonicalBytes(approval).equals(bytes)) return null;
+    if (!TRUSTED_RELEASE_FORM(approval) || !signedTogether(approval)) return null;
+    if (!canonicalBytes(approval).equals(bytes)) return null;
     const { release_commit: release, verifier } = approval;
     return verifier.commit === release ? null : release;
   } catch {

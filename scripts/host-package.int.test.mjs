@@ -415,7 +415,10 @@ test("each refusal of a release's set that needs no history refuses as approval"
   const schema = "cli/src/harness/custom/schema.mjs";
   const cases = [
     [{ change: (a) => (a.state = "withdrawn") }, "withdrawn: approval.json: state"],
-    [{ change: (a) => (a.signature = "x") }, "later-field: approval.json: signature"],
+    [
+      { change: (a) => (a.signature = "x") },
+      "approval-invalid: approval.json: signature, expires, use",
+    ],
     [{ change: (a) => (a.approver = "a b") }, "approval-invalid: approval.json: approver"],
     [
       { change: (a) => (a.product.name = "other") },

@@ -63,7 +63,9 @@ const SET_FOLDERS = [
     ),
   ),
 ];
-const LATER_FIELDS = ["signature", "expires", "use"];
+// All null, or all set. Their signature is not judged here: a later commit may
+// hold another key.
+const SIGNED_FIELDS = ["signature", "expires", "use"];
 
 const PACKAGE = "@mnaimfaizy/agent-kit";
 // Copies of the resolver's, which does not export them;
@@ -381,13 +383,13 @@ function readApproval(bytes) {
     invalid("JSON");
   }
   if (!isObject(approval)) invalid("JSON");
-  for (const key of LATER_FIELDS) {
-    if (Object.hasOwn(approval, key) && approval[key] !== null) {
-      refuse("later-field", `${APPROVAL}: ${key}`);
-    }
-  }
   const [problem] = problems(schemaOf(APPROVAL_SCHEMA), approval);
+  // A problem starts with its place, and no message may hold one of the three values.
+  const unfit = () => invalid(SIGNED_FIELDS.join(", "));
+  if (SIGNED_FIELDS.some((key) => problem?.startsWith(`${key}: `))) unfit();
   if (problem !== undefined) invalid(problem);
+  const unset = SIGNED_FIELDS.filter((key) => approval[key] === null).length;
+  if (unset !== 0 && unset !== SIGNED_FIELDS.length) unfit();
   if (!serialise(approval).equals(bytes)) invalid("canonical bytes");
   if (!LOGIN.test(approval.approver)) invalid("approver");
   if (approval.product.name !== PACKAGE) invalid("product.name");
