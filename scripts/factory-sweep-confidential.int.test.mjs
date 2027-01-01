@@ -15,6 +15,7 @@ import {
   wholeSweepOf,
 } from "./factory-sweep-confidential-cases.mjs";
 import { fixtureOf } from "./factory-sweep-routes.mjs";
+import { ALL_COMMENTS } from "./factory-sweep-unchanged-cases.mjs";
 
 const RECORDED = JSON.parse(
   readFileSync(
@@ -81,6 +82,34 @@ describe("a confidential policy changes nothing else", () => {
       assert.deepEqual([...new Set(minutes)], starts ? [180] : [], route);
       assert.equal(got.includes("factory:claim-delivery"), starts, route);
       assert.equal(got.includes("starts=[{"), route === DECLARED, route);
+    }
+  });
+});
+
+describe("what the comparison leaves out", () => {
+  const routes = ["engine", DECLARED];
+
+  it("is a Claim of 180 minutes, in each case whose time it takes out", () => {
+    for (const label of LONGER_CLAIM) {
+      const now = Date.parse(fixtureOf(label, "dispatcher").now);
+      for (const route of routes) {
+        const got = JSON.stringify(wholeSweepOf(label, route).log);
+        const minutes = [
+          ...got.matchAll(/stage=security attempt=\d+ run=\w+ expires=([0-9T:.-]+Z)/g),
+        ].map((m) => (Date.parse(m[1]) - now) / 60_000);
+        assert.deepEqual([...new Set(minutes)], [180], `${route} ${label}`);
+      }
+    }
+  });
+
+  it("is a read of all comments that stands before the write of the Claim", () => {
+    for (const route of routes) {
+      const log = wholeSweepOf(LONG, route).log.map((entry) => JSON.stringify(entry));
+      const read = log.findIndex((e) => e.includes(ALL_COMMENTS) && e.includes("number=7"));
+      const claimed = log.findIndex(
+        (e) => e.includes("body=<!-- factory:claim ") && e.includes("stage=security"),
+      );
+      assert.ok(read >= 0 && read < claimed, `${route}: ${read}, ${claimed}`);
     }
   });
 });

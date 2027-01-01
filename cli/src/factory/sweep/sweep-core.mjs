@@ -46,8 +46,8 @@ import {
   parseClaimBase,
   parseClaimHead,
   readdsSince,
-  holdPromisesLook,
   renderHoldRecord,
+  withReadds,
   renderSecurityClaimComment,
   securityExecution,
   standingHolds,
@@ -1886,9 +1886,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       actions.push({ type: "comment", issue: issue.number, body: renderUnreadNote(answer.claim) });
     }
     // The engine's comment says that the task is paused, so the pause is finished on it,
-    // even where the Claim has expired.
+    // even where the Claim has expired. An edited Claim is not paused for: it has no release
+    // mark, and no release of it is written.
     const saidToPause = (claim) =>
-      claim.stage === "security" && evidenceInForce(issue, claim) && refusalSaid(issue, claim);
+      claim.stage === "security" &&
+      !claim.voided &&
+      evidenceInForce(issue, claim) &&
+      refusalSaid(issue, claim);
     // A refused audit of the current head, still to be paused for: `checking` does that.
     const toPause = (claim) =>
       state === "checking" &&
@@ -1917,19 +1921,14 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // on the issue, then the label, so a sweep that stops part way is finished by the next.
     // While the label is on, every other live Claim is released `paused`, as by any pause.
     // A hold is looked at only for this engine's Claim of the head that the record names.
-    // A record written again keeps what it said.
-    const holdRecordBody = (hold, pull, readds, { record, ended = false } = {}) => {
+    const holdRecordBody = (hold, pull, readds, ended = false) => {
       const own = claims.find((c) => c.claim === hold.claim);
-      const said =
-        record && !record.ended
-          ? holdPromisesLook(issue.comments.find((c) => c.id === record.commentId).body)
-          : undefined;
       return renderHoldRecord({
         ...hold,
         pull: pull?.number,
         readds,
         engine: own?.engine,
-        looks: said ?? Boolean(own && hold.head && (claimHeadOf(own) ?? hold.head) === hold.head),
+        looks: Boolean(own && hold.head && (claimHeadOf(own) ?? hold.head) === hold.head),
         ended,
       });
     };
@@ -1947,15 +1946,22 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       for (const hold of holds) {
         const record = holdRecords.find((r) => r.kind === hold.kind && r.claim === hold.claim);
         const readds = record ? readdsSince(issue.timeline, record.createdAt) : 0;
-        const body = holdRecordBody(hold, pull, readds, { record });
-        if (!record) out.push({ type: "comment", issue: issue.number, body });
+        if (!record) {
+          const body = holdRecordBody(hold, pull, readds);
+          out.push({ type: "comment", issue: issue.number, body });
+        }
         // A hold taken again is written back to its standing form, before the label.
         else if (record.ended || record.readds !== readds) {
           out.push({
             type: "edit-comment",
             issue: issue.number,
             commentId: record.commentId,
-            body,
+            // One that had ended gets its text anew.
+            body:
+              (record.ended
+                ? null
+                : withReadds(issue.comments.find((c) => c.id === record.commentId).body, readds)) ??
+              holdRecordBody(hold, pull, readds),
           });
         }
       }
@@ -1964,16 +1970,57 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }
       return out;
     };
+    // The pause that the comment of `claim` says. Where a writer has taken the label off
+    // since that comment, or it is on, only the release is written.
+    const saidPause = (claim) => {
+      const reason = refusalReason("security", claim.claim);
+      const said = issue.comments.find((c) => isEngine(c.author) && hasNote(c.body, reason));
+      const lifted = (issue.timeline ?? []).some(
+        (e) =>
+          e.kind === "unlabeled" &&
+          e.label === PAUSED_LABEL &&
+          (issue.writers ?? []).includes(e.actor) &&
+          Date.parse(e.at) >= Date.parse(said.createdAt),
+      );
+      const value = refusalSaidValue(issue, claim);
+      return refusalPauseActions({ issue, claim, value, isEngine }).filter(
+        (a) => !((paused || lifted) && a.type === "add-label"),
+      );
+    };
+    const stopped = () => readStop(issue.comments, { isEngine, writers: issue.writers }) !== null;
+    const answerStop = () => {
+      for (const claim of live) actions.push(...releaseOf(claim, "stopped"));
+      actions.push(
+        {
+          type: "post-decision-request",
+          issue: issue.number,
+          body: stoppedRequest({ plan: latestPlan(issue.comments, isEngine)?.n ?? 1 }),
+        },
+        {
+          type: "set-state",
+          issue: issue.number,
+          from: state,
+          to: "needs-decision",
+          reason: "stopped",
+        },
+      );
+    };
     // An expired Claim is paused for before any hold is looked at: only a person takes the
     // label off.
     const saidExpired =
       open && state === "checking"
         ? live.find((c) => saidToPause(c) && !isLiveClaim(c, nowMs))
         : undefined;
+    // As for an unexpired one, the label goes before an unanswered stop, and the stop before
+    // the pause.
     if (saidExpired) {
-      const value = refusalSaidValue(issue, saidExpired);
-      const out = refusalPauseActions({ issue, claim: saidExpired, value, isEngine });
-      actions.push(...out.filter((a) => !(paused && a.type === "add-label")));
+      if (!paused && stopped()) answerStop();
+      else {
+        actions.push(...saidPause(saidExpired));
+        for (const claim of paused ? live.filter((c) => c !== saidExpired) : []) {
+          actions.push(...releaseOf(claim, "paused"));
+        }
+      }
       if (!paused) running -= 1;
       continue;
     }
@@ -2021,7 +2068,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             type: "edit-comment",
             issue: issue.number,
             commentId: record.commentId,
-            body: holdRecordBody({ kind, claim, head }, holdPull, record.readds, { ended: true }),
+            body: holdRecordBody({ kind, claim, head }, holdPull, record.readds, true),
           });
           holds.splice(
             holds.findIndex((h) => h.kind === kind && h.claim === claim),
@@ -2148,21 +2195,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       !["needs-decision", "merged"].includes(state) &&
       readStop(issue.comments, { isEngine, writers: issue.writers }) !== null
     ) {
-      for (const claim of live) actions.push(...releaseOf(claim, "stopped"));
-      actions.push(
-        {
-          type: "post-decision-request",
-          issue: issue.number,
-          body: stoppedRequest({ plan: latestPlan(issue.comments, isEngine)?.n ?? 1 }),
-        },
-        {
-          type: "set-state",
-          issue: issue.number,
-          from: state,
-          to: "needs-decision",
-          reason: "stopped",
-        },
-      );
+      answerStop();
       continue;
     }
     // In every other state, and in `checking` without a pull request head, an expired Claim in
@@ -2547,8 +2580,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     if (state === "checking") {
       const said = unexpired.find(saidToPause);
       if (said) {
-        const value = refusalSaidValue(issue, said);
-        actions.push(...refusalPauseActions({ issue, claim: said, value, isEngine }));
+        actions.push(...saidPause(said));
         running -= 1;
         continue;
       }

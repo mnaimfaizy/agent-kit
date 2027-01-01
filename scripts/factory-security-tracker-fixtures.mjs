@@ -142,7 +142,8 @@ export function tracker(engine, given = {}) {
 /**
  * One sweep as the shell makes it: the core plans with no answers, and only what that plan
  * asks for is answered, for a second plan. `evidence` answers for the Claim `s2`, and `null`
- * is a task that the shell does not reach. `given.answer` is what else the shell would add.
+ * is a task that the shell does not reach. `given.answer` is what the shell would add,
+ * given only where the plan asks for it.
  */
 export function run(read, given = {}) {
   const { engine = "workflow", evidence = WAIT, policy = "confidential", now = NOW } = given;
@@ -157,7 +158,11 @@ export function run(read, given = {}) {
         run: "1001",
         nonce: (issue, attempt) => `n${issue}a${attempt}`,
         capabilities: {
-          securityEvidence: { policy, records: [], ...(answers ? { answers } : {}) },
+          securityEvidence: {
+            policy,
+            records: given.records ?? [],
+            ...(answers ? { answers } : {}),
+          },
           // As the shell sets it: nothing differs when absent or private, and a policy that
           // cannot be read starts nothing.
           ...(["absent", "private"].includes(policy)
@@ -175,12 +180,16 @@ export function run(read, given = {}) {
   const ask = first.find((a) => a.type === "ask-evidence" && a.issue === 7);
   if (!ask) return first;
   if (evidence === null && !given.answer) return sweepWith({});
-  const judged = ask.claim?.claim === "s2" && evidence ? { claim: "s2", evidence } : {};
+  const { writers: named, ...said } = given.answer ?? {};
+  const claim = said.claim ?? given.claim ?? "s2";
+  // A carried head is read by the look before a start; every other answer names its Claim.
+  const isAsked = said.carried ? ask.look : ask.claim?.claim === claim;
+  const about = given.answer ? said : evidence ? { claim, evidence } : {};
   // Of the authors asked about, those who may write.
   const writers = ask.authors?.length
-    ? { writers: ask.authors.filter((login) => read.writers.includes(login)) }
+    ? { writers: named ?? ask.authors.filter((login) => read.writers.includes(login)) }
     : {};
-  return sweepWith({ 7: { looked: ask.look, ...writers, ...(given.answer ?? judged) } });
+  return sweepWith({ 7: { looked: ask.look, ...writers, ...(isAsked ? about : {}) } });
 }
 
 /** Writes what the shell would write for each action. */

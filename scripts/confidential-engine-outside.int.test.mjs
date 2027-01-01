@@ -249,7 +249,7 @@ async function whole(world, adjust = () => {}) {
     starts: [...starts],
     records,
     files,
-    statuses: statuses(),
+    statuses: [...statuses()],
     labels: [...issue.labels],
     comments: issue.comments.map(({ body }) => body),
   };
@@ -260,8 +260,8 @@ async function whole(world, adjust = () => {}) {
     assert.deepEqual([errors, standIn.unknown], [[], []]);
     return {
       lines,
-      starts,
-      statuses: statuses(),
+      starts: [...starts],
+      statuses: [...statuses()],
       labels: issue.labels,
       comments: issue.comments.map(({ body }) => body),
     };

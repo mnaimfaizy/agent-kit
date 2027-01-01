@@ -514,3 +514,29 @@ for (const engine of ["workflow", "orchestrate"]) {
     });
   });
 }
+
+for (const engine of ["workflow", "orchestrate"]) {
+  describe(`a standing record written again, on the ${engine} engine`, () => {
+    for (const kind of ["technical", "delivery", "unattributed", "usage"]) {
+      it(`keeps the text of a ${kind} hold, but for the count`, () => {
+        const read = tracker(engine, { kinds: [kind], timeline: true, labels: [PAUSED] });
+        const written = read.issues[0].comments.at(-1);
+        takeLabelOff(read);
+        // The Claim is no longer in the read.
+        read.issues[0].comments = read.issues[0].comments.filter(
+          (c) => !/^<!-- factory:claim [^>]*stage=security /.test(c.body),
+        );
+        const edits = run(read, { engine }).filter(
+          (a) => a.type === "edit-comment" && a.commentId === written.id,
+        );
+        const expected = written.body
+          .replace("readds=0", "readds=1")
+          .replace("Added back: 0.", "Added back: 1.");
+        assert.deepEqual(
+          edits.map((a) => a.body),
+          [expected],
+        );
+      });
+    }
+  });
+}

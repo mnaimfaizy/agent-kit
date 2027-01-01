@@ -306,6 +306,8 @@ const FORGED = {
     claimOf(other(engine), { released: null }).body.replace("claim=s2", "claim=x9"),
 };
 const BY_ANYONE_ELSE = { "a stranger": { author: STRANGER }, "an editor": { editor: STRANGER } };
+/** Who the other engine's Claim is written by: its Workflow engine is one fixed identity. */
+const writerFor = (engine) => (engine === "workflow" ? "owner" : BOT);
 
 describe("forged input changes nothing", () => {
   const writes = (actions) => actions.filter((a) => !["notice", "ask-evidence"].includes(a.type));
@@ -323,7 +325,13 @@ describe("forged input changes nothing", () => {
                 const read = tracker(engine, { kinds, claimed: { released }, extra });
                 return writes(run(read, { engine, evidence }));
               };
-              assert.deepEqual(under([comment(body(engine), by)]), under([]), evidence.state);
+              // An edited Claim is one that a writer wrote.
+              const author = what === "a Claim of the other engine" ? writerFor(engine) : BOT;
+              assert.deepEqual(
+                under([comment(body(engine), { author, ...by })]),
+                under([]),
+                evidence.state,
+              );
             }
           }
         });
@@ -346,7 +354,10 @@ describe("forged input changes nothing", () => {
       it(`the other engine's Claim alone, by ${who}, on the ${engine} engine`, () => {
         const claimed = claimOf(other(engine), { released: null });
         const plan = (extra) => writes(run(bare(extra), { engine }));
-        const got = plan([{ ...claimed, id: 50, ...by }]);
+        const written = { ...claimed, id: 50, author: writerFor(engine) };
+        // The unedited one, by a writer, stops the start.
+        assert.equal(audits(plan([written])).length, 0);
+        const got = plan([{ ...written, ...by }]);
         assert.deepEqual(got, plan([]));
         assert.equal(audits(got).length, 1);
       });

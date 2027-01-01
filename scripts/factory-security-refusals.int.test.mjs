@@ -15,7 +15,6 @@ import {
 import { noteMarker, releaseClaimBody } from "../cli/src/factory/sweep/markers.mjs";
 import { renderReleaseComment } from "../cli/src/factory/claims/release.mjs";
 import { renderRefusalComment } from "../cli/src/factory/sweep/refusal-pause.mjs";
-import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 import {
   apply as write,
   tracker as heldTask,
@@ -97,25 +96,8 @@ function tracker(engine, { comments, labels, statuses = [], state, timeline } = 
   return read;
 }
 
-/** One run of the core; `evidence` answers for `claim`, and `null` is a task not reached. */
-function run(read, given = {}) {
-  const { engine = "workflow", evidence = IDLE, claim = "s2", policy = "confidential" } = given;
-  const answer = { looked: true, ...(evidence ? { claim, evidence } : {}) };
-  return sweep({
-    read,
-    config: {},
-    killSwitch: "true",
-    now: given.now ?? NOW,
-    ctx: {
-      engine: { name: engine, identity: BOT },
-      run: "1001",
-      nonce: (issue, attempt) => `n${issue}a${attempt}`,
-      capabilities: {
-        securityEvidence: { policy, records: given.records ?? [], answers: { 7: answer } },
-      },
-    },
-  });
-}
+/** One sweep as the shell makes it; `evidence` answers for the Claim that the plan asks about. */
+const run = (read, given = {}) => sweepAsTheShell(read, { evidence: IDLE, now: NOW, ...given });
 
 const moved = (kind, label, actor = BOT, time = "10:00") => ({
   kind,
@@ -510,6 +492,106 @@ describe("a new audit after a genuine refusal", () => {
       });
       assert.equal(audits[0] + audits[1] + audits[2], 1, String(audits));
       assert.equal(audits[0] + audits[1], 1, String(audits));
+    });
+  }
+});
+
+const addsRefused = (actions) =>
+  actions.filter((a) => a.type === "add-label" && a.reason === "refused").length;
+/** Takes the paused label off, and says in the timeline who did. */
+const takeOff = (read, actor = OWNER, time = "09:55") => {
+  const [issue] = read.issues;
+  issue.labels = issue.labels.filter((l) => l !== "factory:paused");
+  issue.timeline?.push(moved("unlabeled", "factory:paused", actor, time));
+};
+
+describe("an edited Claim of an old refusal", () => {
+  for (const engine of ["workflow", "orchestrate"]) {
+    for (const [what, newer] of [
+      ["alone", []],
+      ["beside a newer audit", [claimOf(engine, { id: 5 })]],
+    ]) {
+      it(`is not paused for again, ${what}, the ${engine} engine`, () => {
+        const old = { ...claimOf(engine, { released: "paused" }), editor: "somebody" };
+        const comments = [old, saidFor(2, "advisories-token", engine), ...newer];
+        const read = tracker(engine, { comments });
+        const all = [];
+        for (let sweeps = 0; sweeps < 3; sweeps += 1) {
+          const got = writes(run(read, { engine }));
+          all.push(...got);
+          apply(read, got);
+          takeOff(read);
+        }
+        assert.equal(addsRefused(all), 0, JSON.stringify(typesOf(all)));
+        // The Usage hold of an edited Claim is taken, once.
+        assert.deepEqual(holdsOf(all), ["usage"]);
+      });
+    }
+  }
+});
+
+describe("a person who takes the refusal's label off before the release", () => {
+  for (const engine of ["workflow", "orchestrate"]) {
+    for (const [what, expires] of [
+      ["a live", LATER],
+      ["an expired", OVER],
+    ]) {
+      const cut = (removal) => {
+        const comments = [claimOf(engine, { expires }), saidFor(2, "advisories-token", engine)];
+        const read = tracker(engine, { comments, timeline: true });
+        read.issues[0].timeline.push(moved("labeled", "factory:paused", BOT, "09:41"));
+        if (removal) takeOff(read, ...removal);
+        return writes(run(read, { engine }));
+      };
+
+      it(`finishes the release alone for ${what} Claim, the ${engine} engine`, () => {
+        assert.deepEqual(typesOf(cut([OWNER, "09:55"])), ["release paused"]);
+      });
+
+      it(`adds the label otherwise for ${what} Claim, the ${engine} engine`, () => {
+        // Removed before the comment, or never.
+        for (const removal of [[OWNER, "09:00"], null]) {
+          assert.equal(addsRefused(cut(removal)), 1, String(removal));
+        }
+        // Somebody who may not write takes nothing off: the label is moved back.
+        assert.deepEqual(typesOf(cut(["stranger", "09:55"])), [
+          "comment",
+          "revert-label factory:paused",
+        ]);
+      });
+    }
+  }
+});
+
+describe("an expired, refused Claim beside a stop or a pause", () => {
+  const stop = { id: 71, author: OWNER, createdAt: "2026-12-02T09:50:00Z", body: "/agent stop" };
+  for (const engine of ["workflow", "orchestrate"]) {
+    const refusedClaims = (expires) => [
+      claimOf(engine, { expires }),
+      saidFor(2, "advisories-token", engine),
+    ];
+
+    it(`answers the stop first, as for a live one, the ${engine} engine`, () => {
+      for (const expires of [LATER, OVER]) {
+        const comments = [...refusedClaims(expires), stop];
+        const got = writes(run(tracker(engine, { comments }), { engine }));
+        assert.equal(addsRefused(got), 0, expires);
+        assert.ok(
+          got.some((a) => a.type === "set-state" && a.to === "needs-decision"),
+          `${expires}: ${typesOf(got)}`,
+        );
+        assert.deepEqual(releasesOf(got), ["stopped"], expires);
+      }
+    });
+
+    it(`releases the other live Claim while the label is on, the ${engine} engine`, () => {
+      const beside = claimOf(engine, { id: 5 });
+      beside.body = beside.body.replace("stage=security", "stage=qa").split("\n")[0];
+      const comments = [...refusedClaims(OVER), beside];
+      const read = tracker(engine, { comments, labels: ["factory:paused"] });
+      const got = writes(run(read, { engine }));
+      assert.deepEqual([releasesOf(got), releasesOf(got, 5)], [["paused"], ["paused"]]);
+      assert.equal(addsRefused(got), 0);
     });
   }
 });

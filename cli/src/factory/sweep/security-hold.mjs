@@ -86,8 +86,17 @@ const LABEL_ALONE = "Removing the label alone does not end it: the Factory adds 
 const LABEL_LOOKS = "Unless the hold has then ended, the Factory adds the label back.";
 const SECURITY_HOLD_ENDED = "The hold has ended: what it waited for is confirmed.";
 
-/** Whether a standing record's text says that the Factory looks again. */
-export const holdPromisesLook = (body) => String(body).includes("when the label is taken off");
+/**
+ * A standing record with another count of re-adds, every other word as it was written. Null
+ * for a text without the sentence that holds the count, which no record of the Factory's is.
+ */
+export function withReadds(body, readds) {
+  const count = /Added back: [0-9]+\.$/;
+  if (!count.test(String(body))) return null;
+  return String(body)
+    .replace(/ readds=[0-9]+/, ` readds=${readds}`)
+    .replace(count, `Added back: ${readds}.`);
+}
 
 /** A record's way out, and what it says of the label. */
 function holdWayOut(kind, engine, looks) {
