@@ -169,6 +169,10 @@ _Avoid_: release record, provenance, Release approval
 The file by which the maintainer approves one published release for confidential use. It names the release's commit, the digests of its expected identity and of its accepted Publication record, and the verifier's commit and files, and it is `approved` or `withdrawn`. It travels with the files it names as an **approval set**, which is outside the CLI archive and is not a Kit-owned path. `scripts/release-approval.mjs` writes and checks one ([The Release approval](docs/design/release-approval.md)). The confidential audit workflow installs only what one names, and a second workflow compares a proposed set with the published one [before a merge](docs/design/release-approval.md#the-check-before-a-merge); no Caller uses either, and no approval exists. It grants no authority to publish.
 _Avoid_: Candidate admission (a candidate's approval), Publication record (its evidence), release sign-off
 
+**Qualification session**:
+The maintainer's signed permission to try Confidential delivery for a short time with one exact version, before or after its publication. It names the version and its archive, one audit path, the source, the Reporting destination, the facts under test and a time window. It is decided and not built yet, and it qualifies no release ([ADR 0075 point 5](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md#5-off-by-default)).
+_Avoid_: test session, trial, preview session
+
 ### Gates and trust
 
 **Kill switch**:
@@ -243,7 +247,7 @@ Handing security finding text only to a draft GitHub Security Advisory (plus opt
 _Avoid_: report upload, publishing findings
 
 **Confidential delivery**:
-A security audit delivery path, not yet built, that a Consumer would turn on. Where it is in force, every audit execution must leave a minimal record in the Consumer's Reporting destination, an audit with findings to act on adds its one report-level record, and a delivery counts only once read back from there. It is separate from Private delivery, not a wider meaning of it ([ADR 0075](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md)).
+A security audit delivery path, not yet built, that a Consumer would turn on. Where it is in force, every audit execution must leave a minimal record in the Consumer's Reporting destination, an audit with findings to act on adds its one report-level record, and a delivery counts only once read back from there. It is separate from Private delivery, not a wider meaning of it ([ADR 0075](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md)). The one exception is an execution whose Execution facts or stored admission cannot be had; it counts as undelivered ([ADR 0075](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) point 2).
 _Avoid_: private reporting, private delivery
 
 **Reporting destination**:
@@ -309,6 +313,10 @@ _Avoid_: advisory, finding issue
 **Reporting eligibility**:
 Whether one security audit run may use Confidential delivery, decided before any model or provider is called, from the reporting policy at the trusted commit, the run, the running Kit and a verified qualification. The outcomes are not in force (Private delivery, unchanged), admitted and refused, with the first failing reason. Not **Implementation eligibility** or **Merge eligibility**. Both Launchers check it on every audit and Deep scan path, from `.github/agent-kit/reporting-policy.json`, before any sandbox or model; with the build's stage dormant, every run that asks for Confidential delivery is refused ([design](docs/design/reporting-eligibility.md)).
 _Avoid_: delivery eligibility, reporting readiness
+
+**Reporting setup check**:
+The check that a person starts from time to time to show the facts about a Consumer's own setup that Reporting eligibility requires. Its dated result counts for 30 days. It is decided and not built yet ([ADR 0075](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) points 3 and 5).
+_Avoid_: setup (a Stage's own step), doctor, audit
 
 **Start proof**:
 What shows that the Kit's own confidential workflow, started by the default branch's `factory-security.yml`, runs one security audit: an identity token GitHub signed for that run, whose audience binds the repository, the issue, the Claim, the head and the base. The Launcher and `agent-kit security start-check` check it, and only one that passes makes an audit a workflow's for **Reporting eligibility**. It does not show who dispatched the workflow. It is built, and only a workflow that no Caller uses asks for one ([design](docs/design/workflow-publication.md#the-start-proof)).
