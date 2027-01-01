@@ -204,11 +204,13 @@ sudo node /opt/agent-kit-confidential/agent-kit/scripts/host-package.mjs approve
 
 The archive is installed into a folder named by the SHA-256 of the expected identity, with the verifier's `install`, not with the binding tool's `prepare`. Run the lines for your kind of approval.
 
-`install` refuses an `--expected` file that lies in the archive's folder or in a folder below it, so keep the archive in a folder that does not hold that file. After a refused install the empty `packages/EXPECTED_SHA256` stays, and the `mkdir` of a second try fails. Remove it first:
+`install` refuses an `--expected` file that lies in the archive's folder or in a folder below it, so keep the archive in a folder that does not hold that file. A refused install leaves `packages/EXPECTED_SHA256` behind, empty or with files, since npm runs before the installed files are checked. A second try fails until it is gone:
 
 ```bash
-sudo rmdir /opt/agent-kit-confidential/packages/EXPECTED_SHA256
+sudo rm -rf /opt/agent-kit-confidential/packages/EXPECTED_SHA256
 ```
+
+Name only the folder of the install that was refused. The folder in use has the SHA-256 of the file in `approval/` as its name: never remove that one.
 
 **A release.** The expected identity is `approval/expected.json`. Fetch the archive as yourself:
 
@@ -346,40 +348,81 @@ A new version needs a new approval, a clone at its verifier commit and a new ins
 
    One call does not try every request. A request that was tried less than 15 minutes before gets no line: wait, and run the second command again. A request that waits prints `waiting`, and only a person's call with [`--request`](../design/local-publication.md#the-publishers-command) tries it. After a call that printed `package`, no further request was tried.
 
+   A person's call goes through the tool too, as the unit does: without it, it ends as `package`. A request's name is its folder in the spool, which [the settings](../design/local-publication.md#its-settings) name. The journal shows its first eight characters.
+
+   ```bash
+   sudo systemd-run --uid=PUBLISHER --pipe --wait --collect --property=UMask=0022 /usr/bin/env node /opt/agent-kit-confidential/agent-kit/scripts/host-package.mjs publisher -- --settings /home/PUBLISHER/.config/agent-kit-publisher/settings.json --request REQUEST_NAME
+   ```
+
 3. Stop the publisher:
 
    ```bash
    sudo systemctl stop agent-kit-publisher.timer agent-kit-publisher.service
    ```
 
-4. Merge your repository's own update to the same version. In its clone, make the change, open its pull request and merge it, then pull it in the engine's clone, under the engine's account.
+4. Merge your repository's own update to the same version. Work in your own clone, on a new branch with nothing uncommitted. First see which case is yours:
 
-   **For a release:**
+   ```bash
+   git grep -nE 'uses.*/agent-kit/\.github/workflows/' -- .github/workflows
+   ```
+
+   **A release, and the command prints a line:** your workflows hold Agent-kit `uses:` pins, and `upgrade` makes the change.
 
    ```bash
    npx @mnaimfaizy/agent-kit@VERSION upgrade --tag vVERSION
    ```
 
-   **For a candidate** there is no `upgrade`: it is not published and has no tag. Make the change by hand, on a new branch of a clean clone. Take each Kit-owned folder from the candidate's commit:
+   **Every other case:** `upgrade` refuses a repository without such a pin, which is the usual one on the Orchestrate engine (`init --factory --engine orchestrate` writes no workflow), and a candidate is not published and has no tag. Make the change with the commands below, in `bash`. They need the package's commit of the old approval (`OLD_COMMIT`) and of the new one (`NEW_COMMIT`). Run this on each approval's `expected.json` or Candidate `manifest.json`, with its full path. The old one is still in the place:
 
    ```bash
-   git fetch https://github.com/mnaimfaizy/agent-kit.git CANDIDATE_COMMIT
+   node -p 'const a = require("/opt/agent-kit-confidential/approval/expected.json"); (a.subject ?? a).repository.commit'
    ```
 
    ```bash
-   git show CANDIDATE_COMMIT:kit-owned-paths.txt | grep -v '^#' | grep '/$' | while read -r source arrow destination; do
+   git fetch https://github.com/mnaimfaizy/agent-kit.git OLD_COMMIT NEW_COMMIT
+   ```
+
+   Go on only when this fetch succeeded: without the new commit, the next command would remove every folder that the old version listed.
+
+   Remove the folders that only the old version listed:
+
+   ```bash
+   comm -23 <(git show OLD_COMMIT:kit-owned-paths.txt | grep -v '^#' | grep '/$' | awk '{print $NF}' | sort) <(git show NEW_COMMIT:kit-owned-paths.txt | grep -v '^#' | grep '/$' | awk '{print $NF}' | sort) | xargs -r git rm -rqf --ignore-unmatch --
+   ```
+
+   Take each Kit-owned folder from the new commit. A folder of your own at a name that the new version lists is replaced, where `upgrade` would refuse:
+
+   ```bash
+   git show NEW_COMMIT:kit-owned-paths.txt | grep -v '^#' | grep '/$' | while read -r source arrow destination; do
      destination=${destination:-$source}
-     git rm -rqf --ignore-unmatch -- "$destination" && git read-tree --prefix="$destination" -u "CANDIDATE_COMMIT:${source%/}" || echo "failed: $destination"
+     git rm -rqf --ignore-unmatch -- "$destination" && git read-tree --prefix="$destination" -u "NEW_COMMIT:${source%/}" || echo "failed: $destination"
    done
    ```
 
-   Then set each pin yourself, as the comparison below asks, and commit everything.
+   If `.claude/skills/` holds links to Agent-kit's skills, remove the ones that now lead nowhere and add the ones that are new:
 
-   **Both kinds must then pass the [comparison of the engine](../design/cli-package-binding.md#consumer-compatibility),** which reads the commit of your default branch:
+   ```bash
+   find .claude/skills -maxdepth 1 -xtype l -lname '../../.agents/skills/*' -exec git rm -q -- {} +
+   git show NEW_COMMIT:kit-owned-paths.txt | grep -v '^#' | awk '$2 == "->" { split($3, part, "/"); print part[3] }' | while read -r name; do
+     [ -L ".claude/skills/$name" ] || [ -e ".claude/skills/$name" ] || { ln -s "../../.agents/skills/$name" ".claude/skills/$name" && git add ".claude/skills/$name"; }
+   done
+   ```
+
+   Then set each pin yourself, as the comparison below asks. Read `git diff --cached --stat` before you commit.
+
+   **In every case** the result must pass the [comparison of the engine](../design/cli-package-binding.md#consumer-compatibility), which reads the commit of your default branch:
 
    - Each folder that the package's `kit-owned-paths.txt` lists is there, equal to the folder at the package's commit.
    - In every workflow file directly in `.github/workflows/`, each `@mnaimfaizy/agent-kit@` pin names `VERSION`. `upgrade` moves this pin only in `factory-*.yml`.
-   - Where those files hold Agent-kit `uses:` pins, every one names one repository and the ref `vVERSION`. For a candidate no such tag exists yet, so GitHub cannot run a workflow with such a pin until the release. A repository without these pins needs none.
+   - Where those files hold Agent-kit `uses:` pins, every one names one repository and the ref `vVERSION`. A repository without these pins needs none.
+
+   For a candidate, no tag `vVERSION` exists yet and the version is not published. So GitHub cannot run a workflow with either pin until the release.
+
+   Open the pull request and merge it. Then pull it in the engine's clone, under the engine's account, with the default branch checked out there:
+
+   ```bash
+   sudo -u ENGINE -H git -C /home/ENGINE/factory/app pull --ff-only
+   ```
 
 5. Set the clone to the new verifier commit. For a candidate, also fetch its commit as in [step 1](#1-the-clone-at-the-verifier-commit):
 

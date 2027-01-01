@@ -110,6 +110,8 @@ async function engine(
     stays = true,
     loses,
     fast,
+    plans,
+    late,
   },
   drive,
 ) {
@@ -130,6 +132,8 @@ async function engine(
     stays,
     loses,
     fast,
+    plans,
+    late,
   };
   const child = spawn(process.execPath, [PROCESS, JSON.stringify(given)], {
     stdio: ["ignore", "pipe", "pipe"],
@@ -147,7 +151,8 @@ async function engine(
     }
   };
   try {
-    await drive?.({ child, shows, lines, end: () => writeFileSync(join(home, "end"), "") });
+    const leave = (name) => () => writeFileSync(join(home, name), "");
+    await drive?.({ child, shows, lines, end: leave("end"), check: leave("check") });
     const late = sleep(30_000, "late", { ref: false });
     const got = await Promise.race([ended, late]);
     assert.notEqual(got, "late", text);
@@ -155,6 +160,18 @@ async function engine(
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
   }
+}
+
+/** The labels that the engine put on the planned task when it moved it back. */
+const movedBack = (lines) =>
+  lines.flatMap((line) => /^task 8: .*labels\[\]=(factory:queued)/.exec(line)?.[1] ?? []);
+
+/** Nothing of the engine's Claims or tasks is touched without the lease, and one line says so. */
+function assertKept(lines) {
+  const kept = "factory run: the Engine lease is lost or cannot be read: no Claim is released";
+  assert.equal(times(lines, "drain: released"), 0);
+  assert.deepEqual(movedBack(lines), []);
+  assert.equal(times(lines, kept), 1);
 }
 
 for (const isOnce of [false, true]) {
@@ -178,31 +195,64 @@ for (const isOnce of [false, true]) {
     });
 
     it("cuts the Stage after the drain time, and releases its Claim as stopped", async () => {
-      const got = await engine({ once: isOnce, drain: "300ms" });
+      const got = await engine({ once: isOnce, drain: "300ms", plans: true });
       assert.equal(got.code, 1);
       assert.equal(times(got.lines, "stage: cancelled"), 1);
       assert.equal(times(got.lines, "drain: released security Claim claim-7-1"), 1);
+      assert.equal(times(got.lines, "drain: released plan Claim"), 1);
+      assert.deepEqual(movedBack(got.lines), ["factory:queued"]);
     });
-
-    const kept = "factory run: the Engine lease is lost or cannot be read: no Claim is released";
 
     for (const to of ["another", "unreadable"]) {
       it(`releases no Claim when the lease is ${to === "another" ? "another engine's" : to} by the end of the drain`, async () => {
-        const got = await engine({ once: isOnce, drain: "300ms", loses: { to } });
+        const given = { once: isOnce, drain: "300ms", plans: true, loses: { to } };
+        const got = await engine(given);
         assert.equal(got.code, 1, got.lines.join("\n"));
         assert.equal(times(got.lines, "stage: cancelled"), 1);
-        assert.equal(times(got.lines, "drain: released"), 0);
-        assert.equal(times(got.lines, kept), 1);
+        assertKept(got.lines);
       });
     }
 
+    it("releases no Claim and moves no task after one Ctrl-C during that drain", async () => {
+      const given = { once: isOnce, drain: "1s", plans: true, loses: { to: "another" } };
+      const got = await engine(given, async ({ child, shows }) => {
+        await shows(FAILED);
+        child.kill("SIGINT");
+        await shows(DRAINING);
+      });
+      assert.equal(got.code, 1, got.lines.join("\n"));
+      assert.equal(times(got.lines, AT_ONCE), 0);
+      assert.equal(times(got.lines, "plan: cancelled"), 1);
+      assertKept(got.lines);
+    });
+
+    it("nor when the check fails during the drain of a Ctrl-C after the loss", async () => {
+      const given = {
+        once: isOnce,
+        drain: "1s",
+        plans: true,
+        loses: { to: "another" },
+        late: true,
+      };
+      const got = await engine(given, async ({ child, shows, check }) => {
+        await shows("stage: waits");
+        await shows(SWEPT);
+        child.kill("SIGINT");
+        await shows(DRAINING);
+        check();
+        await shows(FAILED);
+      });
+      assert.equal(got.code, 1, got.lines.join("\n"));
+      assert.equal(times(got.lines, "plan: cancelled"), 1);
+      assertKept(got.lines);
+    });
+
     it("releases no Claim after a loss that only the keep-alive saw", async () => {
       const loses = { to: "another", back: true };
-      const got = await engine({ once: isOnce, drain: "1s", loses, fast: true });
+      const got = await engine({ once: isOnce, drain: "1s", plans: true, loses, fast: true });
       assert.equal(got.code, 1, got.lines.join("\n"));
       assert.equal(times(got.lines, "stage: the lease is back after a look"), 1);
-      assert.equal(times(got.lines, "drain: released"), 0);
-      assert.equal(times(got.lines, kept), 1);
+      assertKept(got.lines);
     });
 
     it("counts a later signal as the first one", async () => {
@@ -479,7 +529,7 @@ describe("the check before a start hands anything over", () => {
     const commands = [];
     const under = wholeRunner((_, ...command) => commands.push(command.join(" ")), {
       // A Claim left open would pause the task, and no Stage would start.
-      ...(late ? {} : { openClaim }),
+      ...(late ? { queued: 8 } : { openClaim }),
     });
     const refuses = { status: 1, stdout: "", stderr: "made up" };
     const runner = (cmd, args, ...rest) => (fails(args) ? refuses : under(cmd, args, ...rest));
@@ -512,6 +562,12 @@ describe("the check before a start hands anything over", () => {
               );
             }
           : async () => ({}),
+        ...(late
+          ? {
+              plan: ({ signal }) =>
+                new Promise((resolve) => signal.addEventListener("abort", () => resolve({}))),
+            }
+          : {}),
       },
       accounts: accountsOf(world.root),
       out: (line) => lines.push(line),
@@ -540,6 +596,9 @@ describe("the check before a start hands anything over", () => {
   }
 
   const released = "restart: released security Claim cut7 on #7 (engine-restart)";
+  const movedIn = (commands) =>
+    commands.filter((command) => /issues\/8\/labels.*labels\[\]=factory:queued/.test(command))
+      .length;
   const cleaned = (commands) => commands.some((command) => command.startsWith("docker "));
 
   it("hands over after a check that passes", async () => {
@@ -604,6 +663,7 @@ describe("the check before a start hands anything over", () => {
     assert.equal(got.stage.cancelled, true, "the drain cut the Stage at its limit");
     assert.equal(got.readsAfter, 1, "nothing renews the lost lease");
     assert.equal(times(got.lines, "drain: released"), 0);
+    assert.equal(movedIn(got.commands), 0);
     assert.equal(times(got.lines, "factory run: the Engine lease is lost or cannot be read"), 1);
   });
 
@@ -622,6 +682,7 @@ describe("the check before a start hands anything over", () => {
     assert.equal(got.stage.cancelled, true);
     assert.equal(times(got.lines, AT_ONCE), 1);
     assert.equal(times(got.lines, "drain: released"), 0);
+    assert.equal(movedIn(got.commands), 0);
   });
 
   it("hands nothing over when the lease is lost during it", async () => {

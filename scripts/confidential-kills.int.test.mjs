@@ -115,12 +115,14 @@ describe("a kill during a confidential audit, and the next start", () => {
     await killAtEach(traceOf(whole, "engine"), ENGINE, async ({ at, left }) => {
       const world = copyOf(fresh);
       await engineRun(world, "audit", { engine: at });
-      await startAgain(world, left);
+      // Only the last point comes after the answer of the check has its name.
+      await startAgain(world, left, { stored: at === ENGINE.length ? "passed" : undefined });
     });
     await killAtEach(traceOf(whole, "child"), CHILD, async ({ at, left }) => {
       const world = copyOf(fresh);
       await engineRun(world, "audit", { child: at });
-      await startAgain(world, left);
+      // The engine lives on, and checks after a run that it admitted.
+      await startAgain(world, left, { stored: left === nothing ? undefined : "passed" });
     });
   });
 
@@ -134,7 +136,7 @@ describe("a kill during a confidential audit, and the next start", () => {
     await killAtEach(reached.slice(first), CANCEL, async ({ at, left }) => {
       const world = copyOf(fresh);
       await engineRun(world, "cancel", { engine: first + at });
-      await startAgain(world, left);
+      await startAgain(world, left, { stored: at === CANCEL.length ? "passed" : undefined });
     });
   });
 });

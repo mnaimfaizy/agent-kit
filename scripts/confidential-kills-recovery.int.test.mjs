@@ -107,15 +107,19 @@ const killedChild = async (killAt, remembers) => {
   return world;
 };
 
-/** Kills a start on a copy of `world` at each point after those of its first run. */
-async function killStarts(world, rows, does = "start") {
+/**
+ * Kills a start on a copy of `world` at each point after those of its first run. `stored`
+ * says of a point how the check after the run then stands.
+ */
+async function killStarts(world, rows, does = "start", stored = () => "passed") {
   const before = traceOf(world, "engine").length;
   const whole = copyOf(world);
   await engineRun(whole, does);
   await killAtEach(traced(whole).slice(before), rows, async ({ at, left }) => {
     const copy = copyOf(world);
     await engineRun(copy, does, { engine: at });
-    await startAgain(copy, left, { over: does === WITHOUT ? { fetchCommit: failing } : {} });
+    const over = does === WITHOUT ? { fetchCommit: failing } : {};
+    await startAgain(copy, left, { over, stored: stored(at) });
   });
   return whole;
 }
@@ -151,14 +155,16 @@ describe("a kill during the hand-over or a start, and the next start", () => {
       readFileSync(join(world.run.stateDir, "confidential", world.claim, "record.json"), "utf8"),
     );
     assert.deepEqual([record.state, record.package.after], ["ended", undefined]);
-    await killStarts(world, UNCHECKED);
+    // From the rename on, the record says that the check is missing.
+    const named = UNCHECKED.findIndex(([label]) => label === `flush ${RUN}`) + 1;
+    await killStarts(world, UNCHECKED, "start", (at) => (at < named ? undefined : "missing"));
   });
 
   it("at each point of the removal of a run that was not admitted", async () => {
     const world = withHost(makeWorld({ report: fixture("pr-clean"), remembers: true }));
     // Right after the record was made, and before there was a child.
     await engineRun(world, "audit", { engine: 14 });
-    await killStarts(world, NOT_ADMITTED);
+    await killStarts(world, NOT_ADMITTED, "start", () => undefined);
   });
 
   it("at each point of the removal of a delivered request", async () => {

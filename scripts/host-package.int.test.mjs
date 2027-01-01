@@ -375,7 +375,7 @@ test("the dates hold by the clock: from approved, until before expires", () => {
   );
 });
 
-test("--after leaves out the end date and nothing else, for the same file alone", () => {
+test("--after leaves out the end date of a candidate, for the same approval file alone", () => {
   const sha = world.candidate();
   const late = { now: Date.parse("2027-01-01T00:00:00Z") };
   assert.equal(passes(["--after", sha], late).approval_sha256, sha);
@@ -562,6 +562,29 @@ test("a changed, missing or extra file, and another package under the digest, re
     },
     () => refused("package", "usage"),
   );
+});
+
+test("--after judges the package, the clone and the Consumer again", () => {
+  const sha = world.candidate();
+  const consumer = world.consumer();
+  const use = () => check([...consumerArgs(consumer), "--after", sha]);
+  assert.equal(use().reason, undefined);
+  broken(
+    () => appendFileSync(join(root(world.installs.candidate), "package.json"), "\n"),
+    () => assert.equal(use().reason, "package"),
+  );
+  broken(
+    () => appendFileSync(join(world.clone, "scripts/host-package.mjs"), "\n"),
+    () => assert.equal(use().reason, "clone"),
+  );
+  // A changed file is also caught by the verifier's own commit, further on.
+  // A clone that is left on a branch is seen by the look at the clone alone.
+  broken(
+    () => world.run(world.clone, "checkout", "-q", "-b", "branch"),
+    () => assert.equal(use().reason, "clone"),
+  );
+  const other = world.consumer({ other: "x" });
+  assert.equal(check([...consumerArgs(other), "--after", sha]).reason, "consumer");
 });
 
 test("a git that is ended by a signal is the clone's fault, output over the limit whose it is", () => {

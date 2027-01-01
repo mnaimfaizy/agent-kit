@@ -114,9 +114,19 @@ export const LEFT = {
   },
 };
 
-/** Starts the engine again, and compares everything with `left`. */
-export async function startAgain(world, left, { over = {} } = {}) {
-  const { root, run, claim } = world;
+/** The record of the world's run as it lies on the disk, or null. */
+export function recordOf({ run, claim }) {
+  const path = join(run.stateDir, "confidential", claim, "record.json");
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+}
+
+/**
+ * Starts the engine again, and compares everything with `left`. `stored` is how the check
+ * after the run stands right after the kill; a start says `missing` for one that never did.
+ */
+export async function startAgain(world, left, { over = {}, stored } = {}) {
+  const { root, run } = world;
+  assert.equal(recordOf(world)?.package.after, stored, "right after the kill");
   await confidentialOf(world, over).atStart(new AbortController().signal);
   assert.deepEqual(treeOf(world), left.tree);
   assert.deepEqual(
@@ -125,9 +135,8 @@ export async function startAgain(world, left, { over = {} } = {}) {
     "something of the sandbox is left",
   );
   if (left.record === undefined) return;
-  const record = JSON.parse(
-    readFileSync(join(run.stateDir, "confidential", claim, "record.json"), "utf8"),
-  );
+  const record = recordOf(world);
+  assert.equal(record.package.after, stored ?? "missing", "after the next start");
   for (const [name, value] of Object.entries(left.record)) assert.equal(record[name], value, name);
   // One Claim has one audit, and another sweep changes nothing.
   const again = await confidentialAudit({
