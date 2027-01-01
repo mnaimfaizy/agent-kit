@@ -610,13 +610,25 @@ test("a Claim that expires under a confidential policy ends as any other", () =>
   issue.comments[0].body = renderClaimComment(claimOf("security", 7));
   const asPrivate = sweep({ delivery: "private", issues: [issue] });
   assert.notEqual(asPrivate.claims(7, "security")[0].released, undefined);
-  for (const delivery of ["confidential", "unreadable"]) {
+  const records = (r) =>
+    r.standIn.issues
+      .flatMap((i) => i.comments)
+      .flatMap((c) => /^<!-- factory:hold v=1 kind=(\w+)/.exec(c.body)?.[1] ?? []);
+  const others = (r) =>
+    r.standIn.issues.map((i) => ({
+      ...i,
+      comments: i.comments.filter((c) => !c.body.startsWith("<!-- factory:hold ")),
+    }));
+  assert.deepEqual(records(asPrivate), ["technical", "usage"]);
+  // In force, the evidence says how the run ended, and the status and `expires` no longer do.
+  for (const [delivery, holds] of [
+    ["confidential", ["delivery", "unattributed", "usage"]],
+    // Nothing is read under a policy that cannot be read, so the evidence is waited for.
+    ["unreadable", ["usage"]],
+  ]) {
     const r = sweep({ delivery, issues: [issue] });
-    assert.deepEqual(r.standIn.issues, asPrivate.standIn.issues);
-    // The confidential policy puts the Claim in force, so it is asked about: one line more.
-    const evidence =
-      delivery === "confidential" ? ["security evidence: issue #7: claim-lines"] : [];
-    assert.deepEqual(r.lines, [...evidence, ...asPrivate.lines]);
+    assert.deepEqual(records(r), holds, delivery);
+    assert.deepEqual(others(r), others(asPrivate), delivery);
   }
 });
 

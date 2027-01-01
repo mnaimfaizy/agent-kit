@@ -556,8 +556,8 @@ export function createGithubTracker({ gh, repo }) {
     },
 
     /** Writes one Stage check on a commit (the gate's carry-over). */
-    writeStageCheck(sha, check) {
-      writeStageCheck({ gh: (args) => gh(args), repo, sha, check });
+    writeStageCheck(sha, check, targetUrl) {
+      writeStageCheck({ gh: (args) => gh(args), repo, sha, check, targetUrl });
     },
 
     /** Moves the state label; with no `from` (a Spec plan's first state) it only adds `to`. */

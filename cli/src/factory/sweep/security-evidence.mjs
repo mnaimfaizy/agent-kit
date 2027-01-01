@@ -4,6 +4,7 @@
 // See ADR 0035
 
 import { parseReleaseComment } from "../claims/release.mjs";
+import { parseGateComment } from "../gate/comment.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { restartsOf } from "../labels/revert.mjs";
 import { hasNote, parseClaim } from "./markers.mjs";
@@ -132,6 +133,49 @@ export function waitedOtherClaim(candidates, { engine, writers, nowMs }) {
   const overdue = claim !== null && nowMs >= Date.parse(claim.expires) + OTHER_ENGINE_WAIT_MS;
   return { unknown: false, claim, overdue };
 }
+
+/**
+ * The security Claims that a head without a judged Claim of its own could have been
+ * carried from: those since the latest restart whose head line names another head.
+ */
+export function carrySources({ task, comments, claims, isEngine }) {
+  const floor = Math.max(
+    task.floor,
+    ...restartsOf(comments, isEngine).map((r) => Number(r.commentId)),
+  );
+  const holds = holdRecordsOf(comments, isEngine, floor);
+  if (!task.head || judgedSecurityClaim({ claims, comments, holds, floor, head: task.head }))
+    return [];
+  const bodyOf = new Map(comments.map((c) => [String(c.id), c.body]));
+  return claims.flatMap((value) => {
+    const body = bodyOf.get(String(value.commentId));
+    const on = parseClaimHead(body);
+    const counts =
+      value.stage === "security" &&
+      value.released !== "lost-race" &&
+      Number(value.commentId) > floor &&
+      on !== undefined &&
+      on !== task.head;
+    return counts ? [{ value, body, on }] : [];
+  });
+}
+
+/** The head that the engine's gate comment shows `head` as carried from, or null. */
+export function carriedHead(comments, isEngine, head) {
+  const mine = (comments ?? []).findLast((c) => isEngine(c.author) && parseGateComment(c.body));
+  const marker = mine ? parseGateComment(mine.body) : null;
+  return marker?.head === head ? marker.carriedFrom : null;
+}
+
+/** What the function is asked for the Claim of the head that the task's head was carried from. */
+export const carriedQuestion = ({ task, source, isEngine }) => ({
+  value: source.value,
+  claim: source.value.claim,
+  body: source.body,
+  head: task.head,
+  status: newestSecurityStatus(task.statuses?.[task.head], isEngine),
+  local: parseClaimBase(source.body) === undefined,
+});
 
 /** What the function is asked for the judged Claim, or null when nothing depends on it. */
 function claimQuestion({ task, comments, rawComments, claim, holds, isEngine }) {

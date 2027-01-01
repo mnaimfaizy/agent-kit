@@ -169,7 +169,9 @@ describe("a security Claim that is not resumed", () => {
         const records = fields(got, "body=<!-- factory:hold ");
         assert.deepEqual(
           records.map((body) => / kind=(\w+) /.exec(body)?.[1]),
-          ["technical", "usage"],
+          // The third line puts the Claim in force. The Orchestrate engine cannot read a run of
+          // the Workflow engine, so it waits; elsewhere nothing shows how the run ended.
+          route === "engine" ? ["usage"] : ["delivery", "unattributed", "usage"],
         );
       });
     }

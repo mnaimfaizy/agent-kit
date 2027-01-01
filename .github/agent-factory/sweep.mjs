@@ -2825,8 +2825,8 @@ function createGithubTracker({ gh, repo }) {
     },
 
     /** Writes one Stage check on a commit (the gate's carry-over). */
-    writeStageCheck(sha, check) {
-      writeStageCheck({ gh: (args) => gh(args), repo, sha, check });
+    writeStageCheck(sha, check, targetUrl) {
+      writeStageCheck({ gh: (args) => gh(args), repo, sha, check, targetUrl });
     },
 
     /** Moves the state label; with no `from` (a Spec plan's first state) it only adds `to`. */
@@ -16236,6 +16236,49 @@ function waitedOtherClaim(candidates, { engine, writers, nowMs }) {
   return { unknown: false, claim, overdue };
 }
 
+/**
+ * The security Claims that a head without a judged Claim of its own could have been
+ * carried from: those since the latest restart whose head line names another head.
+ */
+function carrySources({ task, comments, claims, isEngine }) {
+  const floor = Math.max(
+    task.floor,
+    ...restartsOf(comments, isEngine).map((r) => Number(r.commentId)),
+  );
+  const holds = holdRecordsOf(comments, isEngine, floor);
+  if (!task.head || judgedSecurityClaim({ claims, comments, holds, floor, head: task.head }))
+    return [];
+  const bodyOf = new Map(comments.map((c) => [String(c.id), c.body]));
+  return claims.flatMap((value) => {
+    const body = bodyOf.get(String(value.commentId));
+    const on = parseClaimHead(body);
+    const counts =
+      value.stage === "security" &&
+      value.released !== "lost-race" &&
+      Number(value.commentId) > floor &&
+      on !== undefined &&
+      on !== task.head;
+    return counts ? [{ value, body, on }] : [];
+  });
+}
+
+/** The head that the engine's gate comment shows `head` as carried from, or null. */
+function carriedHead(comments, isEngine, head) {
+  const mine = (comments ?? []).findLast((c) => isEngine(c.author) && parseGateComment(c.body));
+  const marker = mine ? parseGateComment(mine.body) : null;
+  return marker?.head === head ? marker.carriedFrom : null;
+}
+
+/** What the function is asked for the Claim of the head that the task's head was carried from. */
+const carriedQuestion = ({ task, source, isEngine }) => ({
+  value: source.value,
+  claim: source.value.claim,
+  body: source.body,
+  head: task.head,
+  status: newestSecurityStatus(task.statuses?.[task.head], isEngine),
+  local: parseClaimBase(source.body) === undefined,
+});
+
 /** What the function is asked for the judged Claim, or null when nothing depends on it. */
 function claimQuestion({ task, comments, rawComments, claim, holds, isEngine }) {
   const body = comments.find((c) => c.id === claim.commentId)?.body;
@@ -18667,6 +18710,31 @@ const securitySuggestionRequest = ({ attempt, plan, pull }) =>
     ],
   });
 
+/** The note of a failed check for a delivered report that a person judges. It says nothing of what the report holds. */
+const securityDeliveredNote = (pull) =>
+  `The security audit of pull request #${pull} delivered a report that a person has to judge.`;
+
+/** The one Decision Request for it. No answer starts an audit of the same head. */
+const securityDeliveredRequest = ({ attempt, plan, pull }) =>
+  renderDecisionRequest({
+    attempt,
+    plan,
+    kinds: ["security"],
+    title: "A delivered security report needs a person",
+    intro: `The security audit of pull request #${pull} delivered a report that a person has to judge. The task is moved to ${stateLabel("needs-decision")}.`,
+    questions: [
+      {
+        question: "Should the Factory plan and build this task again?",
+        options: [
+          "Yes: the task is queued again and the plan Stage runs again.",
+          "No: I will deal with the pull request myself, or withdraw the task.",
+        ],
+        recommendation: "2, after you have read the report in the private draft advisory.",
+        evidence: "The report, which only the private draft advisory holds.",
+      },
+    ],
+  });
+
 /**
  * An expired Claim (or, with `reason` `paused`, a Claim on a task a person
  * paused): the Stage run is cancelled by its nonce, then the Claim is released
@@ -20029,16 +20097,22 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       const runHead = unknown ? (claimHeadOf(unknown) ?? holdPull?.head) : undefined;
       const newest = claims.filter((c) => c.stage === "security").at(-1);
       // The newest run, ended with no valid result as well, is held for both.
-      const alsoTechnical =
-        unknown === newest &&
-        !checkRefusal(newestSecurityStatus(read.statuses?.[runHead], isEngine), unknown) &&
-        engineStageCheck(read.statuses?.[runHead], QA_CONTEXT, isEngine)?.state !== "failure" &&
-        securityExecution({
-          claim: unknown,
-          status: newestSecurityStatus(read.statuses?.[runHead], isEngine),
-          nowMs,
-        }).execution === "incomplete";
-      for (const kind of [...(alsoTechnical ? ["technical"] : []), ...(unknown ? ["usage"] : [])]) {
+      const besideUsage = () => {
+        if (unknown !== newest || !unknown) return [];
+        const status = newestSecurityStatus(read.statuses?.[runHead], isEngine);
+        if (checkRefusal(status, unknown)) return [];
+        const qaFailed =
+          engineStageCheck(read.statuses?.[runHead], QA_CONTEXT, isEngine)?.state === "failure";
+        const run = securityExecution({ claim: unknown, status, nowMs });
+        const facts =
+          evidenceInForce(issue, unknown) && evidenceFacts(issue, unknown, answer, run.check);
+        if (facts) {
+          const { holds } = securityOutcome({ ...facts, spending: "unknown", qaFailed });
+          return holds.filter((kind) => kind !== "usage");
+        }
+        return !qaFailed && run.execution === "incomplete" ? ["technical"] : [];
+      };
+      for (const kind of [...besideUsage(), ...(unknown ? ["usage"] : [])]) {
         if (!holds.some((h) => h.kind === kind && h.claim === unknown.claim)) {
           holds.push({ kind, claim: unknown.claim, head: runHead });
         }
@@ -21638,6 +21712,42 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             )
             .at(-1)
         : undefined;
+      // The judged Claim on the current head: a head that comes back keeps its old answer.
+      const onHead = judgedSecurityClaim({
+        claims: claims.filter((c) => !(madeBy && Number(c.commentId) < madeBy.commentId)),
+        comments: issue.comments,
+        holds: holdRecords,
+        floor: restartFloor,
+        head: pull.head,
+      });
+      // Without one, a carried head is judged by the Claim of the head it came from.
+      const carried = onHead
+        ? undefined
+        : claims.find((c) => c.stage === "security" && c.claim === answer?.carried);
+      const ownJudged = onHead ?? carried ?? null;
+      const ownCheck =
+        ownJudged &&
+        securityExecution({
+          claim: ownJudged,
+          status: newestSecurityStatus(statuses, isEngine),
+          nowMs,
+        }).check;
+      // A refusal is judged as a refusal: by its status while the Claim is live, and by the
+      // engine's comment once it was released for it.
+      const refusedOwn =
+        ownJudged &&
+        ((ownJudged.released === undefined && checkRefusal(security, ownJudged)) ||
+          (issue.comments ?? []).some(
+            (c) =>
+              isEngine(c.author) && hasNote(c.body, refusalReason("security", ownJudged.claim)),
+          ));
+      const evidence =
+        stages.includes("security") && !refusedOwn && evidenceInForce(issue, ownJudged)
+          ? ownJudged
+            ? evidenceFacts(issue, ownJudged, answer, ownCheck)
+            : "no-claim"
+          : null;
+      let securityWaits = false;
       // A Claim with no head line (an earlier sweep's) is on the head its hold record names.
       const recordedHead = judged
         ? (claimHeadOf(judged) ?? holdRecords.find((r) => r.claim === judged.claim)?.head)
@@ -21648,7 +21758,11 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           handled.add(judged);
           actions.push(...cancelAndRelease(issue, judged, "stopped"));
         }
-      } else if (judged && !(judged.released === undefined && checkRefusal(security, judged))) {
+      } else if (
+        !evidence &&
+        judged &&
+        !(judged.released === undefined && checkRefusal(security, judged))
+      ) {
         const run = securityExecution({
           claim: judged,
           status: newestSecurityStatus(statuses, isEngine),
@@ -21696,9 +21810,86 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           failedStages = failedStages.filter((stage) => stage !== "security");
         }
       }
+      if (evidence === "no-claim") {
+        // A status that somebody wrote on a head without a Claim neither passes nor fails it.
+        checkOf.security = null;
+      } else if (evidence) {
+        const outcome = securityOutcome({
+          ...evidence,
+          spending: "known",
+          qaFailed: qa?.state === "failure",
+        });
+        if (outcome.holds.length) {
+          actions.push(
+            ...holdActions(
+              outcome.holds.map((kind) => ({ kind, claim: ownJudged.claim, head: pull.head })),
+              pull,
+            ),
+          );
+          running -= 1;
+          continue;
+        }
+        if (outcome.action === "needs-decision") {
+          const marker = checkFailedMarker("security", pull.head);
+          const noted = (issue.comments ?? []).some(
+            (c) =>
+              isEngine(c.author) &&
+              (c.body.includes(marker) || c.body.includes(marker.replace(VERSION_TOKEN, ""))),
+          );
+          if (!noted) {
+            actions.push({
+              type: "comment",
+              issue: issue.number,
+              body: `${marker}\n${securityDeliveredNote(pull.number)}`,
+            });
+          }
+          const asked =
+            lastRequest &&
+            lastRequest.kinds.includes("security") &&
+            Number(lastRequest.commentId) > Number(ownJudged.commentId);
+          if (!asked) {
+            actions.push({
+              type: "post-decision-request",
+              issue: issue.number,
+              body: securityDeliveredRequest({
+                attempt: lastAttempt(claims, "build") || 1,
+                plan: latestPlan(issue.comments, isEngine)?.n ?? 1,
+                pull: pull.number,
+              }),
+            });
+          }
+          // Its run is over and judged, so its Claim is `done`.
+          checkOf.security = { state: "failure" };
+          actions.push(...closeStageClaims(), {
+            type: "set-state",
+            issue: issue.number,
+            from: "checking",
+            to: "needs-decision",
+            reason: "security-report",
+          });
+          running -= 1;
+          continue;
+        }
+        if (outcome.action === "progress") {
+          if (!(ownCheck && securityPassed(ownCheck) && linkedClaim(ownCheck.targetUrl))) {
+            actions.push({
+              type: "write-security-pass",
+              issue: issue.number,
+              head: pull.head,
+              claim: ownJudged.claim,
+            });
+          }
+          checkOf.security = { context: SECURITY_CONTEXT, state: "success", description: "passed" };
+        } else {
+          // While the evidence may still come, the Stage counts as going on.
+          // No audit starts on a carried head.
+          securityWaits = outcome.action === "wait" || Boolean(carried);
+          checkOf.security = null;
+        }
+      }
       // A `no audit result` with no run of its own to judge (one held before a restart) is no
       // result: the Stage runs again.
-      if (!judged && securityNoResult(checkOf.security)) checkOf.security = null;
+      if (!evidence && !judged && securityNoResult(checkOf.security)) checkOf.security = null;
       // A security Claim of the other engine on this head is waited for, then held.
       let otherWaits = false;
       if (asking) {
@@ -21717,13 +21908,6 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         });
         // The other Claim holds the task only where the engine has no judged Claim of its own
         // on this head; beside one, it does no more than keep a new audit from starting.
-        const ownJudged = judgedSecurityClaim({
-          claims: claims.filter((c) => !(madeBy && Number(c.commentId) < madeBy.commentId)),
-          comments: issue.comments,
-          holds: holdRecords,
-          floor: restartFloor,
-          head: pull.head,
-        });
         // A Claim that was ended on purpose has no result, so it holds nothing back.
         const ownStands = ownJudged && !ENDED_REASONS.includes(ownJudged.released);
         if (waited.overdue && !ownStands && asking.policy !== "unreadable") {
@@ -21877,7 +22061,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           ) {
             continue;
           }
-          if (stage === "security" && otherWaits) continue;
+          if (stage === "security" && (otherWaits || securityWaits)) continue;
           const failedRuns = failedOf(stage);
           if (failedRuns >= cfg.max_attempts) {
             actions.push(
@@ -22634,6 +22818,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       truncated: unread,
       unsupported: !labelEvidence.refusal && !labelEvidence.hold,
       head: buildPullOf(issue, claimsRead)?.head,
+      pull: buildPullOf(issue, claimsRead)?.number,
       floor: reconciled.restartPending
         ? Math.max(0, ...(issue.comments ?? []).map((c) => Number(c.id)))
         : 0,
@@ -22643,6 +22828,25 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       statuses: read.statuses,
       engine: ctx.engine,
     };
+  }
+
+  /** Whether the security result of `claim` needs evidence; without a Claim, by the policy alone. */
+  function evidenceInForce(issue, claim) {
+    if (!asking) return false;
+    // A policy that cannot be read is no "no".
+    if (!["absent", "private"].includes(asking.policy)) return true;
+    if (!claim) return false;
+    const body = (issue.comments ?? []).find((c) => c.id === claim.commentId)?.body;
+    return parseClaimBase(body) !== undefined || asking.records.includes(claim.claim);
+  }
+
+  /** The facts of `claim`'s run from its answer, or null when the function says none is needed. */
+  function evidenceFacts(issue, claim, answer, check) {
+    const note = securityEndingNote(issue.comments, isEngine, claim.claim);
+    return evidenceRunFacts(answer?.claim === claim.claim ? answer.evidence : undefined, {
+      ended: ENDED_REASONS.includes(claim.released) || ["paused", "stopped"].includes(note),
+      heldStatus: check?.description === SECURITY_HELD,
+    });
   }
 
   /**
@@ -22920,6 +23124,8 @@ const READ_LINES = Object.freeze({
     "who has write access could not be read, so a security Claim of the other engine cannot be judged: no security Stage starts",
   repository: "the repository could not be read: the security evidence waits",
   evidence: "the security evidence could not be judged: the task waits",
+  gate: "the merge gate's comment could not be read: no security Stage starts",
+  comparison: "the carried head could not be compared: the task waits",
 });
 
 const evidenceName = (login) =>
@@ -23043,7 +23249,7 @@ function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evidence, ho
         return known;
       };
 
-      const judge = (issue, claim) => {
+      const judge = (issue, claim, carry = null) => {
         const found = repository();
         if (!found) return UNREACHED;
         try {
@@ -23059,7 +23265,7 @@ function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evidence, ho
               head: claim.head,
               status: claim.status,
               policy: { state: policy },
-              carry: null,
+              carry,
             },
           );
         } catch {
@@ -23075,10 +23281,57 @@ function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evidence, ho
           host && value.engine === "orchestrate" && !host.recorded(claim) && !host.running(claim),
         );
 
-      const answerFor = ({ issue, task, claim, look, older, authors }) => {
+      const voidedOf = (comments) => applyVoid({ comments }, isEngine).comments;
+      /** The Claims the task's head could be carried from: none unless a start is looked at. */
+      const sourcesOf = ({ issue, task, look }, raw = commentsOf.get(issue)) => {
+        if (!look || task.state !== "checking" || task.policy !== "confidential") return [];
+        const comments = voidedOf(raw ?? []);
+        return carrySources({ task, comments, claims: claimsOf({ comments }, engine), isEngine });
+      };
+
+      /**
+       * For a carried head the answer holds the Claim of the head it came from, judged with a
+       * new reading of the gate's comment and the comparison.
+       */
+      const readCarried = (answer, { issue, task }, comments, sources) => {
+        let from;
+        try {
+          from = carriedHead(tracker.readComments(task.pull), isEngine, task.head);
+        } catch {
+          log(`notice #${issue}: ${READ_LINES.gate}`);
+          answer.failed = true;
+          return;
+        }
+        const source = sources.findLast((s) => s.on === from);
+        if (!source) return;
+        answer.carried = answer.claim = source.value.claim;
+        let carry;
+        try {
+          const since = tracker.readCompare(from, task.head);
+          const { files } = tracker.readPull(task.pull);
+          carry = {
+            to: task.head,
+            recorded: from,
+            carried: null,
+            delivered: null,
+            descends: since.aheadBy >= 1 && since.behindBy === 0,
+            overlap: since.files.some((f) => files.includes(f)),
+            resolved: resolvedNotes(comments, isEngine).some((r) => r.head === task.head),
+          };
+        } catch {
+          log(`notice #${issue}: ${READ_LINES.comparison}`);
+          answer.evidence = UNREACHED;
+          return;
+        }
+        answer.evidence = judge(issue, carriedQuestion({ task, source, isEngine }), carry);
+      };
+
+      const answerFor = (ask) => {
+        const { issue, task, claim, look, older, authors } = ask;
         const answer = { looked: look };
         let named = claim;
         let asked = authors;
+        let comments = commentsOf.get(issue);
         if (older) {
           try {
             answer.comments = tracker.readIssueComments(issue);
@@ -23091,7 +23344,8 @@ function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evidence, ho
             answer.comments,
             isEngine,
           ).comments;
-          const merged = applyVoid({ comments: raw }, isEngine).comments;
+          const merged = voidedOf(raw);
+          comments = raw;
           const claims = claimsOf({ comments: merged }, engine);
           for (const one of recordedOf(claims)) records.add(one);
           const again = evidenceQuestion({
@@ -23116,6 +23370,8 @@ function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evidence, ho
           answer.claim = named.claim;
           answer.evidence = judge(issue, named);
         }
+        const sources = sourcesOf(ask, comments);
+        if (sources.length) readCarried(answer, ask, voidedOf(comments), sources);
         return answer;
       };
 
@@ -23125,7 +23381,10 @@ function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evidence, ho
         turnOf(now, a.issue).localeCompare(turnOf(now, b.issue)),
       );
       for (const task of tasks) {
-        const takesRead = task.older || Boolean(task.claim && !needsNoRead(task.claim));
+        const takesRead =
+          task.older ||
+          Boolean(task.claim && !needsNoRead(task.claim)) ||
+          sourcesOf(task).length > 0;
         if (takesRead && used === EVIDENCE_TASKS_MAX) continue;
         if (takesRead) used += 1;
         answers[task.issue] = answerFor(task);
@@ -24231,6 +24490,7 @@ function runSweep({
   readTripEvidence,
   securityStarts = null,
   evidenceReads = null,
+  repo,
 }) {
   // The Kill switch drains before any read: a sweep that is off reads nothing.
   const off = killSwitch !== "true";
@@ -24358,7 +24618,7 @@ function runSweep({
       continue;
     }
     try {
-      apply(action, { tracker, engine, clock, log, securityStarts });
+      apply(action, { tracker, engine, clock, log, securityStarts, repo });
       results.push({ action, status: "done" });
     } catch (err) {
       // A cancel that fails does not hold the Claim: the run may already be
@@ -24416,7 +24676,7 @@ function resumesForABase(actions, issues, engine) {
   return found;
 }
 
-function apply(action, { tracker, engine, clock, log, securityStarts }) {
+function apply(action, { tracker, engine, clock, log, securityStarts, repo }) {
   switch (action.type) {
     case "claim": {
       // Only a confidential start has a revision, checked right before this write.
@@ -24482,6 +24742,13 @@ function apply(action, { tracker, engine, clock, log, securityStarts }) {
         : tracker.postComment(action.pull, action.body);
     case "gate-update":
       return tracker.updateBranch(action.pull, action.head);
+    case "write-security-pass":
+      // The link names the Claim, so the next sweep reads the status as this Claim's.
+      return tracker.writeStageCheck(
+        action.head,
+        { context: SECURITY_CONTEXT, state: "success", description: "passed" },
+        `https://github.com/${repo}/issues/${action.issue}#${action.claim}`,
+      );
     case "copy-stage-checks":
       for (const check of action.checks) tracker.writeStageCheck(action.head, check);
       return;
@@ -25033,6 +25300,7 @@ function runFromEnvironment({
       daily_override: dailyOverride,
     },
     killSwitch: env.AGENT_KIT_FACTORY_ENABLED,
+    repo: slug,
     capabilities: { ciRepair: support.ciRepair },
     clock,
     run,
@@ -25088,6 +25356,8 @@ function describe(action) {
       return " (the merge gate tripped)";
     case "budget-notice":
       return ` (${action.threshold}% of the Daily cap)`;
+    case "write-security-pass":
+      return ` at ${action.head.slice(0, 7)}`;
     case "copy-stage-checks":
       return ` to ${action.head.slice(0, 7)} from ${action.from.slice(0, 7)}`;
     case "claim":

@@ -361,10 +361,10 @@ describe("a Claim of the other engine beside the engine's own result", () => {
 describe("which own Claim stands beside the other engine's", () => {
   const ANSWERS = { 7: { looked: true, writers: ["owner"] } };
   const old = () => [otherClaim("2026-12-02T07:00:00Z")];
-  const held = (comments, statuses = {}) => {
+  const held = (comments, statuses = {}, evidence = {}) => {
     const read = readOf({ comments: [...comments, ...old()] });
     read.statuses = statuses;
-    return run(read, confidential(ANSWERS)).actions;
+    return run(read, confidential({ 7: { ...ANSWERS[7], ...evidence } })).actions;
   };
   const isUnattributed = (actions) =>
     JSON.stringify(actions).includes("kind=unattributed claim=o1");
@@ -384,7 +384,16 @@ describe("which own Claim stands beside the other engine's", () => {
       ],
     };
     const claims = [releasedClaim(2, "done"), releasedClaim(3, "stopped", "c".repeat(40))];
-    const got = held(claims, statuses);
+    const passed = {
+      state: "judged",
+      authority: "attributed",
+      delivery: "confirmed",
+      completed: true,
+      executed: true,
+      result: "pass",
+      reason: "made-up",
+    };
+    const got = held(claims, statuses, { claim: "s2", evidence: passed });
     assert.equal(isUnattributed(got), false);
     assert.ok(!got.some((a) => a.type === "claim" && a.claim.stage === "security"));
     assert.ok(

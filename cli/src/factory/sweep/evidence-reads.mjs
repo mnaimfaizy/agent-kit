@@ -7,7 +7,14 @@ import { createHash } from "node:crypto";
 
 import { applyVoid } from "../labels/voided.mjs";
 import { createEvidenceReads } from "../security/evidence.mjs";
-import { evidenceQuestion, withSecurityComments } from "./security-evidence.mjs";
+import { resolvedNotes } from "./resolve-notes.mjs";
+import {
+  carriedHead,
+  carriedQuestion,
+  carrySources,
+  evidenceQuestion,
+  withSecurityComments,
+} from "./security-evidence.mjs";
 import { claimsOf } from "./sweep-core.mjs";
 
 /** The most tasks one sweep reads for: one judgement takes ten requests or more. */
@@ -22,6 +29,8 @@ const READ_LINES = Object.freeze({
     "who has write access could not be read, so a security Claim of the other engine cannot be judged: no security Stage starts",
   repository: "the repository could not be read: the security evidence waits",
   evidence: "the security evidence could not be judged: the task waits",
+  gate: "the merge gate's comment could not be read: no security Stage starts",
+  comparison: "the carried head could not be compared: the task waits",
 });
 
 const evidenceName = (login) =>
@@ -145,7 +154,7 @@ export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evide
         return known;
       };
 
-      const judge = (issue, claim) => {
+      const judge = (issue, claim, carry = null) => {
         const found = repository();
         if (!found) return UNREACHED;
         try {
@@ -161,7 +170,7 @@ export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evide
               head: claim.head,
               status: claim.status,
               policy: { state: policy },
-              carry: null,
+              carry,
             },
           );
         } catch {
@@ -177,10 +186,57 @@ export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evide
           host && value.engine === "orchestrate" && !host.recorded(claim) && !host.running(claim),
         );
 
-      const answerFor = ({ issue, task, claim, look, older, authors }) => {
+      const voidedOf = (comments) => applyVoid({ comments }, isEngine).comments;
+      /** The Claims the task's head could be carried from: none unless a start is looked at. */
+      const sourcesOf = ({ issue, task, look }, raw = commentsOf.get(issue)) => {
+        if (!look || task.state !== "checking" || task.policy !== "confidential") return [];
+        const comments = voidedOf(raw ?? []);
+        return carrySources({ task, comments, claims: claimsOf({ comments }, engine), isEngine });
+      };
+
+      /**
+       * For a carried head the answer holds the Claim of the head it came from, judged with a
+       * new reading of the gate's comment and the comparison.
+       */
+      const readCarried = (answer, { issue, task }, comments, sources) => {
+        let from;
+        try {
+          from = carriedHead(tracker.readComments(task.pull), isEngine, task.head);
+        } catch {
+          log(`notice #${issue}: ${READ_LINES.gate}`);
+          answer.failed = true;
+          return;
+        }
+        const source = sources.findLast((s) => s.on === from);
+        if (!source) return;
+        answer.carried = answer.claim = source.value.claim;
+        let carry;
+        try {
+          const since = tracker.readCompare(from, task.head);
+          const { files } = tracker.readPull(task.pull);
+          carry = {
+            to: task.head,
+            recorded: from,
+            carried: null,
+            delivered: null,
+            descends: since.aheadBy >= 1 && since.behindBy === 0,
+            overlap: since.files.some((f) => files.includes(f)),
+            resolved: resolvedNotes(comments, isEngine).some((r) => r.head === task.head),
+          };
+        } catch {
+          log(`notice #${issue}: ${READ_LINES.comparison}`);
+          answer.evidence = UNREACHED;
+          return;
+        }
+        answer.evidence = judge(issue, carriedQuestion({ task, source, isEngine }), carry);
+      };
+
+      const answerFor = (ask) => {
+        const { issue, task, claim, look, older, authors } = ask;
         const answer = { looked: look };
         let named = claim;
         let asked = authors;
+        let comments = commentsOf.get(issue);
         if (older) {
           try {
             answer.comments = tracker.readIssueComments(issue);
@@ -193,7 +249,8 @@ export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evide
             answer.comments,
             isEngine,
           ).comments;
-          const merged = applyVoid({ comments: raw }, isEngine).comments;
+          const merged = voidedOf(raw);
+          comments = raw;
           const claims = claimsOf({ comments: merged }, engine);
           for (const one of recordedOf(claims)) records.add(one);
           const again = evidenceQuestion({
@@ -218,6 +275,8 @@ export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evide
           answer.claim = named.claim;
           answer.evidence = judge(issue, named);
         }
+        const sources = sourcesOf(ask, comments);
+        if (sources.length) readCarried(answer, ask, voidedOf(comments), sources);
         return answer;
       };
 
@@ -227,7 +286,10 @@ export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evide
         turnOf(now, a.issue).localeCompare(turnOf(now, b.issue)),
       );
       for (const task of tasks) {
-        const takesRead = task.older || Boolean(task.claim && !needsNoRead(task.claim));
+        const takesRead =
+          task.older ||
+          Boolean(task.claim && !needsNoRead(task.claim)) ||
+          sourcesOf(task).length > 0;
         if (takesRead && used === EVIDENCE_TASKS_MAX) continue;
         if (takesRead) used += 1;
         answers[task.issue] = answerFor(task);

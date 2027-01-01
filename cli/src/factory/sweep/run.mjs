@@ -168,6 +168,7 @@ export function runFromEnvironment({
       daily_override: dailyOverride,
     },
     killSwitch: env.AGENT_KIT_FACTORY_ENABLED,
+    repo: slug,
     capabilities: { ciRepair: support.ciRepair },
     clock,
     run,
@@ -223,6 +224,8 @@ function describe(action) {
       return " (the merge gate tripped)";
     case "budget-notice":
       return ` (${action.threshold}% of the Daily cap)`;
+    case "write-security-pass":
+      return ` at ${action.head.slice(0, 7)}`;
     case "copy-stage-checks":
       return ` to ${action.head.slice(0, 7)} from ${action.from.slice(0, 7)}`;
     case "claim":

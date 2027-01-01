@@ -7,6 +7,7 @@
 // are skipped, and the sweep goes on with the next issue. A Claim that is not
 // read back as the winner fails the same way, so the issue is never moved.
 
+import { SECURITY_CONTEXT } from "../checks/security.mjs";
 import { parseClaimBase, withClaimBase } from "./security-hold.mjs";
 import { SECURITY_START_NOTICES } from "./security-starts.mjs";
 import { budgetDayStart, effectiveCap } from "../budget/budget.mjs";
@@ -123,6 +124,7 @@ export function runSweep({
   readTripEvidence,
   securityStarts = null,
   evidenceReads = null,
+  repo,
 }) {
   // The Kill switch drains before any read: a sweep that is off reads nothing.
   const off = killSwitch !== "true";
@@ -250,7 +252,7 @@ export function runSweep({
       continue;
     }
     try {
-      apply(action, { tracker, engine, clock, log, securityStarts });
+      apply(action, { tracker, engine, clock, log, securityStarts, repo });
       results.push({ action, status: "done" });
     } catch (err) {
       // A cancel that fails does not hold the Claim: the run may already be
@@ -308,7 +310,7 @@ function resumesForABase(actions, issues, engine) {
   return found;
 }
 
-function apply(action, { tracker, engine, clock, log, securityStarts }) {
+function apply(action, { tracker, engine, clock, log, securityStarts, repo }) {
   switch (action.type) {
     case "claim": {
       // Only a confidential start has a revision, checked right before this write.
@@ -374,6 +376,13 @@ function apply(action, { tracker, engine, clock, log, securityStarts }) {
         : tracker.postComment(action.pull, action.body);
     case "gate-update":
       return tracker.updateBranch(action.pull, action.head);
+    case "write-security-pass":
+      // The link names the Claim, so the next sweep reads the status as this Claim's.
+      return tracker.writeStageCheck(
+        action.head,
+        { context: SECURITY_CONTEXT, state: "success", description: "passed" },
+        `https://github.com/${repo}/issues/${action.issue}#${action.claim}`,
+      );
     case "copy-stage-checks":
       for (const check of action.checks) tracker.writeStageCheck(action.head, check);
       return;
