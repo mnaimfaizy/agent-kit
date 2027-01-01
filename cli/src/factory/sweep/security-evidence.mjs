@@ -267,3 +267,62 @@ export const lookBeforeStart = (task) => ({
   older: task.policy === "confidential" && task.truncated,
   authors: [],
 });
+
+/**
+ * An answer as the two tables below read it: none is a wait that was not reached,
+ * and a wait past its time whose note is written is final, with nothing known.
+ */
+const settledAnswer = (answer, unreadNoted) => {
+  if (!answer) return { state: "wait", running: false };
+  if (answer.state !== "wait" || !answer.overdue || !unreadNoted) return answer;
+  return {
+    state: "judged",
+    authority: "unattributed",
+    delivery: "unconfirmed",
+    completed: null,
+    result: "no-pass",
+  };
+};
+
+/**
+ * The facts of `securityOutcome` from an answer, or null where no evidence is
+ * needed. `ended`: the Claim was ended on purpose, by its release or its note.
+ * `heldStatus`: this Claim's status says `held for a maintainer`. `unreadNoted`:
+ * the note that the evidence could not be read is on the issue. `disagree` is
+ * false, because Execution authority has judged it.
+ */
+export function evidenceRunFacts(answer, context = {}) {
+  const { ended = false, heldStatus = false, unreadNoted = false } = context;
+  const a = settledAnswer(answer, unreadNoted);
+  if (a.state === "not-in-force") return null;
+  const facts = (execution, policy, authority = a.authority) => ({
+    execution,
+    policy,
+    delivery: a.delivery,
+    authority,
+    disagree: false,
+  });
+  if (a.state === "wait") {
+    return { ...facts("running", "none", "unattributed"), delivery: "unconfirmed" };
+  }
+  const completed = ended && a.completed === null ? false : a.completed;
+  const confirmed = a.delivery === "confirmed" && a.authority === "attributed";
+  if (completed === true && confirmed && a.result === "pass") return facts("completed", "pass");
+  if (completed !== false && !confirmed) return facts("completed", "held");
+  if (completed === true && (a.result === "held" || heldStatus)) return facts("completed", "held");
+  if (ended && completed !== true) return facts("ended", "none");
+  // A run that did not complete is never attributed to the engine.
+  if (completed === false) return facts("incomplete", "none", "unattributed");
+  return facts("incomplete", "none");
+}
+
+/**
+ * How a security Claim is released: null leaves it for a later sweep, else the
+ * reason and whether its run is cancelled first. `as` is the reason of today.
+ */
+export function evidenceRelease(answer, { as, ended = false, unreadNoted = false }) {
+  const a = settledAnswer(answer, unreadNoted);
+  if (a.state === "wait" && !a.running) return null;
+  const done = a.state === "judged" && (a.completed === true || (a.completed === null && !ended));
+  return done ? { reason: "done", cancel: false } : { reason: as, cancel: true };
+}

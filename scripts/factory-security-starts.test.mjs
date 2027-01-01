@@ -3,12 +3,14 @@
 // keeps. Whole sweeps over the GitHub stand-in, with the policy's kind, the
 // Caller's text and the output file given as plain functions.
 
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createWorkflowEngine } from "../cli/src/factory/engine/workflow-engine.mjs";
 import { parseClaim, renderClaimComment } from "../cli/src/factory/sweep/markers.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
+import { liveClaimsOf } from "../cli/src/factory/sweep/sweep-core.mjs";
 import {
   SECURITY_START_NOTICES as NOTICES,
   securityStartsOf,
@@ -232,6 +234,48 @@ test("a confidential start reads the pull request, writes the Claim, sends both 
     "inputs[claim]",
   ]);
   assert.equal(qa.fields.ref, "main");
+});
+
+test("a security Claim under a confidential policy lasts long enough for every job", () => {
+  const minutes = (claim) => (Date.parse(claim.expires) - NOW) / 60_000;
+  const confidential = sweep();
+  assert.equal(minutes(confidential.claims(7, "security")[0]), 180);
+  assert.equal(minutes(confidential.claims(7, "qa")[0]), 60);
+  assert.equal(minutes(sweep({ delivery: "private" }).claims(7, "security")[0]), 60);
+
+  const workflow = readFileSync(
+    new URL("../.github/workflows/security-confidential-reusable.yml", import.meta.url),
+    "utf8",
+  );
+  const limit = (job) =>
+    Number(
+      new RegExp(`^  ${job}:\\n(?:(?:    .*)?\\n)*?    timeout-minutes: (\\d+)$`, "m").exec(
+        workflow,
+      )[1],
+    );
+  const jobs =
+    limit("start") +
+    limit("audit") +
+    limit("publish") +
+    Math.max(limit("receipt"), limit("result"));
+  // 80 is what is left for a Caller's own jobs and the wait for machines.
+  assert.ok(jobs + 80 <= 180, `the jobs may take ${jobs} minutes`);
+});
+
+test("a Claim with the third line is overdue by its own expiry, not by the Stage's minutes", () => {
+  const first = renderClaimComment(claimOf("security", 7, { expires: "2026-12-02T12:00:00Z" }));
+  const third = `<!-- factory:claim-delivery v=1 confidential base=${BASE} -->`;
+  const overdue = (body) => {
+    const comments = [{ id: 1, author: BOT, body, createdAt: "2026-12-02T08:30:00Z" }];
+    return liveClaimsOf({
+      read: { issues: [{ number: 7, labels: ["factory:checking"], comments }] },
+      config: {},
+      now: NOW,
+      engine: { name: "workflow", identity: BOT },
+    }).claims[0].overdue;
+  };
+  assert.equal(overdue(first), true);
+  assert.equal(overdue(`${first.split("\n")[0]}\nhead\n${third}`), false);
 });
 
 test("each start is in the list before the next request goes out, and the last line holds them all", () => {

@@ -146,6 +146,7 @@ import {
 } from "./resolve-notes.mjs";
 import {
   CLAIM_GRACE_MINUTES,
+  CONFIDENTIAL_CLAIM_EXTRA_MINUTES,
   DEFAULT_CONFIG,
   READY_LABEL,
   HELD_STATES,
@@ -945,7 +946,11 @@ export function liveClaimsOf({ read, config, engine, now }) {
         run: claim.run,
         claimedAt: claim.createdAt,
         expiresAt: claim.expires,
-        overdue: overdueSince(Date.parse(claim.createdAt), claim.stage, view),
+        // A Claim with the third line has its own, longer time.
+        overdue:
+          parseClaimBase(view.comments?.find((c) => c.id === claim.commentId)?.body) === undefined
+            ? overdueSince(Date.parse(claim.createdAt), claim.stage, view)
+            : nowMs > Date.parse(claim.expires),
       });
     }
     const checking = stateOfLabel(stateLabels(view)[0] ?? "") === "checking";
@@ -1163,13 +1168,20 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   // The minutes a Stage's Claim lasts: `limits.<stage>.minutes`; for build, the row of the
   // task's Task size (the largest when the plan cannot be read, as the Daily cap does).
   const claimMinutes = (stage, view) => stageMinutes(cfg, stage, view, isEngine);
+  const claimLasts = (stage, view) => {
+    // `securityStart` is set under a confidential policy, and under one that starts nothing.
+    if (stage !== "security" || !ctx.capabilities?.securityStart)
+      return claimMinutes(stage, view) + CLAIM_GRACE_MINUTES;
+    const minutes = Math.max(claimMinutes(stage, view), DEFAULT_CONFIG.limits.security.minutes);
+    return minutes + CLAIM_GRACE_MINUTES + CONFIDENTIAL_CLAIM_EXTRA_MINUTES;
+  };
   const newClaim = (stage, issue, attempt, view) => ({
     engine: ctx.engine.name,
     claim: ctx.nonce(issue, attempt),
     stage,
     attempt,
     run: String(ctx.run),
-    expires: iso(nowMs + (claimMinutes(stage, view) + CLAIM_GRACE_MINUTES) * 60_000),
+    expires: iso(nowMs + claimLasts(stage, view) * 60_000),
   });
 
   let mergeTaken = false;

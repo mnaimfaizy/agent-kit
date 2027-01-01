@@ -1963,6 +1963,11 @@ const DEFAULT_CONFIG = Object.freeze({
 
 const CLAIM_GRACE_MINUTES = 15;
 
+// What a security Claim written under a confidential policy lasts beyond the grace. The
+// confidential workflow's jobs `start` 5, `audit` 70, `publish` 20 and `result` 5 make 100
+// minutes; the rest is for a Caller's own jobs and the wait for each job's machine.
+const CONFIDENTIAL_CLAIM_EXTRA_MINUTES = 120;
+
 /**
  * The branch a build Stage's Attempt pushes to. The `factory-build` Caller names
  * it by this rule (its `branch_name_template`), so the sweep can tell one
@@ -16366,6 +16371,65 @@ const lookBeforeStart = (task) => ({
   authors: [],
 });
 
+/**
+ * An answer as the two tables below read it: none is a wait that was not reached,
+ * and a wait past its time whose note is written is final, with nothing known.
+ */
+const settledAnswer = (answer, unreadNoted) => {
+  if (!answer) return { state: "wait", running: false };
+  if (answer.state !== "wait" || !answer.overdue || !unreadNoted) return answer;
+  return {
+    state: "judged",
+    authority: "unattributed",
+    delivery: "unconfirmed",
+    completed: null,
+    result: "no-pass",
+  };
+};
+
+/**
+ * The facts of `securityOutcome` from an answer, or null where no evidence is
+ * needed. `ended`: the Claim was ended on purpose, by its release or its note.
+ * `heldStatus`: this Claim's status says `held for a maintainer`. `unreadNoted`:
+ * the note that the evidence could not be read is on the issue. `disagree` is
+ * false, because Execution authority has judged it.
+ */
+function evidenceRunFacts(answer, context = {}) {
+  const { ended = false, heldStatus = false, unreadNoted = false } = context;
+  const a = settledAnswer(answer, unreadNoted);
+  if (a.state === "not-in-force") return null;
+  const facts = (execution, policy, authority = a.authority) => ({
+    execution,
+    policy,
+    delivery: a.delivery,
+    authority,
+    disagree: false,
+  });
+  if (a.state === "wait") {
+    return { ...facts("running", "none", "unattributed"), delivery: "unconfirmed" };
+  }
+  const completed = ended && a.completed === null ? false : a.completed;
+  const confirmed = a.delivery === "confirmed" && a.authority === "attributed";
+  if (completed === true && confirmed && a.result === "pass") return facts("completed", "pass");
+  if (completed !== false && !confirmed) return facts("completed", "held");
+  if (completed === true && (a.result === "held" || heldStatus)) return facts("completed", "held");
+  if (ended && completed !== true) return facts("ended", "none");
+  // A run that did not complete is never attributed to the engine.
+  if (completed === false) return facts("incomplete", "none", "unattributed");
+  return facts("incomplete", "none");
+}
+
+/**
+ * How a security Claim is released: null leaves it for a later sweep, else the
+ * reason and whether its run is cancelled first. `as` is the reason of today.
+ */
+function evidenceRelease(answer, { as, ended = false, unreadNoted = false }) {
+  const a = settledAnswer(answer, unreadNoted);
+  if (a.state === "wait" && !a.running) return null;
+  const done = a.state === "judged" && (a.completed === true || (a.completed === null && !ended));
+  return done ? { reason: "done", cancel: false } : { reason: as, cancel: true };
+}
+
 // ---- cli/src/factory/security/outcome.mjs
 // What the sweep does with one security run, from the facts it read about it.
 // Pure, so every combination of facts can be enumerated by a static test, and
@@ -19094,7 +19158,11 @@ function liveClaimsOf({ read, config, engine, now }) {
         run: claim.run,
         claimedAt: claim.createdAt,
         expiresAt: claim.expires,
-        overdue: overdueSince(Date.parse(claim.createdAt), claim.stage, view),
+        // A Claim with the third line has its own, longer time.
+        overdue:
+          parseClaimBase(view.comments?.find((c) => c.id === claim.commentId)?.body) === undefined
+            ? overdueSince(Date.parse(claim.createdAt), claim.stage, view)
+            : nowMs > Date.parse(claim.expires),
       });
     }
     const checking = stateOfLabel(stateLabels(view)[0] ?? "") === "checking";
@@ -19312,13 +19380,20 @@ function sweep({ read, config, killSwitch, now, ctx }) {
   // The minutes a Stage's Claim lasts: `limits.<stage>.minutes`; for build, the row of the
   // task's Task size (the largest when the plan cannot be read, as the Daily cap does).
   const claimMinutes = (stage, view) => stageMinutes(cfg, stage, view, isEngine);
+  const claimLasts = (stage, view) => {
+    // `securityStart` is set under a confidential policy, and under one that starts nothing.
+    if (stage !== "security" || !ctx.capabilities?.securityStart)
+      return claimMinutes(stage, view) + CLAIM_GRACE_MINUTES;
+    const minutes = Math.max(claimMinutes(stage, view), DEFAULT_CONFIG.limits.security.minutes);
+    return minutes + CLAIM_GRACE_MINUTES + CONFIDENTIAL_CLAIM_EXTRA_MINUTES;
+  };
   const newClaim = (stage, issue, attempt, view) => ({
     engine: ctx.engine.name,
     claim: ctx.nonce(issue, attempt),
     stage,
     attempt,
     run: String(ctx.run),
-    expires: iso(nowMs + (claimMinutes(stage, view) + CLAIM_GRACE_MINUTES) * 60_000),
+    expires: iso(nowMs + claimLasts(stage, view) * 60_000),
   });
 
   let mergeTaken = false;
