@@ -513,7 +513,10 @@ describe("a noted Claim that a move releases", () => {
         evidence: { state: "not-in-force" },
         policy: "private",
       });
-      assert.ok(startsOf(next) > 0, JSON.stringify(next));
+      const attempts = next
+        .filter((a) => a.type === "claim" && a.claim.stage === "security")
+        .map((a) => a.claim.attempt);
+      assert.deepEqual(attempts, [1]);
     });
   }
 });

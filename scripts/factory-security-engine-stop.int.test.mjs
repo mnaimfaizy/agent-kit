@@ -464,7 +464,7 @@ describe("`factory run` with an audit in force", () => {
    * sweep sees it: by a drain, or dead, so that nothing it sends arrives. Each
    * later start may die after one of the pause's writes.
    */
-  async function overARestart(t, { ending, settings, cut }) {
+  async function overARestart(t, { ending, settings, cut, person = false }) {
     const home = mkdtempSync(join(tmpdir(), "engine-stop-"));
     t.after(() => rmSync(home, { recursive: true, force: true }));
     const github = world(policyText("orchestrate"));
@@ -532,6 +532,8 @@ describe("`factory run` with an audit in force", () => {
 
     await start({ qa, security: refusing });
     assert.equal(claimsBy("security").at(-1).released, undefined);
+    // A person pauses the task while no engine runs: no refusal comment follows then.
+    if (person) issue().labels.push("factory:paused");
 
     const done = {
       comment: () => bodies().some((b) => b.includes("reason=refused-security-")),
@@ -549,7 +551,7 @@ describe("`factory run` with an audit in force", () => {
     dead = false;
     outs.push((await start({})).out);
     const out = outs.join("\n----\n");
-    assert.ok(done.comment(), out);
+    assert.equal(done.comment(), !person, out);
     assert.ok(done.label(), out);
     assert.equal(claimsBy("security").at(-1).released, "paused", out);
     assert.ok(!bodies().some((b) => b.startsWith("<!-- factory:hold ")), out);
@@ -564,6 +566,11 @@ describe("`factory run` with an audit in force", () => {
     const last = await start({ qa, security: again });
     assert.equal(audits, 2, last.out);
     assert.equal(claimsBy("security").length, 2, last.out);
+
+    // One more start starts no third.
+    const after = await start({ qa, security: again });
+    assert.equal(audits, 2, after.out);
+    assert.equal(claimsBy("security").length, 2, after.out);
   }
 
   for (const ending of ["drain", "crash"]) {
@@ -573,6 +580,9 @@ describe("`factory run` with an audit in force", () => {
         it(`pauses for a refusal over a restart: ${name}`, (t) =>
           overARestart(t, { ending, settings, cut }));
       }
+      const pause = `${ending}, ${settings ? "with" : "without"} host settings`;
+      it(`releases paused a Claim that a person paused over a restart: ${pause}`, (t) =>
+        overARestart(t, { ending, settings, cut: null, person: true }));
     }
   }
 });

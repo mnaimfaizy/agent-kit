@@ -384,7 +384,8 @@ describe("the engine's pause for a refusal", () => {
       const labels = ["factory:paused"];
       const read = tracker(engine, { comments, labels, timeline: true });
       read.issues[0].pulls[0].head = OTHER_HEAD;
-      read.statuses[OTHER_HEAD] = [QA];
+      // The review passed there too, so an audit could start on it.
+      read.statuses[OTHER_HEAD] = [QA, check("factory/review", "success", "passed")];
       ownLabel(read);
       const got = writes(run(read, { engine, evidence: null }));
       apply(read, got);
@@ -416,6 +417,12 @@ describe("a genuine refusal beside a Usage hold", () => {
       read.issues[0].labels = read.issues[0].labels.filter((l) => l !== "factory:paused");
       const second = run(read, { engine, evidence: NEVER_RAN });
       assert.deepEqual(holdsOf(second), []);
+      // The engine's comment is enough where the status is gone.
+      read.issues[0].comments.push(saidFor(2, "advisories-token", engine));
+      const status = read.statuses[HEAD].shift();
+      assert.deepEqual(holdsOf(run(read, { engine, evidence: NEVER_RAN })), []);
+      read.statuses[HEAD].unshift(status);
+      read.issues[0].comments.pop();
       // Where the audit did run, the status is no refusal, and rule 6 names its holds.
       const ran = { ...NEVER_RAN, executed: true };
       assert.ok(holdsOf(run(read, { engine, evidence: ran })).includes("delivery"));
@@ -425,3 +432,54 @@ describe("a genuine refusal beside a Usage hold", () => {
 
 const releasesOf = (actions, id = 2) =>
   actions.filter((a) => a.type === "release" && a.commentId === id).map((a) => a.reason);
+
+describe("an expired Claim with the engine's refusal comment", () => {
+  const restartNote = {
+    id: 70,
+    author: BOT,
+    createdAt: "2026-12-02T09:45:00Z",
+    body: `${noteMarker("security-ending-engine-restart-s2")}\nA made-up sentence.`,
+  };
+  const variants = { "with no note": [], "noted at a restart": [restartNote] };
+  for (const engine of ["workflow", "orchestrate"]) {
+    for (const [what, notes] of Object.entries(variants)) {
+      for (const pull of ["with", "without"]) {
+        const title = `is paused for, ${what}, ${pull} a pull request, the ${engine} engine`;
+        it(title, () => {
+          const comments = [
+            claimOf(engine, { expires: OVER }),
+            saidFor(2, "advisories-token", engine),
+            ...notes,
+          ];
+          const pausedRead = () => {
+            // Without a pull request nothing in a timeline would support `checking`.
+            const read = tracker(engine, { comments, timeline: pull === "with" });
+            if (pull === "without") read.issues[0].pulls = [];
+            return read;
+          };
+          const act = (read) => writes(run(read, { engine, evidence: NEVER_RAN }));
+          const got = act(pausedRead());
+          assert.deepEqual(typesOf(got), ["add-label factory:paused", "release paused"]);
+          assert.ok(paused(got));
+
+          // The next sweep keeps the label and starts nothing.
+          const done = apply(pausedRead(), got);
+          if (pull === "with") ownLabel(done);
+          const next = act(done);
+          assert.ok(!next.some((x) => ["revert-label", "claim", "start-stage"].includes(x.type)));
+
+          // A sweep that stopped after the label: the release is all that is left.
+          const cut = apply(pausedRead(), got.slice(0, 1));
+          if (pull === "with") ownLabel(cut);
+          assert.deepEqual(typesOf(act(cut)), ["release paused"]);
+        });
+      }
+    }
+
+    it(`stays with the evidence without the comment, the ${engine} engine`, () => {
+      const comments = [claimOf(engine, { expires: OVER })];
+      const got = writes(run(tracker(engine, { comments }), { engine, evidence: IDLE }));
+      assert.ok(!paused(got), JSON.stringify(typesOf(got)));
+    });
+  }
+});

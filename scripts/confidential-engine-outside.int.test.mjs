@@ -257,6 +257,7 @@ async function whole(world, adjust = () => {}) {
     await engine.idle();
     assert.deepEqual([errors, standIn.unknown], [[], []]);
     return {
+      lines,
       starts,
       statuses: statuses(),
       labels: issue.labels,
@@ -382,7 +383,25 @@ describe("an admitted audit, from the sweep that starts it to the sweeps after i
         new RegExp(`kind=${kind} .*\\n.* No Attempt was used, and nothing was retried`),
       );
     }
+    // The label goes on after the two records.
+    const writtenAt = (text) => asked.findIndex((call) => call.join(" ").includes(text));
+    const label = writtenAt("labels[]=factory:paused");
+    for (const kind of ["delivery", "unattributed"]) {
+      const at = writtenAt(`kind=${kind}`);
+      assert.ok(at >= 0 && at < label, kind);
+    }
     assert.ok(!asked.some(([call]) => call.includes("security-advisories")));
+  });
+
+  it("looks the same past the end of the wait, whatever the audit found", async () => {
+    const heldOf = async (name) => {
+      const { world, got } = await endOf(ENDS[name]);
+      return shown({ world, got: await got.past() });
+    };
+    const clean = await heldOf("clean");
+    for (const name of ["findings", "failed", "no report"]) {
+      assert.deepEqual(await heldOf(name), clean, name);
+    }
   });
 
   it("gives the release and the Run Record the hand-over's usage", () => {

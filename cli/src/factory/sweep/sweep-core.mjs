@@ -1884,14 +1884,17 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     ) {
       actions.push({ type: "comment", issue: issue.number, body: renderUnreadNote(answer.claim) });
     }
+    // The engine's comment says that the task is paused, so the pause is finished on it,
+    // even where the Claim has expired.
+    const saidToPause = (claim) =>
+      claim.stage === "security" && evidenceInForce(issue, claim) && refusalSaid(issue, claim);
     // A refused audit of the current head, still to be paused for: `checking` does that.
     const toPause = (claim) =>
       state === "checking" &&
-      !paused &&
-      isLiveClaim(claim, nowMs) &&
-      evidenceInForce(issue, claim) &&
-      (refusalSaid(issue, claim) ||
-        (claimHeadOf(claim) === buildPullOf(issue, claimsRead)?.head &&
+      (saidToPause(claim) ||
+        (isLiveClaim(claim, nowMs) &&
+          evidenceInForce(issue, claim) &&
+          claimHeadOf(claim) === buildPullOf(issue, claimsRead)?.head &&
           refusalCounts(
             issue,
             claim,
@@ -1951,6 +1954,19 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }
       return out;
     };
+    // An expired Claim is paused for before any hold is looked at: only a person takes the
+    // label off.
+    const saidExpired =
+      open && state === "checking"
+        ? live.find((c) => saidToPause(c) && !isLiveClaim(c, nowMs))
+        : undefined;
+    if (saidExpired) {
+      const value = refusalSaidValue(issue, saidExpired);
+      const out = refusalPauseActions({ issue, claim: saidExpired, value, isEngine });
+      actions.push(...out.filter((a) => !(paused && a.type === "add-label")));
+      if (!paused) running -= 1;
+      continue;
+    }
     // A hold stands until its way out (docs/factory/pause.md), whatever the label says, and so
     // does a run whose total is unknown: no move, start or merge waits behind it but a restart.
     if (state !== "merged" && issue.state !== "CLOSED") {
@@ -2038,12 +2054,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         return (
           own.length > 0 &&
           own.every((r) => r.kind === "usage") &&
-          (() => {
-            const status = newestSecurityStatus(read.statuses?.[head], isEngine);
-            return (
-              Boolean(checkRefusal(status, claim)) && refusalCounts(issue, claim, status, answer)
-            );
-          })()
+          refusalCounts(issue, claim, newestSecurityStatus(read.statuses?.[head], isEngine), answer)
         );
       };
       const besideUsage = () => {
@@ -2524,9 +2535,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // The engine's refusal comment for a live audit: a sweep stopped between it and the
     // release, and the status may since be gone. The pause is finished on the comment.
     if (state === "checking") {
-      const said = unexpired.find(
-        (c) => c.stage === "security" && evidenceInForce(issue, c) && refusalSaid(issue, c),
-      );
+      const said = unexpired.find(saidToPause);
       if (said) {
         const value = refusalSaidValue(issue, said);
         actions.push(...refusalPauseActions({ issue, claim: said, value, isEngine }));
