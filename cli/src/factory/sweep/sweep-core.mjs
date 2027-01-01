@@ -1742,6 +1742,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       statuses: read.statuses,
       isEngine,
       nowMs,
+      securityPause: (claim, statusRefuses) => securityPause(issue, claim, statusRefuses, answer),
     });
     const unread = Boolean(rawIssue.commentsTruncated) && !extended;
     const reconciled = reconcileIssue({
@@ -1847,7 +1848,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       if (
         claim.commentId !== judgedRun?.commentId ||
         claim.voided ||
-        !evidenceInForce(issue, claim)
+        !evidenceInForce(issue, claim) ||
+        // The comment says that this refusal was checked: its release waits for no evidence.
+        refusalSaid(issue, claim)
       ) {
         return releaseAs(claim, today);
       }
@@ -1952,7 +1955,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         if (!evidenceInForce(issue, claim)) return null;
         const status = newestSecurityStatus(read.statuses?.[head], isEngine);
         // A refusal of a Claim that is live and unexpired stays a refusal, and names no hold.
-        if (isLiveClaim(claim, nowMs) && checkRefusal(status, claim)) return [];
+        if (isLiveClaim(claim, nowMs) && refusalCounts(issue, claim, status, answer)) return [];
         const run = securityExecution({ claim, status, nowMs });
         const facts = evidenceFacts(issue, claim, answer, run.check);
         if (!facts) return null;
@@ -1999,7 +2002,22 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // its nonce and the Claim is released `paused`. That is never an Attempt (only `expired`, `failed` and `error`
     // are), whatever the Claim's expiry says. Nothing else starts or moves.
     if (paused) {
-      for (const claim of live) actions.push(...releaseOf(claim, "paused"));
+      // The engine's own label on a refusal that is not checked yet ends nothing: anybody
+      // who can write a status could have said it.
+      const unchecked = (claim) =>
+        claim.stage === "security" &&
+        facts?.pausedByEngine &&
+        labelEvidence.refusal?.stage === "security" &&
+        evidenceInForce(issue, claim) &&
+        !refusalCounts(
+          issue,
+          claim,
+          newestSecurityStatus(read.statuses?.[claimHeadOf(claim)], isEngine),
+          answer,
+        );
+      for (const claim of live.filter((c) => !unchecked(c))) {
+        actions.push(...releaseOf(claim, "paused"));
+      }
       continue;
     }
     // A write user's `/agent stop` after the latest request ends automated progression: a running
@@ -3637,11 +3655,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         onHead &&
         ((onHead.released === undefined &&
           Date.parse(onHead.expires) > nowMs &&
-          checkRefusal(security, onHead)) ||
-          (ENDED_REASONS.includes(onHead.released) &&
-            (issue.comments ?? []).some(
-              (c) => isEngine(c.author) && hasNote(c.body, refusalReason("security", onHead.claim)),
-            )));
+          refusalCounts(issue, onHead, security, answer)) ||
+          (ENDED_REASONS.includes(onHead.released) && refusalSaid(issue, onHead)));
       const inForce = stages.includes("security") && evidenceInForce(issue, ownJudged);
       const evidence =
         inForce && !refusedOwn
@@ -4741,6 +4756,39 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       statuses: read.statuses,
       engine: ctx.engine,
     };
+  }
+
+  /** Whether the engine's own comment says that `claim`'s Stage was refused. */
+  function refusalSaid(issue, claim) {
+    const reason = refusalReason("security", claim.claim);
+    return (issue.comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, reason));
+  }
+
+  /**
+   * Whether the refusal that `status` says for `claim` counts. In force it counts only
+   * where the audit was not executed; the comment is written after that was seen.
+   */
+  function refusalCounts(issue, claim, status, answer) {
+    if (!checkRefusal(status, claim)) return false;
+    if (!evidenceInForce(issue, claim) || refusalSaid(issue, claim)) return true;
+    const evidence = answer?.claim === claim.claim ? answer.evidence : undefined;
+    return (
+      evidence?.state === "not-in-force" ||
+      (evidence?.state === "judged" && evidence.executed === false)
+    );
+  }
+
+  /**
+   * Whether the engine's `factory:paused` stands for a security Claim in force: on the
+   * engine's refusal comment, or on a refusal status until an answer says that the audit
+   * ran. Null leaves it to the status, as without confidential delivery.
+   */
+  function securityPause(issue, claim, statusRefuses, answer) {
+    if (!evidenceInForce(issue, claim)) return null;
+    if (refusalSaid(issue, claim)) return true;
+    if (!statusRefuses) return null;
+    const evidence = answer?.claim === claim.claim ? answer.evidence : undefined;
+    return !(evidence?.state === "judged" && evidence.executed === true);
   }
 
   /** Whether the security result of `claim` needs evidence; without a Claim, by the policy alone. */

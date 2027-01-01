@@ -1,0 +1,310 @@
+// A refusal of a security Stage in force, in the sweep and in label
+// reconciliation: it counts only where nothing was executed, or where the
+// engine's own comment says that this was checked.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+import { refusalDescription } from "../cli/src/factory/checks/refusal.mjs";
+import { SECURITY_CONTEXT } from "../cli/src/factory/checks/security.mjs";
+import {
+  renderSecurityClaimComment,
+  withClaimBase,
+} from "../cli/src/factory/sweep/security-hold.mjs";
+import { noteMarker, releaseClaimBody } from "../cli/src/factory/sweep/markers.mjs";
+import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
+
+const BOT = "github-actions[bot]";
+const OWNER = "owner";
+const HEAD = "a".repeat(40);
+const OTHER_HEAD = "c3".repeat(20);
+const BASE = "b2".repeat(20);
+const FIXTURE = JSON.parse(
+  readFileSync(
+    new URL(
+      "./fixtures/factory/sweep/checking-with-no-checks-starts-qa-and-security.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
+const NOW = Date.parse(FIXTURE.now);
+const LATER = "2026-12-02T11:00:00Z";
+const OVER = "2026-12-02T09:50:00Z";
+
+const claimOf = (engine, { id = 2, expires = LATER, released, head = HEAD, third = true } = {}) => {
+  let body = renderSecurityClaimComment(
+    { engine, claim: `s${id}`, stage: "security", attempt: 1, run: "900", expires },
+    head,
+  );
+  if (third) body = withClaimBase(body, BASE);
+  if (released) body = body.replace(" -->", ` released=${released} -->`);
+  return { id, author: BOT, createdAt: "2026-12-02T09:00:00Z", body };
+};
+const check = (context, state, description, extra = {}) => ({
+  context,
+  state,
+  description,
+  creator: BOT,
+  createdAt: "2026-12-02T09:30:00Z",
+  ...extra,
+});
+const PASSED = check(SECURITY_CONTEXT, "success", "passed", {
+  targetUrl: "https://github.com/o/r/issues/7#s2",
+});
+const QA = check("factory/qa", "success", "passed");
+
+const judged = (given = {}) => ({
+  state: "judged",
+  authority: "attributed",
+  delivery: "confirmed",
+  completed: true,
+  executed: true,
+  result: "no-pass",
+  reason: "made-up",
+  ...given,
+});
+const IDLE = { state: "wait", running: false, reached: true, overdue: false };
+const RUNNING = { ...IDLE, running: true };
+
+/** A made-up tracker: the read of one task in `checking`, which `apply` writes to. */
+function tracker(engine, { comments, labels, statuses = [], state, timeline } = {}) {
+  const read = structuredClone(FIXTURE.read);
+  const issue = read.issues[0];
+  issue.comments[0].body = issue.comments[0].body.replace("engine=workflow", `engine=${engine}`);
+  issue.comments.push(...structuredClone(comments ?? [claimOf(engine)]));
+  if (state) issue.labels = [`factory:${state}`];
+  issue.labels.push(...(labels ?? []));
+  issue.writers = [OWNER];
+  read.writers = [OWNER];
+  read.statuses = { [HEAD]: [...statuses, QA] };
+  if (timeline) {
+    // A passed review is what supports `checking`.
+    read.statuses[HEAD].push(check("factory/review", "success", "passed"));
+    // The engine moved the task to where it is; a pause that a test adds is a person's.
+    issue.timeline = issue.labels.map((label) =>
+      moved("labeled", label, label === "factory:paused" ? OWNER : BOT, "08:00"),
+    );
+  }
+  return read;
+}
+
+/** One run of the core; `evidence` answers for `claim`, and `null` is a task not reached. */
+function run(read, given = {}) {
+  const { engine = "workflow", evidence = IDLE, claim = "s2", policy = "confidential" } = given;
+  const answer = { looked: true, ...(evidence ? { claim, evidence } : {}) };
+  return sweep({
+    read,
+    config: {},
+    killSwitch: "true",
+    now: given.now ?? NOW,
+    ctx: {
+      engine: { name: engine, identity: BOT },
+      run: "1001",
+      nonce: (issue, attempt) => `n${issue}a${attempt}`,
+      capabilities: {
+        securityEvidence: { policy, records: given.records ?? [], answers: { 7: answer } },
+      },
+    },
+  });
+}
+
+const moved = (kind, label, actor = BOT, time = "10:00") => ({
+  kind,
+  label,
+  actor,
+  at: `2026-12-02T${time}:00Z`,
+});
+
+/** Writes what the shell would write for each action. */
+function apply(read, actions) {
+  const issue = read.issues[0];
+  let next = Math.max(100, ...issue.comments.map((c) => c.id));
+  for (const action of actions) {
+    if (["comment", "post-decision-request", "claim"].includes(action.type)) {
+      issue.comments.push({
+        id: ++next,
+        author: BOT,
+        createdAt: "2026-12-02T10:00:00Z",
+        body: action.body,
+      });
+    } else if (action.type === "release") {
+      const comment = issue.comments.find((c) => c.id === action.commentId);
+      comment.body = releaseClaimBody(comment.body, action.reason);
+    } else if (action.type === "edit-comment") {
+      issue.comments.find((c) => c.id === action.commentId).body = action.body;
+    } else if (action.type === "add-label") {
+      issue.labels.push(action.label);
+      issue.timeline?.push(moved("labeled", action.label));
+    } else if (action.type === "set-state") {
+      issue.timeline?.push(
+        moved("unlabeled", `factory:${action.from}`),
+        moved("labeled", `factory:${action.to}`),
+      );
+      issue.labels = issue.labels.map((l) =>
+        l === `factory:${action.from}` ? `factory:${action.to}` : l,
+      );
+    } else if (action.type === "revert-label") {
+      issue.labels = issue.labels.filter((l) => !action.remove.includes(l));
+    } else if (action.type === "write-security-pass") {
+      read.statuses[action.head].unshift(PASSED);
+    } else {
+      assert.ok(
+        ["cancel-stage", "start-stage", "notice", "ask-evidence"].includes(action.type),
+        `the made-up tracker cannot write ${action.type}`,
+      );
+    }
+  }
+  return read;
+}
+
+const VALUES = [
+  "advisories-token",
+  "threat-pack",
+  "reporting-eligibility",
+  "credential:anthropic_api_key",
+  "harness:codex",
+];
+const refusedStatus = (value = "advisories-token") =>
+  check(SECURITY_CONTEXT, "error", refusalDescription(value), {
+    targetUrl: "https://github.com/o/r/issues/7#s2",
+  });
+const refused = (engine, value) => ({ statuses: [refusedStatus(value)], timeline: true });
+const typesOf = (actions) =>
+  actions
+    .filter((a) => !["notice", "ask-evidence"].includes(a.type))
+    .map((a) => [a.type, a.label ?? a.reason ?? a.stage ?? ""].join(" ").trim());
+const writes = (actions) => actions.filter((a) => !["notice", "ask-evidence"].includes(a.type));
+const paused = (actions) => actions.some((a) => a.type === "add-label" && a.reason === "refused");
+const holdsOf = (actions) =>
+  actions.flatMap((a) => /^<!-- factory:hold v=1 kind=(\w+)/.exec(a.body ?? "")?.[1] ?? []);
+const NEVER_RAN = judged({
+  authority: "unattributed",
+  delivery: "unconfirmed",
+  completed: null,
+  executed: false,
+});
+
+for (const engine of ["workflow", "orchestrate"]) {
+  describe(`a refusal status in force, the ${engine} engine`, () => {
+    const act = (evidence, given = {}) =>
+      run(tracker(engine, refused(engine, given.value)), { engine, evidence });
+
+    for (const value of VALUES) {
+      it(`works as it does without confidential delivery when nothing ran: ${value}`, () => {
+        const without = run(
+          tracker(engine, {
+            ...refused(engine, value),
+            comments: [claimOf(engine, { third: false })],
+          }),
+          { engine, evidence: null, policy: "private" },
+        );
+        const got = act(NEVER_RAN, { value });
+        assert.ok(paused(without), JSON.stringify(typesOf(without)));
+        assert.deepEqual(typesOf(got), typesOf(without));
+      });
+    }
+
+    for (const [name, evidence] of [
+      ["a wait", IDLE],
+      ["a run that goes on", RUNNING],
+      ["a task not reached", null],
+    ]) {
+      it(`moves nothing on ${name}`, () => {
+        assert.deepEqual(typesOf(act(evidence)), []);
+      });
+    }
+
+    for (const [name, executed] of [
+      ["ran", true],
+      ["may have run", null],
+    ]) {
+      it(`is not there when the audit ${name}: the answer decides`, () => {
+        const got = act(judged({ executed }));
+        assert.equal(paused(got), false);
+        assert.deepEqual(holdsOf(got), ["technical"]);
+        assert.ok(!got.some((a) => a.type === "claim"), "no new audit");
+      });
+    }
+
+    it("is finished after a stop between its comment and its label", () => {
+      const read = tracker(engine, refused(engine));
+      const first = writes(run(read, { engine, evidence: NEVER_RAN }));
+      apply(read, first.slice(0, 1));
+      const next = run(read, { engine, evidence: IDLE });
+      assert.deepEqual(typesOf(next), ["add-label factory:paused", "release paused"]);
+    });
+
+    it("is finished after a stop between its label and its release", () => {
+      const read = tracker(engine, refused(engine));
+      const first = writes(run(read, { engine, evidence: NEVER_RAN }));
+      apply(read, first.slice(0, 2));
+      const next = run(read, { engine, evidence: IDLE });
+      assert.deepEqual(releasesOf(next), ["paused"]);
+      assert.ok(!next.some((a) => a.type === "revert-label"), JSON.stringify(typesOf(next)));
+    });
+  });
+
+  describe(`the engine's pause for a refusal, the ${engine} engine`, () => {
+    /** The engine paused the task, and the status says a refusal. */
+    const pausedRead = (comments) => {
+      const read = tracker(engine, { ...refused(engine), labels: ["factory:paused"], comments });
+      read.issues[0].timeline.find((e) => e.label === "factory:paused").actor = BOT;
+      return read;
+    };
+    const reverted = (read, evidence) =>
+      run(read, { engine, evidence }).some((a) => a.type === "revert-label");
+
+    it("stays unless an answer says that the audit ran", () => {
+      const kept = [
+        IDLE,
+        RUNNING,
+        null,
+        NEVER_RAN,
+        judged({ executed: null }),
+        judged({ executed: false }),
+      ];
+      assert.deepEqual(
+        kept.map((evidence) => reverted(pausedRead(), evidence)),
+        kept.map(() => false),
+      );
+      assert.equal(reverted(pausedRead(), judged({ executed: true })), true);
+    });
+
+    it("stays on the engine's own refusal comment, whatever is answered later", () => {
+      const comment = {
+        id: 3,
+        author: BOT,
+        createdAt: "2026-12-02T09:40:00Z",
+        body: `${noteMarker("refused-security-s2")}\nA made-up sentence.`,
+      };
+      for (const statuses of [true, false]) {
+        const read = pausedRead([claimOf(engine), comment]);
+        if (!statuses) read.statuses[HEAD] = read.statuses[HEAD].slice(1);
+        assert.equal(reverted(read, judged({ executed: true })), false, String(statuses));
+      }
+    });
+
+    it("cancels, notes and releases nothing while the refusal is not checked", () => {
+      for (const evidence of [IDLE, RUNNING, null, judged({ executed: null })]) {
+        assert.deepEqual(writes(run(pausedRead(), { engine, evidence })), []);
+      }
+    });
+
+    it("is asked about before anything is done", () => {
+      for (const read of [pausedRead(), tracker(engine, refused(engine))]) {
+        const got = run(read, { engine, evidence: null });
+        assert.ok(got.some((a) => a.type === "ask-evidence" && a.claim?.claim === "s2"));
+      }
+    });
+
+    it("stays when no answer can be asked for", () => {
+      const got = run(pausedRead(), { engine, evidence: null, policy: "unreadable" });
+      assert.ok(!got.some((a) => a.type === "revert-label"));
+    });
+  });
+}
+
+const releasesOf = (actions, id = 2) =>
+  actions.filter((a) => a.type === "release" && a.commentId === id).map((a) => a.reason);

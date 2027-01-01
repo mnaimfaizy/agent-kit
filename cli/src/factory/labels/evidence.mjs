@@ -109,7 +109,15 @@ const WIDER_PATHS_REQUEST = new RegExp(
  *   nowMs: number,
  * }} input
  */
-export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, nowMs }) {
+export function evidenceOf({
+  issue,
+  rawComments,
+  claims,
+  statuses,
+  isEngine,
+  nowMs,
+  securityPause = () => null,
+}) {
   const named = new Set(
     repairClaimsOf(repairHandoffs({ claims, comments: issue.comments, isEngine, nowMs })).map(
       (c) => c.claim,
@@ -176,7 +184,8 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
     if (!claim || (claim.released !== undefined && claim.released !== "paused")) continue;
     // A check older than the Claim is an earlier run's, not this Claim's answer.
     const value = checkRefusal(check, claim);
-    if (value) refusal = { stage, value };
+    const stands = stage === "security" ? securityPause(claim, value !== null) : null;
+    if (stands ?? value !== null) refusal = { stage, value };
   }
 
   // A plan or build Stage has no check: its Claim's release comment carries the refusal

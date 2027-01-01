@@ -43,7 +43,7 @@ import { present, runFolder } from "./confidential-record.mjs";
 import { createGh, gitPushEnv } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
 import { createPipelines } from "./pipelines.mjs";
-import { moveBack, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
+import { moveBack, noteStoppedRun, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
 import { describeStageGaps, stageStartupGaps, readSecrets, readSinks } from "./secrets.mjs";
 import { createTeardown } from "./teardown.mjs";
 import { checkToken } from "./token.mjs";
@@ -607,9 +607,22 @@ async function runEngine(
 
   // Start-up clean-up: sandboxes a dead run left, and its own open Claims.
   removeSandboxes({ runner, log, keep: confidential.openSandboxes() });
-  const left = releaseOwnClaims({ tracker, engine: claimEngine, reason: "engine-restart", log });
-  for (const r of left)
-    log(`restart: released ${r.stage} Claim ${r.claim} on #${r.issue} (engine-restart)`);
+  const hasRecord = (claim) => hasRunRecord(stateDir, claim);
+  const left = releaseOwnClaims({
+    tracker,
+    engine: claimEngine,
+    reason: "engine-restart",
+    hasRecord,
+    noteRestart: true,
+    log,
+  });
+  for (const r of left) {
+    log(
+      r.left
+        ? `restart: ${r.stage} Claim ${r.claim} on #${r.issue} is left to the sweep`
+        : `restart: released ${r.stage} Claim ${r.claim} on #${r.issue} (engine-restart)`,
+    );
+  }
   // Its run folders are collected too, and each Stage's record written as `no-result`.
   await teardown.restart({ left });
 
@@ -714,7 +727,23 @@ async function runEngine(
             }
           }
         })();
-        await engine.drain({ timeoutMs: drainMs, wait: (ms, signal) => sleep(ms, signal) });
+        await engine.drain({
+          timeoutMs: drainMs,
+          wait: (ms, signal) => sleep(ms, signal),
+          // Only here: the second signal writes nothing to the tracker.
+          beforeCancel: (run) => {
+            if (ctl.stops >= 2) return;
+            noteStoppedRun({
+              tracker,
+              engine: claimEngine,
+              run,
+              // A lost lease is not taken up again just to write a note.
+              stillHeld: () => !isLeaseLost && stillHeld(),
+              hasRecord,
+              log,
+            });
+          },
+        });
         keepAlive.abort();
         await keeping;
       } else {
@@ -732,11 +761,17 @@ async function runEngine(
           engine: claimEngine,
           reason: "stopped",
           only: (c) => !engine.finished.has(c.claim),
+          hasRecord,
           log,
         });
-        moveBack({ tracker, released: cut, log });
-        for (const r of cut)
-          log(`drain: released ${r.stage} Claim ${r.claim} on #${r.issue} (stopped)`);
+        moveBack({ tracker, released: cut.filter((r) => !r.left), log });
+        for (const r of cut) {
+          log(
+            r.left
+              ? `drain: ${r.stage} Claim ${r.claim} on #${r.issue} is left to the sweep`
+              : `drain: released ${r.stage} Claim ${r.claim} on #${r.issue} (stopped)`,
+          );
+        }
       }
       if (ctl.checkFailed) exit = 1;
       if (ctl.stops >= 2) exit = 130;

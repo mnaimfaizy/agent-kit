@@ -847,13 +847,19 @@ describe("a refusal beside a Usage hold", () => {
     }),
   };
 
-  it("stays a refusal while its Claim is live and unexpired", () => {
-    const got = run({
+  const holdsWith = (executed) =>
+    run({
       comments: [claimOf("workflow"), release],
       statuses: [says("error", refusalDescription("advisories-token"))],
-      evidence: judged({ ...LOST, ...FOREIGN }),
-    });
-    assert.deepEqual(got.holds, ["usage"]);
+      evidence: judged({ ...LOST, ...FOREIGN, executed }),
+    }).holds;
+
+  it("stays a refusal while its Claim is live and unexpired and nothing ran", () => {
+    assert.deepEqual(holdsWith(false), ["usage"]);
+  });
+
+  it("is none where the audit ran", () => {
+    assert.deepEqual(holdsWith(true), ["delivery", "unattributed", "usage"]);
   });
 });
 
