@@ -109,6 +109,27 @@ export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evide
       const records = new Set(capability.records);
       const reads = createEvidenceReads({ gh, wait }, slug);
       const commentsOf = new Map((read.issues ?? []).map((i) => [i.number, i.comments]));
+      /** By login: whether it may write, or null when that could not be read. */
+      const mayWrite = new Map();
+      const writersAmong = (logins) => {
+        const unasked = logins.filter((login) => !mayWrite.has(evidenceName(login)));
+        if (unasked.length) {
+          let found = null;
+          try {
+            found = new Set(tracker.readWriters(unasked).map(evidenceName));
+          } catch {
+            // Kept as not read, so the same login is not asked about again.
+          }
+          for (const login of unasked) {
+            const name = evidenceName(login);
+            mayWrite.set(name, found && found.has(name));
+          }
+        }
+        if (logins.some((login) => mayWrite.get(evidenceName(login)) === null)) {
+          throw new Error("write access could not be read");
+        }
+        return logins.filter((login) => mayWrite.get(evidenceName(login)));
+      };
       const once = host && readingSettingsOnce(host);
       let known;
       const repository = () => {
@@ -167,18 +188,18 @@ export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evide
             log(`notice #${issue}: ${READ_LINES.comments}`);
             return { ...answer, failed: true };
           }
-          const merged = applyVoid(
-            {
-              comments: withSecurityComments(commentsOf.get(issue), answer.comments, isEngine)
-                .comments,
-            },
+          const raw = withSecurityComments(
+            commentsOf.get(issue),
+            answer.comments,
             isEngine,
           ).comments;
+          const merged = applyVoid({ comments: raw }, isEngine).comments;
           const claims = claimsOf({ comments: merged }, engine);
           for (const one of recordedOf(claims)) records.add(one);
           const again = evidenceQuestion({
             task: { ...task, records: [...records] },
             comments: merged,
+            rawComments: raw,
             claims,
             isEngine,
           });
@@ -187,7 +208,7 @@ export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evide
         }
         if (asked.length) {
           try {
-            answer.writers = tracker.readWriters(asked);
+            answer.writers = writersAmong(asked);
           } catch {
             log(`notice #${issue}: ${READ_LINES.writers}`);
             answer.writers = null;

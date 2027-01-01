@@ -32,6 +32,7 @@ import {
   withSecurityComments,
 } from "./security-evidence.mjs";
 import {
+  ENDED_REASONS,
   holdRecordsOf,
   newestSecurityStatus,
   parseClaimBase,
@@ -1705,6 +1706,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       const question = evidenceQuestion({
         task: facts,
         comments: issue.comments ?? [],
+        rawComments: source.comments ?? [],
         claims: releasedBy(reconciled, claimsRead),
         isEngine,
       });
@@ -3491,8 +3493,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         // The other Claim holds the task only where the engine has no judged Claim of its own
         // on this head; beside one, it does no more than keep a new audit from starting.
-        const ownJudged = judged && (!recordedHead || recordedHead === pull.head);
-        if (waited.overdue && !ownJudged && asking.policy !== "unreadable") {
+        const ownJudged = judgedSecurityClaim({
+          claims: claims.filter((c) => !(madeBy && Number(c.commentId) < madeBy.commentId)),
+          comments: issue.comments,
+          holds: holdRecords,
+          floor: restartFloor,
+          head: pull.head,
+        });
+        // A Claim that was ended on purpose has no result, so it holds nothing back.
+        const ownStands = ownJudged && !ENDED_REASONS.includes(ownJudged.released);
+        if (waited.overdue && !ownStands && asking.policy !== "unreadable") {
           const hold = { kind: "unattributed", claim: waited.claim.claim, head: pull.head };
           actions.push(...holdActions([hold], pull));
           running -= 1;
@@ -3502,7 +3512,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         if (otherWaits) {
           if (!ownJudged) checkOf.security = null;
           // Where write access could not be read, the shell has said so already.
-          if (answer?.writers !== null) {
+          if (answer?.writers !== null && !answer?.failed) {
             actions.push({
               type: "notice",
               issue: issue.number,
@@ -4388,7 +4398,12 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       state,
       open: rawIssue.state !== "CLOSED" && state !== "merged",
       paused,
-      pausedByEngine: move?.kind === "labeled" && isEngine(move.actor),
+      // An engine that runs as a person has that login, which label reconciliation
+      // judges as a writer's.
+      pausedByEngine:
+        move?.kind === "labeled" &&
+        isEngine(move.actor) &&
+        !(read.writers ?? []).some((w) => w.toLowerCase() === move.actor.toLowerCase()),
       stopped:
         !["needs-decision", "merged"].includes(state) &&
         readStop(issue.comments, { isEngine, writers: issue.writers }) !== null,

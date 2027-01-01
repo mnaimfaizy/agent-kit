@@ -70,10 +70,7 @@ async function evidenceLines(t, { body, record }) {
     stdout: (line) => out.push(line),
     stderr: (line) => out.push(line),
     runner,
-    env: {
-      AGENT_KIT_GITHUB_TOKEN: `github_pat_${"a".repeat(30)}`,
-      ANTHROPIC_API_KEY: "sk-ant-x",
-    },
+    env: ENGINE_ENV,
     clock: () => NOW,
     engineHost: {
       host: "alpha",

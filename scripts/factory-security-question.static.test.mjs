@@ -572,6 +572,29 @@ describe("the shell's reads", () => {
     assert.equal(seen.lines.length, 1);
   });
 
+  it("ask for each author's access at most once in a sweep", () => {
+    const { seen, answered } = reads({ tracker: { readWriters: () => ["dev"] } });
+    const got = answered([
+      { ...lookAsk(7), authors: ["dev", "stranger"] },
+      { ...lookAsk(8), authors: ["dev", "stranger", "new"] },
+    ]);
+    assert.deepEqual(seen.writers.flat().sort(), ["dev", "new", "stranger"]);
+    assert.deepEqual([got.answers[7].writers, got.answers[8].writers], [["dev"], ["dev"]]);
+    const again = reads({
+      tracker: {
+        readWriters: () => {
+          throw new Error("boom");
+        },
+      },
+    });
+    const failed = again.answered([
+      { ...lookAsk(7), authors: ["dev"] },
+      { ...lookAsk(8), authors: ["dev"] },
+    ]);
+    assert.deepEqual([failed.answers[7].writers, failed.answers[8].writers], [null, null]);
+    assert.equal(again.seen.writers.length, 1);
+  });
+
   it("answer null when write access cannot be read", () => {
     const readWriters = () => {
       throw new Error("boom");

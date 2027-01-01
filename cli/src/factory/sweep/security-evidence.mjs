@@ -134,7 +134,7 @@ export function waitedOtherClaim(candidates, { engine, writers, nowMs }) {
 }
 
 /** What the function is asked for the judged Claim, or null when nothing depends on it. */
-function claimQuestion({ task, comments, claim, holds, isEngine }) {
+function claimQuestion({ task, comments, rawComments, claim, holds, isEngine }) {
   const body = comments.find((c) => c.id === claim.commentId)?.body;
   const inForce =
     task.policy === "confidential" ||
@@ -149,8 +149,15 @@ function claimQuestion({ task, comments, claim, holds, isEngine }) {
   const live = claim.released === undefined;
   const refused = checkRefusal(status, claim) !== null;
   // A release comment that will put a hold on a live Claim in this sweep.
+  // The raw comments: an edited release is what brings that hold.
   const spent =
-    unknownSpending({ claims: [claim], comments, isEngine, nowMs: task.nowMs, floor: 0 }) !== null;
+    unknownSpending({
+      claims: [claim],
+      comments: rawComments,
+      isEngine,
+      nowMs: task.nowMs,
+      floor: 0,
+    }) !== null;
   const limited = comments.some((c) => {
     const release = isEngine(c.author) ? parseReleaseComment(c.body) : null;
     return (
@@ -202,10 +209,11 @@ function claimQuestion({ task, comments, claim, holds, isEngine }) {
  *     stopped: boolean, truncated: boolean, unsupported: boolean, head: string | undefined,
  *     floor: number, nowMs: number, policy: string, records: string[],
  *     statuses: object | undefined, engine: { name: string, identity: string } },
- *   comments: object[], claims: object[], isEngine: (login: string) => boolean }} input
+ *   comments: object[], rawComments?: object[], claims: object[],
+ *   isEngine: (login: string) => boolean }} input
  *   `comments` are voided already and `claims` are the engine's own from them.
  */
-export function evidenceQuestion({ task, comments, claims, isEngine }) {
+export function evidenceQuestion({ task, comments, rawComments = comments, claims, isEngine }) {
   if (!task.open || !["absent", "private", "confidential"].includes(task.policy)) return null;
   const confidential = task.policy === "confidential";
   const floor = Math.max(
@@ -219,7 +227,8 @@ export function evidenceQuestion({ task, comments, claims, isEngine }) {
     task.paused ||
     task.stopped ||
     standingHolds(holds, { head: task.head, paused: task.paused }).length > 0;
-  const asked = judged && claimQuestion({ task, comments, claim: judged, holds, isEngine });
+  const asked =
+    judged && claimQuestion({ task, comments, rawComments, claim: judged, holds, isEngine });
   const others =
     !halted &&
     task.state === "checking" &&

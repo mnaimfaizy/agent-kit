@@ -8,12 +8,16 @@ import { STATES } from "../cli/src/factory/sweep/states.mjs";
 const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 const NOT_FOUND = { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
 export const REPOSITORY_ID = 515151;
+/** The writes of the engine's sweep that need no answer of their own. */
+const KNOWN_WRITES = /(?:-X|--method) (?:POST|PATCH|PUT|DELETE)\b| -[fF] /;
 
 /** A runner that plays GitHub for one task in `checking` with the given Claim comment. */
 export function githubWith(body, { contents = () => NOT_FOUND, id = REPOSITORY_ID } = {}) {
   /** The control issue's comments: the engine writes its lease there and reads it back. */
   const control = new Map();
-  return (cmd, args) => {
+  /** The calls that no line below knows, as one string each. */
+  const unknown = [];
+  const runner = (cmd, args) => {
     if (cmd !== "gh") return { status: null, stdout: "", stderr: `${cmd}: ENOENT` };
     const joined = args.join(" ");
     if (joined === "api -i user") {
@@ -91,11 +95,19 @@ export function githubWith(body, { contents = () => NOT_FOUND, id = REPOSITORY_I
       return ok(JSON.stringify({ data: { repository } }));
     }
     if (joined.includes("actions/variables/AGENT_KIT_FACTORY_ENABLED")) return ok("true\n");
-    if (joined.includes("contents/")) return contents(args.at(-1));
+    if (/contents\/|git\/blobs\//.test(joined)) return contents(args.at(-1));
     if (joined.includes("--jq .default_branch")) return ok("main\n");
     if (joined.includes("--jq {default_branch, id}")) {
       return ok(JSON.stringify({ default_branch: "main", id }));
     }
+    // The two reads that an empty object answers: one comment by its id, which is
+    // the read back of a write, and the variable of the Daily cap.
+    if (/issues\/comments\/\d+$|actions\/variables\/AGENT_KIT_FACTORY_DAILY_TOKENS$/.test(joined))
+      return ok("{}");
+    if (KNOWN_WRITES.test(joined)) return ok("{}");
+    unknown.push(joined);
     return ok("{}");
   };
+  runner.unknown = unknown;
+  return runner;
 }

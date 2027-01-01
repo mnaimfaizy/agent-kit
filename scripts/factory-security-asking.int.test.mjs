@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 
 import { refusalDescription } from "../cli/src/factory/checks/refusal.mjs";
 import { SECURITY_CONTEXT } from "../cli/src/factory/checks/security.mjs";
+import { renderReleaseComment } from "../cli/src/factory/claims/release.mjs";
 import { renderRevert } from "../cli/src/factory/labels/revert.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
 import {
@@ -357,6 +358,86 @@ describe("a Claim of the other engine beside the engine's own result", () => {
   });
 });
 
+describe("which own Claim stands beside the other engine's", () => {
+  const ANSWERS = { 7: { looked: true, writers: ["owner"] } };
+  const old = () => [otherClaim("2026-12-02T07:00:00Z")];
+  const held = (comments, statuses = {}) => {
+    const read = readOf({ comments: [...comments, ...old()] });
+    read.statuses = statuses;
+    return run(read, confidential(ANSWERS)).actions;
+  };
+  const isUnattributed = (actions) =>
+    JSON.stringify(actions).includes("kind=unattributed claim=o1");
+
+  it("is the one on the current head, also when a newer one is on another", () => {
+    const statuses = {
+      [HEAD]: [
+        {
+          context: SECURITY_CONTEXT,
+          state: "success",
+          description: "passed",
+          creator: BOT,
+          createdAt: "2026-12-02T09:10:00Z",
+          targetUrl: "https://example.invalid/r#s2",
+        },
+        { context: "factory/qa", state: "success", description: "passed", creator: BOT },
+      ],
+    };
+    const claims = [releasedClaim(2, "done"), releasedClaim(3, "stopped", "c".repeat(40))];
+    const got = held(claims, statuses);
+    assert.equal(isUnattributed(got), false);
+    assert.ok(!got.some((a) => a.type === "claim" && a.claim.stage === "security"));
+    assert.ok(
+      got.some((a) => a.type === "set-state"),
+      JSON.stringify(got),
+    );
+  });
+
+  for (const reason of ["paused", "stopped", "question"]) {
+    it(`does not keep the overdue hold away once it was ended: ${reason}`, () => {
+      assert.equal(isUnattributed(held([releasedClaim(2, reason)])), true);
+    });
+  }
+});
+
+describe("a release comment that another account edited", () => {
+  it("is asked about before the Usage hold that it brings", () => {
+    const release = {
+      id: 3,
+      author: BOT,
+      editor: "stranger",
+      createdAt: "2026-12-02T09:30:00Z",
+      body: renderReleaseComment({
+        claim: "s2",
+        stage: "security",
+        attempt: 1,
+        outcome: "done",
+        tokens: 5,
+      }),
+    };
+    const got = run(readOf({ comments: [securityClaim(2), release] }), confidential(undefined));
+    assert.ok(JSON.stringify(got.actions).includes("kind=usage claim=s2"));
+    assert.ok(got.asks.some((a) => a.claim?.claim === "s2"));
+  });
+});
+
+describe("a writer's pause on the Orchestrate engine", () => {
+  it("is not the engine's, though the login is the same", () => {
+    const issue = {
+      labels: ["factory:checking", "factory:paused"],
+      timeline: [
+        { kind: "labeled", label: "factory:paused", actor: BOT, at: "2026-12-02T09:00:00Z" },
+      ],
+    };
+    const byEngine = (writers) => {
+      const read = readOf({ comments: [securityClaim(2)], issue });
+      read.writers = writers;
+      return run(read, confidential(undefined)).asks[0].task.pausedByEngine;
+    };
+    assert.deepEqual([byEngine(["owner"]), byEngine([BOT])], [true, false]);
+  });
+});
+
 describe("one failed look", () => {
   it("is not said again by the core", () => {
     const failed = run(readOf(), confidential({ 7: { looked: true, failed: true } }));
@@ -364,6 +445,8 @@ describe("one failed look", () => {
     const claims = { comments: [otherClaim()] };
     const unknown = run(readOf(claims), confidential({ 7: { looked: true, writers: null } }));
     assert.deepEqual([unknown.starts, unknown.codes], [["qa"], []]);
+    const both = run(readOf(claims), confidential({ 7: { looked: true, failed: true } }));
+    assert.deepEqual([both.starts, both.codes], [["qa"], []]);
   });
 });
 
@@ -485,7 +568,11 @@ describe("a whole sweep", () => {
     );
     const written = got.standIn.calls
       .map((args) => parseCall(args))
-      .filter((call) => call.method !== "GET" && call.path !== "graphql");
+      .filter((call) =>
+        call.path === "graphql"
+          ? /^\s*mutation\b/.test(String(call.fields.query).replace(/^query=/, ""))
+          : call.method !== "GET",
+      );
     assert.deepEqual(written, []);
   });
 

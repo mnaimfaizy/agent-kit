@@ -4,7 +4,7 @@
 // exit code, so that a list recorded earlier can be compared with today's.
 
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -90,9 +90,15 @@ export async function engineRunOf(policy) {
         fileAnswer({ main: POLICIES[policy] ? { [POLICY_AT]: POLICIES[policy] } : {} }, target),
     },
   );
+  const unknown = [];
   const logged = (cmd, args, opts) => {
-    log.push(plain(["request", cmd, args]));
-    return runner(cmd, args, opts);
+    // The text that goes in a file of `--input` is part of the request.
+    const file = args[args.indexOf("--input") + 1];
+    const sent = args.includes("--input") && file !== "-" ? readFileSync(file, "utf8") : null;
+    log.push(plain(["request", cmd, args, sent]));
+    const answer = runner(cmd, args, opts);
+    if (runner.unknown.length > unknown.length) unknown.push(plain(runner.unknown.at(-1)));
+    return answer;
   };
   logged.start = async () => ({ status: 0, aborted: false, stdout: Buffer.alloc(0), stderr: "" });
   const files = new Map();
@@ -125,7 +131,7 @@ export async function engineRunOf(policy) {
         },
       },
     });
-    return { log, exit, unknown: [] };
+    return { log, exit, unknown };
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

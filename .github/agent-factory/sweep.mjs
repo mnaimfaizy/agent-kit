@@ -16232,7 +16232,7 @@ function waitedOtherClaim(candidates, { engine, writers, nowMs }) {
 }
 
 /** What the function is asked for the judged Claim, or null when nothing depends on it. */
-function claimQuestion({ task, comments, claim, holds, isEngine }) {
+function claimQuestion({ task, comments, rawComments, claim, holds, isEngine }) {
   const body = comments.find((c) => c.id === claim.commentId)?.body;
   const inForce =
     task.policy === "confidential" ||
@@ -16247,8 +16247,15 @@ function claimQuestion({ task, comments, claim, holds, isEngine }) {
   const live = claim.released === undefined;
   const refused = checkRefusal(status, claim) !== null;
   // A release comment that will put a hold on a live Claim in this sweep.
+  // The raw comments: an edited release is what brings that hold.
   const spent =
-    unknownSpending({ claims: [claim], comments, isEngine, nowMs: task.nowMs, floor: 0 }) !== null;
+    unknownSpending({
+      claims: [claim],
+      comments: rawComments,
+      isEngine,
+      nowMs: task.nowMs,
+      floor: 0,
+    }) !== null;
   const limited = comments.some((c) => {
     const release = isEngine(c.author) ? parseReleaseComment(c.body) : null;
     return (
@@ -16300,10 +16307,11 @@ function claimQuestion({ task, comments, claim, holds, isEngine }) {
  *     stopped: boolean, truncated: boolean, unsupported: boolean, head: string | undefined,
  *     floor: number, nowMs: number, policy: string, records: string[],
  *     statuses: object | undefined, engine: { name: string, identity: string } },
- *   comments: object[], claims: object[], isEngine: (login: string) => boolean }} input
+ *   comments: object[], rawComments?: object[], claims: object[],
+ *   isEngine: (login: string) => boolean }} input
  *   `comments` are voided already and `claims` are the engine's own from them.
  */
-function evidenceQuestion({ task, comments, claims, isEngine }) {
+function evidenceQuestion({ task, comments, rawComments = comments, claims, isEngine }) {
   if (!task.open || !["absent", "private", "confidential"].includes(task.policy)) return null;
   const confidential = task.policy === "confidential";
   const floor = Math.max(
@@ -16317,7 +16325,8 @@ function evidenceQuestion({ task, comments, claims, isEngine }) {
     task.paused ||
     task.stopped ||
     standingHolds(holds, { head: task.head, paused: task.paused }).length > 0;
-  const asked = judged && claimQuestion({ task, comments, claim: judged, holds, isEngine });
+  const asked =
+    judged && claimQuestion({ task, comments, rawComments, claim: judged, holds, isEngine });
   const others =
     !halted &&
     task.state === "checking" &&
@@ -19846,6 +19855,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       const question = evidenceQuestion({
         task: facts,
         comments: issue.comments ?? [],
+        rawComments: source.comments ?? [],
         claims: releasedBy(reconciled, claimsRead),
         isEngine,
       });
@@ -21632,8 +21642,16 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         });
         // The other Claim holds the task only where the engine has no judged Claim of its own
         // on this head; beside one, it does no more than keep a new audit from starting.
-        const ownJudged = judged && (!recordedHead || recordedHead === pull.head);
-        if (waited.overdue && !ownJudged && asking.policy !== "unreadable") {
+        const ownJudged = judgedSecurityClaim({
+          claims: claims.filter((c) => !(madeBy && Number(c.commentId) < madeBy.commentId)),
+          comments: issue.comments,
+          holds: holdRecords,
+          floor: restartFloor,
+          head: pull.head,
+        });
+        // A Claim that was ended on purpose has no result, so it holds nothing back.
+        const ownStands = ownJudged && !ENDED_REASONS.includes(ownJudged.released);
+        if (waited.overdue && !ownStands && asking.policy !== "unreadable") {
           const hold = { kind: "unattributed", claim: waited.claim.claim, head: pull.head };
           actions.push(...holdActions([hold], pull));
           running -= 1;
@@ -21643,7 +21661,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         if (otherWaits) {
           if (!ownJudged) checkOf.security = null;
           // Where write access could not be read, the shell has said so already.
-          if (answer?.writers !== null) {
+          if (answer?.writers !== null && !answer?.failed) {
             actions.push({
               type: "notice",
               issue: issue.number,
@@ -22529,7 +22547,12 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       state,
       open: rawIssue.state !== "CLOSED" && state !== "merged",
       paused,
-      pausedByEngine: move?.kind === "labeled" && isEngine(move.actor),
+      // An engine that runs as a person has that login, which label reconciliation
+      // judges as a writer's.
+      pausedByEngine:
+        move?.kind === "labeled" &&
+        isEngine(move.actor) &&
+        !(read.writers ?? []).some((w) => w.toLowerCase() === move.actor.toLowerCase()),
       stopped:
         !["needs-decision", "merged"].includes(state) &&
         readStop(issue.comments, { isEngine, writers: issue.writers }) !== null,
@@ -22909,6 +22932,27 @@ function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evidence, ho
       const records = new Set(capability.records);
       const reads = createEvidenceReads({ gh, wait }, slug);
       const commentsOf = new Map((read.issues ?? []).map((i) => [i.number, i.comments]));
+      /** By login: whether it may write, or null when that could not be read. */
+      const mayWrite = new Map();
+      const writersAmong = (logins) => {
+        const unasked = logins.filter((login) => !mayWrite.has(evidenceName(login)));
+        if (unasked.length) {
+          let found = null;
+          try {
+            found = new Set(tracker.readWriters(unasked).map(evidenceName));
+          } catch {
+            // Kept as not read, so the same login is not asked about again.
+          }
+          for (const login of unasked) {
+            const name = evidenceName(login);
+            mayWrite.set(name, found && found.has(name));
+          }
+        }
+        if (logins.some((login) => mayWrite.get(evidenceName(login)) === null)) {
+          throw new Error("write access could not be read");
+        }
+        return logins.filter((login) => mayWrite.get(evidenceName(login)));
+      };
       const once = host && readingSettingsOnce(host);
       let known;
       const repository = () => {
@@ -22967,18 +23011,18 @@ function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evidence, ho
             log(`notice #${issue}: ${READ_LINES.comments}`);
             return { ...answer, failed: true };
           }
-          const merged = applyVoid(
-            {
-              comments: withSecurityComments(commentsOf.get(issue), answer.comments, isEngine)
-                .comments,
-            },
+          const raw = withSecurityComments(
+            commentsOf.get(issue),
+            answer.comments,
             isEngine,
           ).comments;
+          const merged = applyVoid({ comments: raw }, isEngine).comments;
           const claims = claimsOf({ comments: merged }, engine);
           for (const one of recordedOf(claims)) records.add(one);
           const again = evidenceQuestion({
             task: { ...task, records: [...records] },
             comments: merged,
+            rawComments: raw,
             claims,
             isEngine,
           });
@@ -22987,7 +23031,7 @@ function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evidence, ho
         }
         if (asked.length) {
           try {
-            answer.writers = tracker.readWriters(asked);
+            answer.writers = writersAmong(asked);
           } catch {
             log(`notice #${issue}: ${READ_LINES.writers}`);
             answer.writers = null;

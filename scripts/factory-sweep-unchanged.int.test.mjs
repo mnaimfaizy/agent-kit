@@ -37,8 +37,12 @@ describe("without a confidential reporting policy nothing differs", () => {
   });
 
   it("through `factory run`, where the engine wires its host", async () => {
-    const got = [digestOf(await engineRunOf("absent")), digestOf(await engineRunOf("private"))];
-    assert.deepEqual(got, RECORDED[ENGINE_RUN].run);
+    const runs = [await engineRunOf("absent"), await engineRunOf("private")];
+    assert.deepEqual(
+      runs.flatMap((run) => run.unknown),
+      [],
+    );
+    assert.deepEqual(runs.map(digestOf), RECORDED[ENGINE_RUN].run);
   });
 
   for (const route of ROUTES) {
