@@ -122,16 +122,15 @@ export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evide
       const mayWrite = new Map();
       const writersAmong = (logins) => {
         const unasked = logins.filter((login) => !mayWrite.has(evidenceName(login)));
-        if (unasked.length) {
-          let found = null;
+        // Each login by itself, so that one that fails spoils no other.
+        for (const login of unasked) {
+          const name = evidenceName(login);
+          if (mayWrite.has(name)) continue;
           try {
-            found = new Set(tracker.readWriters(unasked).map(evidenceName));
+            mayWrite.set(name, tracker.readWriters([login]).map(evidenceName).includes(name));
           } catch {
             // Kept as not read, so the same login is not asked about again.
-          }
-          for (const login of unasked) {
-            const name = evidenceName(login);
-            mayWrite.set(name, found && found.has(name));
+            mayWrite.set(name, null);
           }
         }
         if (logins.some((login) => mayWrite.get(evidenceName(login)) === null)) {
@@ -201,7 +200,8 @@ export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evide
       const readCarried = (answer, { issue, task }, comments, sources) => {
         let from;
         try {
-          from = carriedHead(tracker.readComments(task.pull), isEngine, task.head);
+          const onPull = tracker.readIssueComments(task.pull, "pullRequest");
+          from = carriedHead(onPull, isEngine, task.head);
         } catch {
           log(`notice #${issue}: ${READ_LINES.gate}`);
           answer.failed = true;

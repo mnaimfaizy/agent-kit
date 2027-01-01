@@ -628,6 +628,23 @@ test("a Claim that expires under a confidential policy ends as any other", () =>
   ]) {
     const r = sweep({ delivery, issues: [issue] });
     assert.deepEqual(records(r), holds, delivery);
+    // The printed lines differ by the evidence's line and by one comment for each hold.
+    const comment = "done: comment #7";
+    const [before, after] = [
+      asPrivate.lines.slice(0, asPrivate.lines.indexOf(comment)),
+      asPrivate.lines.slice(asPrivate.lines.lastIndexOf(comment) + 1, -1),
+    ];
+    assert.deepEqual(
+      r.lines,
+      [
+        ...(delivery === "confidential" ? ["security evidence: issue #7: claim-lines"] : []),
+        ...before,
+        ...holds.map(() => comment),
+        ...after,
+        `factory sweep: ${holds.length + 3} actions, 0 failed`,
+      ],
+      delivery,
+    );
     assert.deepEqual(others(r), others(asPrivate), delivery);
   }
 });

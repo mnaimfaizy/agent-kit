@@ -165,7 +165,7 @@ export function createGithubTracker({ gh, repo }) {
   const issuePath = (n) => `repos/${repo}/issues/${Number(n)}`;
 
   /** Every comment of an issue by cursor, 100 a page, up to `most` pages; anything less throws. */
-  const everyComment = (number, what, most) => {
+  const everyComment = (number, what, most, on = "issue") => {
     const nodes = [];
     let after = null;
     for (let page = 0; ; page += 1) {
@@ -178,7 +178,7 @@ export function createGithubTracker({ gh, repo }) {
         "api",
         "graphql",
         "-f",
-        `query=query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { issue(number: $number) { comments(first: ${TRACKER_PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { databaseId author { login } editor { login } body createdAt } } } } }`,
+        `query=query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { ${on}(number: $number) { comments(first: ${TRACKER_PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { databaseId author { login } editor { login } body createdAt } } } } }`,
         "-f",
         `owner=${owner}`,
         "-f",
@@ -187,7 +187,7 @@ export function createGithubTracker({ gh, repo }) {
         `number=${Number(number)}`,
         ...(after === null ? [] : ["-f", `after=${after}`]),
       ]);
-      const comments = data?.data?.repository?.issue?.comments;
+      const comments = data?.data?.repository?.[on]?.comments;
       if (!Array.isArray(comments?.nodes)) throw new Error(`${what}'s comments could not be read`);
       nodes.push(...comments.nodes);
       if (typeof comments.pageInfo?.hasNextPage !== "boolean") {
@@ -468,8 +468,8 @@ export function createGithubTracker({ gh, repo }) {
      * All comments of one issue, oldest first, each with who last edited it:
      * `[{ id, author, editor, body, createdAt }]`. A failed or truncated read throws.
      */
-    readIssueComments(issue) {
-      return everyComment(Number(issue), `issue #${Number(issue)}`, CONTROL_MAX_PAGES);
+    readIssueComments(issue, on = "issue") {
+      return everyComment(Number(issue), `${on} #${Number(issue)}`, CONTROL_MAX_PAGES, on);
     },
 
     /**

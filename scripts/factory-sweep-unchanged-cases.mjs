@@ -53,7 +53,7 @@ const EXTRA = Object.freeze({
 export const caseNames = () => [...readdirSync(FIXTURES).sort(), ...Object.keys(EXTRA)];
 
 /** An Orchestrate computer that holds no record and runs nothing: nothing of it may be read. */
-const HOST_WITHOUT_RECORDS = Object.freeze({
+export const HOST_WITHOUT_RECORDS = Object.freeze({
   read: () => {
     throw new Error("no record is read");
   },
@@ -71,7 +71,8 @@ const HOST_WITHOUT_RECORDS = Object.freeze({
  */
 export async function engineRunOf(policy) {
   const home = mkdtempSync(join(tmpdir(), "unchanged-run-"));
-  const plain = (value) => JSON.parse(JSON.stringify(value).replaceAll(/\/tmp\/[^" ]+/g, "<temp>"));
+  const plain = (value) =>
+    JSON.parse(JSON.stringify(value).replaceAll(new RegExp(`${tmpdir()}/[^" ]+`, "g"), "<temp>"));
   const log = [];
   const runner = githubWith(
     renderSecurityClaimComment(

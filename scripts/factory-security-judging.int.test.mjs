@@ -3,9 +3,11 @@
 // else. The core is given made-up answers, and nothing reaches a network.
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import { refusalDescription } from "../cli/src/factory/checks/refusal.mjs";
 import { SECURITY_CONTEXT } from "../cli/src/factory/checks/security.mjs";
 import { renderReleaseComment } from "../cli/src/factory/claims/release.mjs";
 import { evidenceReadsOf } from "../cli/src/factory/sweep/evidence-reads.mjs";
@@ -14,7 +16,12 @@ import {
   renderSecurityClaimComment,
   withClaimBase,
 } from "../cli/src/factory/sweep/security-hold.mjs";
-import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
+import { noteMarker, renderClaimComment } from "../cli/src/factory/sweep/markers.mjs";
+import { refusalReason } from "../cli/src/factory/sweep/refusal-pause.mjs";
+import { liveClaimsOf, sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
+import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
+import { createGithubTracker } from "../cli/src/factory/tracker/github.mjs";
+import { createStandIn, parseCall, stateOfFixture } from "./factory-github-stand-in.mjs";
 
 const BOT = "github-actions[bot]";
 const HEAD = "a".repeat(40);
@@ -220,14 +227,31 @@ for (const engine of ["workflow", "orchestrate"]) {
     }
 
     it("writes one request when a person must decide on the last Attempt", () => {
-      const spent = [3, 4].map((id) => claim({ id, released: "failed", head: OTHER_HEAD }));
+      // Two builds of the three have failed, so this result is the last Attempt.
+      const spent = [3, 4].map((id) => ({
+        id,
+        author: BOT,
+        createdAt: "2026-12-02T08:00:00Z",
+        body: renderClaimComment({
+          engine,
+          claim: `b${id}`,
+          stage: "build",
+          attempt: id - 2,
+          run: "900",
+          expires: "2026-12-02T09:00:00Z",
+          released: "failed",
+        }),
+      }));
+      const [pull] = FIXTURE.read.issues[0].pulls;
       const got = run({
         engine,
+        issue: { pulls: [{ ...pull, branch: "factory/7/attempt-2" }] },
         comments: [...spent, claim({ id: 5 })],
         claim: "s5",
         evidence: judged({ result: "held" }),
       });
       assert.equal(got.requests.length, 1);
+      assert.match(got.requests[0].body, /decision-context v=1 plan=\d+ kinds=security /);
       assert.deepEqual(got.moves, ["needs-decision"]);
     });
 
@@ -353,7 +377,7 @@ describe("a head that the gate's comment shows as carried", () => {
     };
     const made = {
       repository: () => ({ id: 1, defaultBranch: "main" }),
-      readComments: call("comments", [carried]),
+      readIssueComments: call("comments", [carried]),
       readCompare: call("compare", { aheadBy: 1, behindBy: 0, files: ["base.txt"] }),
       readPull: call("pull", { head: HEAD, files: ["own.txt"] }),
       ...tracker,
@@ -427,10 +451,21 @@ describe("a head that the gate's comment shows as carried", () => {
     ["a head no security Claim was on", [gate(`head=${HEAD} carried-from=${"d".repeat(40)}`)]],
   ]) {
     it(`judges nothing for ${what}`, () => {
-      const got = reads({ tracker: { readComments: () => comments } });
+      const got = reads({ tracker: { readIssueComments: () => comments } });
       assert.equal(got.answer.carried, undefined);
       assert.equal(got.answer.failed, undefined);
       assert.deepEqual(got.inputs, []);
+    });
+  }
+
+  for (const [what, edited] of [
+    ["its marker kept", { ...carried, editor: "stranger" }],
+    ["its marker taken away", { ...carried, body: "made up", editor: "stranger" }],
+  ]) {
+    it(`starts nothing when someone else edited the gate's comment, ${what}`, () => {
+      const got = reads({ tracker: { readIssueComments: () => [edited] } });
+      assert.deepEqual([got.answer.failed, got.answer.carried], [true, undefined]);
+      assert.deepEqual([got.inputs.length, got.lines.length], [0, 1]);
     });
   }
 
@@ -456,7 +491,7 @@ describe("a head that the gate's comment shows as carried", () => {
   };
 
   it("starts nothing when the gate's comment cannot be read", () => {
-    const got = reads({ tracker: { readComments: broken } });
+    const got = reads({ tracker: { readIssueComments: broken } });
     assert.equal(got.answer.failed, true);
     assert.equal(got.lines.length, 1);
   });
@@ -475,14 +510,15 @@ describe("a head that the gate's comment shows as carried", () => {
     ["holds what the evidence says", judged({ ...LOST, ...FOREIGN }), ["delivery", "unattributed"]],
     ["waits", WAIT, []],
     [
-      "starts no audit after a run that was ended on purpose",
+      "holds although the source was ended on purpose",
       judged({ ...LOST, ...FOREIGN, completed: false }),
-      null,
+      ["technical", "delivery", "unattributed"],
     ],
   ]) {
     it(`${what} for the carried Claim`, () => {
-      const claim =
-        holds === null ? claimOf("workflow", { released: "paused", head: OTHER_HEAD }) : old;
+      const claim = what.includes("ended on purpose")
+        ? claimOf("workflow", { released: "paused", head: OTHER_HEAD })
+        : old;
       const read = structuredClone(FIXTURE.read);
       read.issues[0].comments.push(claim);
       read.statuses = { [HEAD]: [QA, PASSED] };
@@ -505,8 +541,271 @@ describe("a head that the gate's comment shows as carried", () => {
       assert.deepEqual([of("start-stage"), of("set-state")], [[], []]);
       assert.deepEqual(
         of("comment").flatMap((a) => /kind=(\w+) /.exec(a.body)?.[1] ?? []),
-        holds ?? [],
+        holds,
       );
     });
   }
+});
+
+describe("no move on a status alone", () => {
+  const refused = (id, claim = "s2") => ({
+    id,
+    author: BOT,
+    body: noteMarker(refusalReason("security", claim)),
+  });
+  const claim = (given) => claimOf("workflow", given);
+  const ANSWERS = [
+    ["waits", WAIT],
+    ["was not reached", undefined],
+    ["says it is not attributed", judged(FOREIGN)],
+  ];
+
+  for (const [what, evidence] of ANSWERS) {
+    it(`takes no pass beside the engine's refusal comment when the answer ${what}`, () => {
+      for (const given of [
+        { comments: [claim(), refused(3)] },
+        {
+          comments: [claim({ released: "paused" }), refused(3), claim({ id: 4, head: OTHER_HEAD })],
+        },
+        { comments: [claim({ released: "done" }), refused(3)] },
+      ]) {
+        const got = run({ ...given, evidence, statuses: [PASSED] });
+        assert.deepEqual([got.moves, got.passes], [[], []]);
+      }
+    });
+  }
+
+  for (const [what, tokens, holds] of [
+    ["a known token total", 5, ["delivery"]],
+    ["no release comment", undefined, ["delivery", "usage"]],
+  ]) {
+    it(`lets the answer decide for an expired Claim with a refusal status and ${what}`, () => {
+      const status = says("error", refusalDescription("advisories-token"));
+      const old = claim({ expires: "2026-12-02T09:30:00Z" });
+      const release = {
+        id: 3,
+        author: BOT,
+        body: renderReleaseComment({
+          claim: "s2",
+          stage: "security",
+          attempt: 1,
+          outcome: "failed",
+          tokens: tokens ?? 5,
+        }),
+      };
+      const comments = tokens === undefined ? [old] : [old, release];
+      const got = run({ comments, statuses: [status], evidence: judged(LOST) });
+      assert.deepEqual([got.starts, got.holds.toSorted()], [[], holds]);
+    });
+  }
+
+  it("writes the request again when a Claim is newer than the last one", () => {
+    const first = run({ comments: [claim()], evidence: judged({ result: "held" }) });
+    const earlier = { id: 3, author: BOT, body: first.requests[0].body };
+    const got = run({
+      comments: [claim(), earlier, claim({ id: 5, head: OTHER_HEAD, released: "stopped" })],
+      evidence: judged({ result: "held" }),
+    });
+    assert.equal(got.requests.length, 1);
+    assert.doesNotMatch(first.requests[0].body, /advisory/i);
+  });
+
+  it("passes nothing by a status while the other engine is waited for and the own Claim ended", () => {
+    const other = { ...claimOf("orchestrate", { id: 50 }), author: "owner" };
+    const got = run({
+      policy: "private",
+      comments: [
+        claim({ released: "paused", third: false }),
+        claim({ id: 3, head: OTHER_HEAD, released: "done", third: false }),
+        other,
+      ],
+      statuses: [{ ...PASSED, targetUrl: undefined }],
+    });
+    assert.deepEqual(got.moves, []);
+  });
+});
+
+describe("the Orchestrate engine with more comments than one read holds", () => {
+  const overdue = claimOf("workflow", { id: 50, expires: "2026-12-02T07:00:00Z" });
+  const given = {
+    engine: "orchestrate",
+    comments: [overdue],
+    issue: { commentsTruncated: true },
+  };
+
+  it("reads the older comments before it holds for the other engine", () => {
+    const got = run(given);
+    assert.deepEqual(got.holds, []);
+    assert.ok(got.actions.some((a) => a.type === "ask-evidence" && a.older));
+  });
+});
+
+describe("the pull request's comments for a carried head", () => {
+  it("are read with their editors from the pull request", () => {
+    const calls = [];
+    const tracker = createGithubTracker({
+      repo: "o/r",
+      gh: (args) => {
+        calls.push(args.join(" "));
+        const comments = { pageInfo: { hasNextPage: false }, nodes: [] };
+        const data = { data: { repository: { pullRequest: { comments } } } };
+        return { status: 0, stdout: JSON.stringify(data), stderr: "" };
+      },
+    });
+    assert.deepEqual(tracker.readIssueComments(9, "pullRequest"), []);
+    assert.match(calls[0], /pullRequest\(number: \$number\)/);
+    assert.match(calls[0], /editor/);
+  });
+});
+
+describe("who has write access", () => {
+  it("is not spoiled for one login by another that cannot be read", () => {
+    const turn = (issue) =>
+      createHash("sha256")
+        .update(`${new Date(NOW).toISOString()}#${issue}`)
+        .digest("hex");
+    const [first, second] = [7, 8].sort((a, b) => turn(a).localeCompare(turn(b)));
+    const lines = [];
+    const shell = evidenceReadsOf({
+      policy: "confidential",
+      gh: () => assert.fail("no request"),
+      wait: () => {},
+      slug: "o/r",
+      tracker: {
+        readWriters: (logins) => {
+          if (logins.includes("bad")) throw new Error("made up");
+          return logins;
+        },
+      },
+      engine: { name: "workflow", identity: BOT },
+      evidence: () => assert.fail("no Claim is named"),
+      log: (line) => lines.push(line),
+    });
+    const ask = (issue, authors) => ({ issue, task: {}, claim: null, look: false, authors });
+    const { answers } = shell.answered(
+      { policy: "confidential", records: [] },
+      {
+        asks: [ask(first, ["good", "bad"]), ask(second, ["good"])],
+        read: { issues: [] },
+        now: NOW,
+      },
+    );
+    assert.equal(answers[first].writers, null);
+    assert.deepEqual(answers[second].writers, ["good"]);
+    assert.equal(lines.length, 1);
+  });
+});
+
+describe("the older comments' way to an edited release comment", () => {
+  it("asks about a Claim among them whose release comment another edited", () => {
+    const old = claimOf("workflow");
+    const release = {
+      id: 120,
+      author: BOT,
+      editor: "stranger",
+      body: renderReleaseComment({
+        claim: "s2",
+        stage: "security",
+        attempt: 1,
+        outcome: "failed",
+        tokens: 5,
+      }),
+    };
+    const read = structuredClone(FIXTURE.read);
+    read.issues[0].comments.push(release);
+    const shell = evidenceReadsOf({
+      policy: "confidential",
+      gh: () => assert.fail("no request"),
+      wait: () => {},
+      slug: "o/r",
+      tracker: {
+        repository: () => ({ id: 1, defaultBranch: "main" }),
+        readIssueComments: () => [old, ...read.issues[0].comments],
+      },
+      engine: { name: "workflow", identity: BOT },
+      evidence: () => WAIT,
+      log: () => {},
+    });
+    const task = {
+      number: 7,
+      state: "checking",
+      open: true,
+      paused: false,
+      pausedByEngine: false,
+      stopped: false,
+      truncated: true,
+      unsupported: true,
+      head: HEAD,
+      pull: 9,
+      floor: 0,
+      nowMs: NOW,
+      policy: "confidential",
+      records: [],
+      statuses: {},
+      engine: { name: "workflow", identity: BOT },
+    };
+    const ask = { issue: 7, task, claim: null, look: false, older: true, authors: [] };
+    const { answers } = shell.answered(
+      { policy: "confidential", records: [] },
+      { asks: [ask], read, now: NOW },
+    );
+    assert.equal(answers[7].claim, "s2");
+  });
+});
+
+describe("the pending check of a confidential audit", () => {
+  it("is overdue by its Claim's expiry, as the Claim", () => {
+    const pending = { ...says("pending", "running"), createdAt: "2026-12-02T08:00:00Z" };
+    const comment = claimOf("workflow", { expires: "2026-12-02T11:00:00Z" });
+    const read = structuredClone(FIXTURE.read);
+    read.issues[0].comments.push(comment);
+    read.statuses = { [HEAD]: [pending] };
+    const live = () =>
+      liveClaimsOf({ read, config: {}, now: NOW, engine: { name: "workflow", identity: BOT } });
+    assert.equal(live().checks[0].overdue, false);
+  });
+});
+
+describe("the pass, written through the tracker", () => {
+  it("names the context, the head, the state and the link, and is written once", () => {
+    const statuses = [says("failure", "no audit result")];
+    const sweepOnce = () => {
+      const read = structuredClone(FIXTURE.read);
+      read.issues[0].comments.push(claimOf("workflow"));
+      read.statuses = { [HEAD]: [...statuses] };
+      const standIn = createStandIn(stateOfFixture({ ...FIXTURE, read }));
+      const capability = { policy: "confidential", records: [] };
+      const answers = { 7: { looked: true, claim: "s2", evidence: judged({ result: "pass" }) } };
+      runSweep({
+        tracker: createGithubTracker({ gh: standIn.gh, repo: "o/r" }),
+        engine: { name: "workflow", identity: BOT, startStage: () => {}, cancelStage: () => {} },
+        config: {},
+        killSwitch: "true",
+        capabilities: {},
+        clock: () => NOW,
+        run: "1001",
+        nonce: () => "n1",
+        repo: "o/r",
+        evidenceReads: {
+          capability: () => capability,
+          answered: () => ({ ...capability, answers }),
+        },
+      });
+      return standIn.calls.map(parseCall).filter((c) => /\/statuses\//.test(c.path));
+    };
+    const [write, ...more] = sweepOnce().filter((c) => c.method === "POST");
+    assert.deepEqual(more, []);
+    assert.equal(write.path, `repos/o/r/statuses/${HEAD}`);
+    assert.deepEqual(write.fields, {
+      context: SECURITY_CONTEXT,
+      state: "success",
+      description: "passed",
+      target_url: "https://github.com/o/r/issues/7#s2",
+    });
+    statuses.unshift({ ...PASSED, createdAt: "2026-12-02T09:45:00Z" });
+    assert.deepEqual(
+      sweepOnce().filter((c) => c.method === "POST"),
+      [],
+    );
+  });
 });

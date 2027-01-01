@@ -18,8 +18,13 @@ export function githubWith(body, { contents = () => NOT_FOUND, id = REPOSITORY_I
   /** The calls that no line below knows, as one string each. */
   const unknown = [];
   const runner = (cmd, args) => {
-    if (cmd !== "gh") return { status: null, stdout: "", stderr: `${cmd}: ENOENT` };
     const joined = args.join(" ");
+    if (cmd !== "gh") {
+      // Named exception: a start looks for containers a scan left behind.
+      if (`${cmd} ${joined}` !== "docker ps -aq --filter label=agent-kit.deep-scan")
+        unknown.push(`${cmd} ${joined}`);
+      return { status: null, stdout: "", stderr: `${cmd}: ENOENT` };
+    }
     if (joined === "api -i user") {
       return ok(`HTTP/2.0 200 OK\r\n\r\n{"login":"dev-user"}`);
     }
@@ -36,6 +41,7 @@ export function githubWith(body, { contents = () => NOT_FOUND, id = REPOSITORY_I
       );
     }
     if (args[1] === "graphql" && joined.includes("issue(number:")) {
+      if (!args.includes("number=1")) unknown.push(joined);
       return ok(
         JSON.stringify({
           data: {
@@ -59,12 +65,14 @@ export function githubWith(body, { contents = () => NOT_FOUND, id = REPOSITORY_I
     }
     const input = args[args.indexOf("--input") + 1];
     if (args.includes("--input") && input !== "-") {
+      if (!args.some((a) => /issues\/(\d+\/comments|comments\/\d+)$/.test(a))) unknown.push(joined);
       const edited = args.find((a) => /issues\/comments\/\d+$/.test(a));
       const id = edited ? Number(edited.split("/").at(-1)) : 500 + control.size;
       control.set(id, JSON.parse(readFileSync(input, "utf8")).body);
       return ok(JSON.stringify({ id, html_url: "u" }));
     }
     if (args[1] === "graphql") {
+      if (!joined.includes("closedByPullRequestsReferences")) unknown.push(joined);
       const comment = {
         databaseId: 2,
         author: { login: "dev-user" },

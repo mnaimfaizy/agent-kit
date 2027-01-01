@@ -393,13 +393,18 @@ describe("which own Claim stands beside the other engine's", () => {
       result: "pass",
       reason: "made-up",
     };
-    const got = held(claims, statuses, { claim: "s2", evidence: passed });
-    assert.equal(isUnattributed(got), false);
-    assert.ok(!got.some((a) => a.type === "claim" && a.claim.stage === "security"));
-    assert.ok(
-      got.some((a) => a.type === "set-state"),
-      JSON.stringify(got),
-    );
+    for (const [result, expected] of [
+      ["pass", "set-state"],
+      ["held", "post-decision-request"],
+    ]) {
+      const got = held(claims, statuses, { claim: "s2", evidence: { ...passed, result } });
+      assert.equal(isUnattributed(got), false);
+      assert.ok(!got.some((a) => a.type === "claim" && a.claim.stage === "security"));
+      assert.ok(
+        got.some((a) => a.type === expected),
+        JSON.stringify(got),
+      );
+    }
   });
 
   for (const reason of ["paused", "stopped", "question"]) {

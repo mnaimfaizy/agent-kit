@@ -160,9 +160,16 @@ export function carrySources({ task, comments, claims, isEngine }) {
   });
 }
 
-/** The head that the engine's gate comment shows `head` as carried from, or null. */
+/**
+ * The head that the engine's gate comment shows `head` as carried from, or null. Throws when
+ * someone else edited the comment, or a newer one of the engine's that may have been it.
+ */
 export function carriedHead(comments, isEngine, head) {
-  const mine = (comments ?? []).findLast((c) => isEngine(c.author) && parseGateComment(c.body));
+  const edited = (c) => Boolean(c.editor) && evidenceLogin(c.editor) !== evidenceLogin(c.author);
+  const mine = (comments ?? []).findLast(
+    (c) => isEngine(c.author) && (parseGateComment(c.body) || edited(c)),
+  );
+  if (mine && edited(mine)) throw new Error("the gate comment was edited");
   const marker = mine ? parseGateComment(mine.body) : null;
   return marker?.head === head ? marker.carriedFrom : null;
 }
@@ -288,10 +295,28 @@ export function evidenceQuestion({ task, comments, rawComments = comments, claim
         })
       : [];
   const look = !halted && (Boolean(asked?.startFollows) || others.length > 0);
+  // The Orchestrate engine holds for an overdue Claim of the other engine, but not before it
+  // has read every comment.
+  const holdsOther =
+    !halted &&
+    task.state === "checking" &&
+    task.head !== undefined &&
+    task.engine.name === "orchestrate" &&
+    waitedOtherClaim(
+      otherEngineClaims({
+        comments,
+        engine: task.engine,
+        head: task.head,
+        holds,
+        floor,
+        confidential,
+      }),
+      { engine: task.engine, nowMs: task.nowMs },
+    ).overdue;
   const older =
     confidential &&
     task.truncated &&
-    (look || (task.paused && task.pausedByEngine && task.unsupported));
+    (look || holdsOther || (task.paused && task.pausedByEngine && task.unsupported));
   if (!asked && !look && !older) return null;
   return {
     claim: asked?.claim ?? null,

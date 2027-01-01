@@ -22,6 +22,9 @@ const RECORDED = JSON.parse(
   ),
 );
 
+/** What every route prints when it reads the policy as one that cannot be read. */
+const UNREADABLE_LINE = /reporting policy[^"]{0,80}could not be read/;
+
 describe("without a confidential reporting policy nothing differs", () => {
   it("has a recording for every fixture, and none for a case that is gone", () => {
     assert.deepEqual([...caseNames(), ENGINE_RUN].sort(), Object.keys(RECORDED).sort());
@@ -34,6 +37,18 @@ describe("without a confidential reporting policy nothing differs", () => {
       ),
     );
     assert.deepEqual([...new Set(unknown)], []);
+  });
+
+  it("reads every policy as absent or private, never as one that cannot be read", async () => {
+    const logs = caseNames().flatMap((label) =>
+      ROUTES.flatMap((route) =>
+        ["absent", "private"].map((policy) => JSON.stringify(sweepOf(label, route, policy).log)),
+      ),
+    );
+    for (const policy of ["absent", "private"]) {
+      logs.push(JSON.stringify((await engineRunOf(policy)).log));
+    }
+    assert.equal(logs.filter((log) => UNREADABLE_LINE.test(log)).length, 0);
   });
 
   it("through `factory run`, where the engine wires its host", async () => {

@@ -2434,7 +2434,7 @@ function createGithubTracker({ gh, repo }) {
   const issuePath = (n) => `repos/${repo}/issues/${Number(n)}`;
 
   /** Every comment of an issue by cursor, 100 a page, up to `most` pages; anything less throws. */
-  const everyComment = (number, what, most) => {
+  const everyComment = (number, what, most, on = "issue") => {
     const nodes = [];
     let after = null;
     for (let page = 0; ; page += 1) {
@@ -2447,7 +2447,7 @@ function createGithubTracker({ gh, repo }) {
         "api",
         "graphql",
         "-f",
-        `query=query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { issue(number: $number) { comments(first: ${TRACKER_PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { databaseId author { login } editor { login } body createdAt } } } } }`,
+        `query=query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { ${on}(number: $number) { comments(first: ${TRACKER_PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { databaseId author { login } editor { login } body createdAt } } } } }`,
         "-f",
         `owner=${owner}`,
         "-f",
@@ -2456,7 +2456,7 @@ function createGithubTracker({ gh, repo }) {
         `number=${Number(number)}`,
         ...(after === null ? [] : ["-f", `after=${after}`]),
       ]);
-      const comments = data?.data?.repository?.issue?.comments;
+      const comments = data?.data?.repository?.[on]?.comments;
       if (!Array.isArray(comments?.nodes)) throw new Error(`${what}'s comments could not be read`);
       nodes.push(...comments.nodes);
       if (typeof comments.pageInfo?.hasNextPage !== "boolean") {
@@ -2737,8 +2737,8 @@ function createGithubTracker({ gh, repo }) {
      * All comments of one issue, oldest first, each with who last edited it:
      * `[{ id, author, editor, body, createdAt }]`. A failed or truncated read throws.
      */
-    readIssueComments(issue) {
-      return everyComment(Number(issue), `issue #${Number(issue)}`, CONTROL_MAX_PAGES);
+    readIssueComments(issue, on = "issue") {
+      return everyComment(Number(issue), `${on} #${Number(issue)}`, CONTROL_MAX_PAGES, on);
     },
 
     /**
@@ -16262,9 +16262,16 @@ function carrySources({ task, comments, claims, isEngine }) {
   });
 }
 
-/** The head that the engine's gate comment shows `head` as carried from, or null. */
+/**
+ * The head that the engine's gate comment shows `head` as carried from, or null. Throws when
+ * someone else edited the comment, or a newer one of the engine's that may have been it.
+ */
 function carriedHead(comments, isEngine, head) {
-  const mine = (comments ?? []).findLast((c) => isEngine(c.author) && parseGateComment(c.body));
+  const edited = (c) => Boolean(c.editor) && evidenceLogin(c.editor) !== evidenceLogin(c.author);
+  const mine = (comments ?? []).findLast(
+    (c) => isEngine(c.author) && (parseGateComment(c.body) || edited(c)),
+  );
+  if (mine && edited(mine)) throw new Error("the gate comment was edited");
   const marker = mine ? parseGateComment(mine.body) : null;
   return marker?.head === head ? marker.carriedFrom : null;
 }
@@ -16390,10 +16397,28 @@ function evidenceQuestion({ task, comments, rawComments = comments, claims, isEn
         })
       : [];
   const look = !halted && (Boolean(asked?.startFollows) || others.length > 0);
+  // The Orchestrate engine holds for an overdue Claim of the other engine, but not before it
+  // has read every comment.
+  const holdsOther =
+    !halted &&
+    task.state === "checking" &&
+    task.head !== undefined &&
+    task.engine.name === "orchestrate" &&
+    waitedOtherClaim(
+      otherEngineClaims({
+        comments,
+        engine: task.engine,
+        head: task.head,
+        holds,
+        floor,
+        confidential,
+      }),
+      { engine: task.engine, nowMs: task.nowMs },
+    ).overdue;
   const older =
     confidential &&
     task.truncated &&
-    (look || (task.paused && task.pausedByEngine && task.unsupported));
+    (look || holdsOther || (task.paused && task.pausedByEngine && task.unsupported));
   if (!asked && !look && !older) return null;
   return {
     claim: asked?.claim ?? null,
@@ -18729,8 +18754,8 @@ const securityDeliveredRequest = ({ attempt, plan, pull }) =>
           "Yes: the task is queued again and the plan Stage runs again.",
           "No: I will deal with the pull request myself, or withdraw the task.",
         ],
-        recommendation: "2, after you have read the report in the private draft advisory.",
-        evidence: "The report, which only the private draft advisory holds.",
+        recommendation: "2, after you have read the delivered report.",
+        evidence: "The delivered report.",
       },
     ],
   });
@@ -19212,6 +19237,14 @@ function liveClaimsOf({ read, config, engine, now }) {
   const checks = [];
   const overdueSince = (since, stage, view) =>
     Number.isFinite(since) && nowMs - since > stageMinutes(cfg, stage, view, isEngine) * 60_000;
+  /** A confidential audit has its Claim's own, longer time. */
+  const pendingOverdue = (view, all, stage, check) => {
+    const claim = all.findLast((c) => c.stage === stage && isUnreleased(c));
+    const body = view.comments?.find((c) => c.id === claim?.commentId)?.body;
+    return stage === "security" && parseClaimBase(body) !== undefined
+      ? nowMs > Date.parse(claim.expires)
+      : overdueSince(Date.parse(check.createdAt), stage, view);
+  };
   for (const raw of eligibleIssues(read, engine)) {
     const view = applyVoid(raw, isEngine);
     const all = claimsOf(view, engine);
@@ -19247,7 +19280,7 @@ function liveClaimsOf({ read, config, engine, now }) {
         stage,
         head: pull.head,
         pendingSince: check.createdAt ?? null,
-        overdue: overdueSince(Date.parse(check.createdAt), stage, view),
+        overdue: pendingOverdue(view, all, stage, check),
       });
     }
   }
@@ -20100,7 +20133,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       const besideUsage = () => {
         if (unknown !== newest || !unknown) return [];
         const status = newestSecurityStatus(read.statuses?.[runHead], isEngine);
-        if (checkRefusal(status, unknown)) return [];
+        // In force, a refusal status on an expired Claim says nothing: the answer decides.
+        if (checkRefusal(status, unknown) && !evidenceInForce(issue, unknown)) return [];
         const qaFailed =
           engineStageCheck(read.statuses?.[runHead], QA_CONTEXT, isEngine)?.state === "failure";
         const run = securityExecution({ claim: unknown, status, nowMs });
@@ -21732,22 +21766,27 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           status: newestSecurityStatus(statuses, isEngine),
           nowMs,
         }).check;
-      // A refusal is judged as a refusal: by its status while the Claim is live, and by the
-      // engine's comment once it was released for it.
+      // A refusal is judged as a refusal: by its status while the Claim is live and unexpired,
+      // and by the engine's comment once the Claim was ended for it. A carried head was
+      // never refused.
       const refusedOwn =
-        ownJudged &&
-        ((ownJudged.released === undefined && checkRefusal(security, ownJudged)) ||
-          (issue.comments ?? []).some(
-            (c) =>
-              isEngine(c.author) && hasNote(c.body, refusalReason("security", ownJudged.claim)),
-          ));
+        onHead &&
+        ((onHead.released === undefined &&
+          Date.parse(onHead.expires) > nowMs &&
+          checkRefusal(security, onHead)) ||
+          (ENDED_REASONS.includes(onHead.released) &&
+            (issue.comments ?? []).some(
+              (c) => isEngine(c.author) && hasNote(c.body, refusalReason("security", onHead.claim)),
+            )));
+      const inForce = stages.includes("security") && evidenceInForce(issue, ownJudged);
       const evidence =
-        stages.includes("security") && !refusedOwn && evidenceInForce(issue, ownJudged)
+        inForce && !refusedOwn
           ? ownJudged
-            ? evidenceFacts(issue, ownJudged, answer, ownCheck)
+            ? evidenceFacts(issue, ownJudged, answer, ownCheck, Boolean(carried))
             : "no-claim"
           : null;
       let securityWaits = false;
+      let passedByEvidence = false;
       // A Claim with no head line (an earlier sweep's) is on the head its hold record names.
       const recordedHead = judged
         ? (claimHeadOf(judged) ?? holdRecords.find((r) => r.claim === judged.claim)?.head)
@@ -21843,11 +21882,9 @@ function sweep({ read, config, killSwitch, now, ctx }) {
               body: `${marker}\n${securityDeliveredNote(pull.number)}`,
             });
           }
-          const asked =
-            lastRequest &&
-            lastRequest.kinds.includes("security") &&
-            Number(lastRequest.commentId) > Number(ownJudged.commentId);
-          if (!asked) {
+          // As after repeated Attempts: one newer than every Claim is this one's.
+          const newestClaim = Math.max(0, ...claims.map((c) => Number(c.commentId)));
+          if (!(lastRequest && Number(lastRequest.commentId) > newestClaim)) {
             actions.push({
               type: "post-decision-request",
               issue: issue.number,
@@ -21880,12 +21917,17 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             });
           }
           checkOf.security = { context: SECURITY_CONTEXT, state: "success", description: "passed" };
+          passedByEvidence = true;
         } else {
           // While the evidence may still come, the Stage counts as going on.
           // No audit starts on a carried head.
           securityWaits = outcome.action === "wait" || Boolean(carried);
           checkOf.security = null;
         }
+      }
+      // In force, a status alone passes nothing, whatever path led here.
+      if (inForce && !(evidence && passedByEvidence) && securityPassed(checkOf.security)) {
+        checkOf.security = null;
       }
       // A `no audit result` with no run of its own to judge (one held before a restart) is no
       // result: the Stage runs again.
@@ -21910,7 +21952,9 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         // on this head; beside one, it does no more than keep a new audit from starting.
         // A Claim that was ended on purpose has no result, so it holds nothing back.
         const ownStands = ownJudged && !ENDED_REASONS.includes(ownJudged.released);
-        if (waited.overdue && !ownStands && asking.policy !== "unreadable") {
+        // Comments not all read can hold an own result, so no hold is taken before them.
+        const unseen = unread && asking.policy === "confidential";
+        if (waited.overdue && !ownStands && !unseen && asking.policy !== "unreadable") {
           const hold = { kind: "unattributed", claim: waited.claim.claim, head: pull.head };
           actions.push(...holdActions([hold], pull));
           running -= 1;
@@ -21918,7 +21962,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         }
         otherWaits = waited.unknown || waited.claim !== null;
         if (otherWaits) {
-          if (!ownJudged) checkOf.security = null;
+          if (!ownStands) checkOf.security = null;
           // Where write access could not be read, the shell has said so already.
           if (answer?.writers !== null && !answer?.failed) {
             actions.push({
@@ -22841,10 +22885,13 @@ function sweep({ read, config, killSwitch, now, ctx }) {
   }
 
   /** The facts of `claim`'s run from its answer, or null when the function says none is needed. */
-  function evidenceFacts(issue, claim, answer, check) {
+  function evidenceFacts(issue, claim, answer, check, carried = false) {
     const note = securityEndingNote(issue.comments, isEngine, claim.claim);
     return evidenceRunFacts(answer?.claim === claim.claim ? answer.evidence : undefined, {
-      ended: ENDED_REASONS.includes(claim.released) || ["paused", "stopped"].includes(note),
+      // A carried head is always held, however the source's run ended.
+      ended:
+        !carried &&
+        (ENDED_REASONS.includes(claim.released) || ["paused", "stopped"].includes(note)),
       heldStatus: check?.description === SECURITY_HELD,
     });
   }
@@ -23217,16 +23264,15 @@ function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evidence, ho
       const mayWrite = new Map();
       const writersAmong = (logins) => {
         const unasked = logins.filter((login) => !mayWrite.has(evidenceName(login)));
-        if (unasked.length) {
-          let found = null;
+        // Each login by itself, so that one that fails spoils no other.
+        for (const login of unasked) {
+          const name = evidenceName(login);
+          if (mayWrite.has(name)) continue;
           try {
-            found = new Set(tracker.readWriters(unasked).map(evidenceName));
+            mayWrite.set(name, tracker.readWriters([login]).map(evidenceName).includes(name));
           } catch {
             // Kept as not read, so the same login is not asked about again.
-          }
-          for (const login of unasked) {
-            const name = evidenceName(login);
-            mayWrite.set(name, found && found.has(name));
+            mayWrite.set(name, null);
           }
         }
         if (logins.some((login) => mayWrite.get(evidenceName(login)) === null)) {
@@ -23296,7 +23342,8 @@ function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evidence, ho
       const readCarried = (answer, { issue, task }, comments, sources) => {
         let from;
         try {
-          from = carriedHead(tracker.readComments(task.pull), isEngine, task.head);
+          const onPull = tracker.readIssueComments(task.pull, "pullRequest");
+          from = carriedHead(onPull, isEngine, task.head);
         } catch {
           log(`notice #${issue}: ${READ_LINES.gate}`);
           answer.failed = true;
