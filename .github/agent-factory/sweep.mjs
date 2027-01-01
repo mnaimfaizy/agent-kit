@@ -14096,7 +14096,7 @@ const CLAIM_DELIVERY_LINE = new RegExp(
   `^<!-- factory:claim-delivery${VERSION_PATTERN} confidential base=(${SECURITY_HOLD_SHA}) -->$`,
 );
 const SECURITY_HOLD_MARKER = new RegExp(
-  `^<!-- factory:hold${VERSION_PATTERN} kind=(technical|delivery|unattributed|usage) claim=(${SECURITY_HOLD_VALUE}) head=(${SECURITY_HOLD_SHA}|none) readds=(0|[1-9][0-9]*) -->`,
+  `^<!-- factory:hold${VERSION_PATTERN} kind=(technical|delivery|unattributed|usage) claim=(${SECURITY_HOLD_VALUE}) head=(${SECURITY_HOLD_SHA}|none) readds=(0|[1-9][0-9]*)( ended=1)? -->`,
 );
 
 /** Release reasons that end a run on purpose: never a result, never a hold. */
@@ -14144,19 +14144,29 @@ const SECURITY_HOLD_TEXT = Object.freeze({
   usage: (pull) =>
     `A security Stage run on ${pull} ended with a token total the Factory cannot read, so the task is paused with \`${PAUSED_LABEL}\` (a Usage hold). The run stays charged its full cap.`,
 });
+const LOOKS_AGAIN = (fact) =>
+  `The hold ends once ${fact}: the Factory looks again when the label is taken off. A new commit does not end it; it also ends when a person restarts or withdraws the task.`;
+/** By kind: the way out, and what the record says of the label. */
 const SECURITY_HOLD_ENDS = Object.freeze({
   technical:
     "The hold ends on a new head on the pull request, read once the label is off, or when a person restarts or withdraws the task.",
-  delivery: "The hold ends when a person restarts or withdraws the task.",
-  unattributed: "The hold ends when a person restarts or withdraws the task.",
+  delivery: LOOKS_AGAIN("delivery is confirmed"),
+  unattributed: LOOKS_AGAIN("the result is attributed to the engine"),
   usage: "The hold ends when a person restarts or withdraws the task.",
 });
+// A run of the Workflow engine has ended, and no job is added to it.
+const NO_LATER_RECEIPT =
+  "No delivery receipt can be added to this run later. The hold ends when a person restarts or withdraws the task. A new commit does not end it.";
+const LABEL_ALONE = "Removing the label alone does not end it: the Factory adds it back.";
+const LABEL_LOOKS = "Unless the hold has then ended, the Factory adds the label back.";
+const SECURITY_HOLD_ENDED = "The hold has ended: what it waited for is confirmed.";
 
 /**
  * One hold's record: its marker, then fixed text. The only numbers are the pull
- * request's and the count of times the label was added back.
+ * request's and the count of times the label was added back. `engine` is the
+ * Claim's, and `ended` writes the record of a hold that has ended.
  */
-function renderHoldRecord({ kind, claim, head, pull, readds = 0 }) {
+function renderHoldRecord({ kind, claim, head, pull, readds = 0, engine, ended }) {
   if (!SECURITY_HOLD_TEXT[kind]) throw new Error(`not a hold kind: ${kind}`);
   if (!new RegExp(`^${SECURITY_HOLD_VALUE}$`).test(String(claim)))
     throw new Error("hold claim is not plain");
@@ -14164,19 +14174,30 @@ function renderHoldRecord({ kind, claim, head, pull, readds = 0 }) {
   if (!new RegExp(`^(?:${SECURITY_HOLD_SHA}|none)$`).test(at))
     throw new Error("hold head is not a full sha");
   const where = Number.isInteger(pull) ? `pull request #${pull}` : "the task's pull request";
+  const noReceipt = kind === "delivery" && engine === "workflow";
+  const looks = !noReceipt && (kind === "delivery" || kind === "unattributed");
+  const out = noReceipt ? NO_LATER_RECEIPT : SECURITY_HOLD_ENDS[kind];
   return [
-    `<!-- factory:hold${VERSION_TOKEN} kind=${kind} claim=${claim} head=${at} readds=${readds} -->`,
+    `<!-- factory:hold${VERSION_TOKEN} kind=${kind} claim=${claim} head=${at} readds=${readds}${ended ? " ended=1" : ""} -->`,
     `${SECURITY_HOLD_TEXT[kind](where)} No Attempt was used, and nothing was retried or rebuilt.`,
     "",
-    `${SECURITY_HOLD_ENDS[kind]} Removing the label alone does not end it: the Factory adds it back. Added back: ${readds}.`,
+    ended
+      ? SECURITY_HOLD_ENDED
+      : `${out} ${looks ? LABEL_LOOKS : LABEL_ALONE} Added back: ${readds}.`,
   ].join("\n");
 }
 
-/** `{ kind, claim, head, readds }` of a hold record's first line, or null. */
+/** `{ kind, claim, head, readds }` of a hold record's first line, `ended` too, or null. */
 function parseHoldRecord(body) {
   const m = SECURITY_HOLD_MARKER.exec(String(body ?? ""));
   return m
-    ? { kind: m[1], claim: m[2], head: m[3] === "none" ? undefined : m[3], readds: Number(m[4]) }
+    ? {
+        kind: m[1],
+        claim: m[2],
+        head: m[3] === "none" ? undefined : m[3],
+        readds: Number(m[4]),
+        ...(m[5] ? { ended: true } : {}),
+      }
     : null;
 }
 
@@ -14195,11 +14216,12 @@ function holdRecordsOf(comments, isEngine, floor = 0) {
 }
 
 /**
- * The records whose hold stands. A Technical hold ends on a new head, read once the label is
- * off; every hold ends on a restart, which `holdRecordsOf`'s floor has applied already.
+ * The records whose hold stands: not those written as ended. A Technical hold ends on a new
+ * head, read once the label is off; every hold ends on a restart, which `holdRecordsOf`'s floor
+ * has applied already.
  */
 const standingHolds = (records, { head, paused }) =>
-  records.filter((r) => r.kind !== "technical" || paused || !head || r.head === head);
+  records.filter((r) => !r.ended && (r.kind !== "technical" || paused || !head || r.head === head));
 
 /** Times `factory:paused` was removed after `since`: the record's count of re-adds. */
 const readdsSince = (timeline, since) =>
@@ -17744,7 +17766,7 @@ function evidenceOf({
     0,
     ...restartsOf(issue.comments, isEngine).map((r) => Number(r.commentId)),
   );
-  const hold = holdRecordsOf(issue.comments, isEngine, restart).length > 0;
+  const hold = holdRecordsOf(issue.comments, isEngine, restart).some((r) => !r.ended);
 
   return {
     rank,
@@ -20225,6 +20247,14 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     // In order: the held run's Claim released `held`, each hold's record unless this Claim's is
     // on the issue, then the label, so a sweep that stops part way is finished by the next.
     // While the label is on, every other live Claim is released `paused`, as by any pause.
+    const holdRecordBody = (hold, pull, readds, ended = false) =>
+      renderHoldRecord({
+        ...hold,
+        pull: pull?.number,
+        readds,
+        engine: claims.find((c) => c.claim === hold.claim)?.engine,
+        ended,
+      });
     // `released` holds the Claims that this sweep has released already.
     const holdActions = (holds, pull, released = new Set()) => {
       const out = [];
@@ -20239,9 +20269,10 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       for (const hold of holds) {
         const record = holdRecords.find((r) => r.kind === hold.kind && r.claim === hold.claim);
         const readds = record ? readdsSince(issue.timeline, record.createdAt) : 0;
-        const body = renderHoldRecord({ ...hold, head: hold.head, pull: pull?.number, readds });
+        const body = holdRecordBody(hold, pull, readds);
         if (!record) out.push({ type: "comment", issue: issue.number, body });
-        else if (record.readds !== readds) {
+        // A hold taken again is written back to its standing form, before the label.
+        else if (record.ended || record.readds !== readds) {
           out.push({
             type: "edit-comment",
             issue: issue.number,
@@ -20264,6 +20295,46 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         claim: r.claim,
         head: r.head,
       }));
+      // With the label off, a Delivery and an Unattributed hold of the current head are looked
+      // at again before anything else is judged.
+      const lookedAt =
+        !paused && state === "checking"
+          ? standingHolds(holdRecords, { head: holdPull?.head, paused }).filter(
+              (r) =>
+                (r.kind === "delivery" || r.kind === "unattributed") &&
+                r.head === holdPull?.head &&
+                r.claim === judgedRun?.claim,
+            )
+          : [];
+      let looksLater = false;
+      if (lookedAt.length && evidenceInForce(issue, judgedRun)) {
+        const found = answer?.claim === judgedRun.claim ? answer.evidence : undefined;
+        const unread =
+          found?.state === "wait" &&
+          found.overdue &&
+          securityUnreadNoted(issue.comments, isEngine, judgedRun.claim);
+        looksLater =
+          (!found || (found.state === "wait" && !unread)) &&
+          readStop(issue.comments, { isEngine, writers: issue.writers }) === null;
+        for (const record of found?.state === "judged" ? lookedAt : []) {
+          const confirmed =
+            record.kind === "delivery"
+              ? found.delivery === "confirmed"
+              : found.authority === "attributed";
+          if (!confirmed) continue;
+          const { kind, claim, head } = record;
+          actions.push({
+            type: "edit-comment",
+            issue: issue.number,
+            commentId: record.commentId,
+            body: holdRecordBody({ kind, claim, head }, holdPull, record.readds, true),
+          });
+          holds.splice(
+            holds.findIndex((h) => h.kind === kind && h.claim === claim),
+            1,
+          );
+        }
+      }
       // A Claim noted as ended on purpose is charged its full cap when its total is unknown.
       const endedByNote = (c) => {
         const why = c.voided ? null : endingOf(c);
@@ -20338,6 +20409,18 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         if (!holds.some((h) => h.kind === kind && h.claim === unknown.claim)) {
           holds.push({ kind, claim: unknown.claim, head: runHead });
         }
+      }
+      // While the evidence may still come the label stays off and nothing of the task moves.
+      // A hold that has no record yet is taken at once all the same.
+      if (
+        looksLater &&
+        holds.every((h) => holdRecords.some((r) => r.kind === h.kind && r.claim === h.claim))
+      ) {
+        for (const claim of live.filter((c) => holds.some((h) => h.claim === c.claim))) {
+          actions.push(...releaseOf(claim, "held"));
+        }
+        running -= 1;
+        continue;
       }
       if (holds.length) {
         actions.push(...holdActions(holds, holdPull));

@@ -18,7 +18,7 @@ const CLAIM_DELIVERY_LINE = new RegExp(
   `^<!-- factory:claim-delivery${VERSION_PATTERN} confidential base=(${SECURITY_HOLD_SHA}) -->$`,
 );
 const SECURITY_HOLD_MARKER = new RegExp(
-  `^<!-- factory:hold${VERSION_PATTERN} kind=(technical|delivery|unattributed|usage) claim=(${SECURITY_HOLD_VALUE}) head=(${SECURITY_HOLD_SHA}|none) readds=(0|[1-9][0-9]*) -->`,
+  `^<!-- factory:hold${VERSION_PATTERN} kind=(technical|delivery|unattributed|usage) claim=(${SECURITY_HOLD_VALUE}) head=(${SECURITY_HOLD_SHA}|none) readds=(0|[1-9][0-9]*)( ended=1)? -->`,
 );
 
 /** Release reasons that end a run on purpose: never a result, never a hold. */
@@ -66,19 +66,29 @@ const SECURITY_HOLD_TEXT = Object.freeze({
   usage: (pull) =>
     `A security Stage run on ${pull} ended with a token total the Factory cannot read, so the task is paused with \`${PAUSED_LABEL}\` (a Usage hold). The run stays charged its full cap.`,
 });
+const LOOKS_AGAIN = (fact) =>
+  `The hold ends once ${fact}: the Factory looks again when the label is taken off. A new commit does not end it; it also ends when a person restarts or withdraws the task.`;
+/** By kind: the way out, and what the record says of the label. */
 const SECURITY_HOLD_ENDS = Object.freeze({
   technical:
     "The hold ends on a new head on the pull request, read once the label is off, or when a person restarts or withdraws the task.",
-  delivery: "The hold ends when a person restarts or withdraws the task.",
-  unattributed: "The hold ends when a person restarts or withdraws the task.",
+  delivery: LOOKS_AGAIN("delivery is confirmed"),
+  unattributed: LOOKS_AGAIN("the result is attributed to the engine"),
   usage: "The hold ends when a person restarts or withdraws the task.",
 });
+// A run of the Workflow engine has ended, and no job is added to it.
+const NO_LATER_RECEIPT =
+  "No delivery receipt can be added to this run later. The hold ends when a person restarts or withdraws the task. A new commit does not end it.";
+const LABEL_ALONE = "Removing the label alone does not end it: the Factory adds it back.";
+const LABEL_LOOKS = "Unless the hold has then ended, the Factory adds the label back.";
+const SECURITY_HOLD_ENDED = "The hold has ended: what it waited for is confirmed.";
 
 /**
  * One hold's record: its marker, then fixed text. The only numbers are the pull
- * request's and the count of times the label was added back.
+ * request's and the count of times the label was added back. `engine` is the
+ * Claim's, and `ended` writes the record of a hold that has ended.
  */
-export function renderHoldRecord({ kind, claim, head, pull, readds = 0 }) {
+export function renderHoldRecord({ kind, claim, head, pull, readds = 0, engine, ended }) {
   if (!SECURITY_HOLD_TEXT[kind]) throw new Error(`not a hold kind: ${kind}`);
   if (!new RegExp(`^${SECURITY_HOLD_VALUE}$`).test(String(claim)))
     throw new Error("hold claim is not plain");
@@ -86,19 +96,30 @@ export function renderHoldRecord({ kind, claim, head, pull, readds = 0 }) {
   if (!new RegExp(`^(?:${SECURITY_HOLD_SHA}|none)$`).test(at))
     throw new Error("hold head is not a full sha");
   const where = Number.isInteger(pull) ? `pull request #${pull}` : "the task's pull request";
+  const noReceipt = kind === "delivery" && engine === "workflow";
+  const looks = !noReceipt && (kind === "delivery" || kind === "unattributed");
+  const out = noReceipt ? NO_LATER_RECEIPT : SECURITY_HOLD_ENDS[kind];
   return [
-    `<!-- factory:hold${VERSION_TOKEN} kind=${kind} claim=${claim} head=${at} readds=${readds} -->`,
+    `<!-- factory:hold${VERSION_TOKEN} kind=${kind} claim=${claim} head=${at} readds=${readds}${ended ? " ended=1" : ""} -->`,
     `${SECURITY_HOLD_TEXT[kind](where)} No Attempt was used, and nothing was retried or rebuilt.`,
     "",
-    `${SECURITY_HOLD_ENDS[kind]} Removing the label alone does not end it: the Factory adds it back. Added back: ${readds}.`,
+    ended
+      ? SECURITY_HOLD_ENDED
+      : `${out} ${looks ? LABEL_LOOKS : LABEL_ALONE} Added back: ${readds}.`,
   ].join("\n");
 }
 
-/** `{ kind, claim, head, readds }` of a hold record's first line, or null. */
+/** `{ kind, claim, head, readds }` of a hold record's first line, `ended` too, or null. */
 export function parseHoldRecord(body) {
   const m = SECURITY_HOLD_MARKER.exec(String(body ?? ""));
   return m
-    ? { kind: m[1], claim: m[2], head: m[3] === "none" ? undefined : m[3], readds: Number(m[4]) }
+    ? {
+        kind: m[1],
+        claim: m[2],
+        head: m[3] === "none" ? undefined : m[3],
+        readds: Number(m[4]),
+        ...(m[5] ? { ended: true } : {}),
+      }
     : null;
 }
 
@@ -117,11 +138,12 @@ export function holdRecordsOf(comments, isEngine, floor = 0) {
 }
 
 /**
- * The records whose hold stands. A Technical hold ends on a new head, read once the label is
- * off; every hold ends on a restart, which `holdRecordsOf`'s floor has applied already.
+ * The records whose hold stands: not those written as ended. A Technical hold ends on a new
+ * head, read once the label is off; every hold ends on a restart, which `holdRecordsOf`'s floor
+ * has applied already.
  */
 export const standingHolds = (records, { head, paused }) =>
-  records.filter((r) => r.kind !== "technical" || paused || !head || r.head === head);
+  records.filter((r) => !r.ended && (r.kind !== "technical" || paused || !head || r.head === head));
 
 /** Times `factory:paused` was removed after `since`: the record's count of re-adds. */
 export const readdsSince = (timeline, since) =>

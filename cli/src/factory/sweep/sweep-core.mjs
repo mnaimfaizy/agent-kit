@@ -1912,6 +1912,14 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // In order: the held run's Claim released `held`, each hold's record unless this Claim's is
     // on the issue, then the label, so a sweep that stops part way is finished by the next.
     // While the label is on, every other live Claim is released `paused`, as by any pause.
+    const holdRecordBody = (hold, pull, readds, ended = false) =>
+      renderHoldRecord({
+        ...hold,
+        pull: pull?.number,
+        readds,
+        engine: claims.find((c) => c.claim === hold.claim)?.engine,
+        ended,
+      });
     // `released` holds the Claims that this sweep has released already.
     const holdActions = (holds, pull, released = new Set()) => {
       const out = [];
@@ -1926,9 +1934,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       for (const hold of holds) {
         const record = holdRecords.find((r) => r.kind === hold.kind && r.claim === hold.claim);
         const readds = record ? readdsSince(issue.timeline, record.createdAt) : 0;
-        const body = renderHoldRecord({ ...hold, head: hold.head, pull: pull?.number, readds });
+        const body = holdRecordBody(hold, pull, readds);
         if (!record) out.push({ type: "comment", issue: issue.number, body });
-        else if (record.readds !== readds) {
+        // A hold taken again is written back to its standing form, before the label.
+        else if (record.ended || record.readds !== readds) {
           out.push({
             type: "edit-comment",
             issue: issue.number,
@@ -1951,6 +1960,46 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         claim: r.claim,
         head: r.head,
       }));
+      // With the label off, a Delivery and an Unattributed hold of the current head are looked
+      // at again before anything else is judged.
+      const lookedAt =
+        !paused && state === "checking"
+          ? standingHolds(holdRecords, { head: holdPull?.head, paused }).filter(
+              (r) =>
+                (r.kind === "delivery" || r.kind === "unattributed") &&
+                r.head === holdPull?.head &&
+                r.claim === judgedRun?.claim,
+            )
+          : [];
+      let looksLater = false;
+      if (lookedAt.length && evidenceInForce(issue, judgedRun)) {
+        const found = answer?.claim === judgedRun.claim ? answer.evidence : undefined;
+        const unread =
+          found?.state === "wait" &&
+          found.overdue &&
+          securityUnreadNoted(issue.comments, isEngine, judgedRun.claim);
+        looksLater =
+          (!found || (found.state === "wait" && !unread)) &&
+          readStop(issue.comments, { isEngine, writers: issue.writers }) === null;
+        for (const record of found?.state === "judged" ? lookedAt : []) {
+          const confirmed =
+            record.kind === "delivery"
+              ? found.delivery === "confirmed"
+              : found.authority === "attributed";
+          if (!confirmed) continue;
+          const { kind, claim, head } = record;
+          actions.push({
+            type: "edit-comment",
+            issue: issue.number,
+            commentId: record.commentId,
+            body: holdRecordBody({ kind, claim, head }, holdPull, record.readds, true),
+          });
+          holds.splice(
+            holds.findIndex((h) => h.kind === kind && h.claim === claim),
+            1,
+          );
+        }
+      }
       // A Claim noted as ended on purpose is charged its full cap when its total is unknown.
       const endedByNote = (c) => {
         const why = c.voided ? null : endingOf(c);
@@ -2025,6 +2074,18 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         if (!holds.some((h) => h.kind === kind && h.claim === unknown.claim)) {
           holds.push({ kind, claim: unknown.claim, head: runHead });
         }
+      }
+      // While the evidence may still come the label stays off and nothing of the task moves.
+      // A hold that has no record yet is taken at once all the same.
+      if (
+        looksLater &&
+        holds.every((h) => holdRecords.some((r) => r.kind === h.kind && r.claim === h.claim))
+      ) {
+        for (const claim of live.filter((c) => holds.some((h) => h.claim === c.claim))) {
+          actions.push(...releaseOf(claim, "held"));
+        }
+        running -= 1;
+        continue;
       }
       if (holds.length) {
         actions.push(...holdActions(holds, holdPull));

@@ -210,7 +210,7 @@ export function evidenceOf({
     0,
     ...restartsOf(issue.comments, isEngine).map((r) => Number(r.commentId)),
   );
-  const hold = holdRecordsOf(issue.comments, isEngine, restart).length > 0;
+  const hold = holdRecordsOf(issue.comments, isEngine, restart).some((r) => !r.ended);
 
   return {
     rank,
