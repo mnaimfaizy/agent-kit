@@ -14,13 +14,15 @@ import { renderSecurityClaimComment } from "../cli/src/factory/sweep/security-ho
 import { ENGINE_ENV } from "./factory-run-record-fixtures.mjs";
 import { githubWith } from "./factory-security-engine-host-fixtures.mjs";
 import { FIXTURES, sweepBy } from "./factory-sweep-routes.mjs";
-import { PRIVATE_TEXT } from "./reporting-eligibility-fixtures.mjs";
+import { policyText, PRIVATE_TEXT } from "./reporting-eligibility-fixtures.mjs";
 import { fileAnswer, POLICY_AT } from "./trusted-reads-fixtures.mjs";
 
 export const ROUTES = Object.freeze(["dispatcher", "hand", "engine"]);
 const POLICIES = Object.freeze({ absent: undefined, private: PRIVATE_TEXT });
-// Not recorded: it shows that a policy that cannot be read would be seen.
-const textOf = (policy) => (policy === "unreadable" ? "{" : POLICIES[policy]);
+// Not in this recording: a policy that cannot be read shows that one would be seen, and a
+// confidential one has its own comparison.
+const textOf = (policy) =>
+  policy === "unreadable" ? "{" : policy === "confidential" ? policyText() : POLICIES[policy];
 const CHECKING = "checking-with-no-checks-starts-qa-and-security.json";
 
 const isPolicyTarget = (target) =>
@@ -165,15 +167,53 @@ export async function engineRunOf(policy) {
 
 export const ENGINE_RUN = "the local engine through factory run";
 
+/** The read of all comments of an issue, which a confidential start asks for. */
+export const ALL_COMMENTS = "comments(first: 100, after";
+
+const allComments = (comments) => ({
+  status: 0,
+  stderr: "",
+  stdout: JSON.stringify({
+    data: {
+      repository: {
+        issue: {
+          comments: {
+            pageInfo: { hasNextPage: false },
+            nodes: comments.map((c) => ({
+              databaseId: c.id,
+              author: { login: c.author },
+              editor: null,
+              body: c.body,
+              createdAt: c.createdAt,
+            })),
+          },
+        },
+      },
+    },
+  }),
+});
+
 /** The sweep of one case, with everything a digest is made of. */
 export function sweepOf(label, route, policy) {
   const { name = label, edit } = EXTRA[label] ?? {};
   const text = textOf(policy);
   const log = [];
+  const policyCall = route === "dispatcher" ? undefined : policyOverApi(text);
+  let comments = [];
   const got = sweepBy(route, name, {
     policy: text,
-    onCall: route === "dispatcher" ? undefined : policyOverApi(text),
-    edit: edit?.(route),
+    // Only a confidential sweep reads all comments, so only there is that read answered.
+    onCall:
+      policy === "confidential" && policyCall
+        ? (call) =>
+            String(call.fields?.query).includes(ALL_COMMENTS)
+              ? allComments(comments)
+              : policyCall(call)
+        : policyCall,
+    edit: (fixture) => {
+      edit?.(route)(fixture);
+      comments = fixture.read.issues[0]?.comments ?? [];
+    },
     host: route === "engine" ? HOST_WITHOUT_RECORDS : undefined,
     log: (entry) => log.push(entry),
   });

@@ -20316,11 +20316,14 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         looksLater =
           (!found || (found.state === "wait" && !unread)) &&
           readStop(issue.comments, { isEngine, writers: issue.writers }) === null;
-        for (const record of found?.state === "judged" ? lookedAt : []) {
+        // By rule 6's facts: they attribute no run that did not complete.
+        const facts =
+          found?.state === "judged" ? evidenceFacts(issue, judgedRun, answer, null) : null;
+        for (const record of facts ? lookedAt : []) {
           const confirmed =
             record.kind === "delivery"
-              ? found.delivery === "confirmed"
-              : found.authority === "attributed";
+              ? facts.delivery === "confirmed"
+              : facts.authority === "attributed";
           if (!confirmed) continue;
           const { kind, claim, head } = record;
           actions.push({
