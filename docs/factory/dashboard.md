@@ -64,8 +64,8 @@ Overdue Claims and Stage checks are listed first, oldest first.
 
 The first panel. Everything in it is computed by the code the sweep itself runs, so it cannot disagree with the sweep:
 
-- **Claims.** Each live Claim, by task and Stage: its Attempt, its engine, when it was claimed and when it expires. They come from `liveClaimsOf()`. A Claim is **overdue** when it has run longer than its Stage's `limits.<stage>.minutes` and has not been released; the dashboard only reports that and never releases anything.
-- **Stage checks pending.** A Stage check (`qa` or `security`) still `pending` on a task in `factory:checking`.
+- **Claims.** Each live Claim, by task and Stage: its Attempt, its engine, when it was claimed and when it expires. They come from `liveClaimsOf()`. A Claim is **overdue** when it has run longer than its Stage's `limits.<stage>.minutes` and has not been released; a security Claim started for a confidential audit has its own, longer time and is overdue only past its expiry. The dashboard only reports that and never releases anything.
+- **Stage checks pending.** A Stage check (`qa` or `security`) still `pending` on a task in `factory:checking`; the check of a confidential audit is overdue when its Claim's expiry has passed.
 - **Actions run (Workflow engine).** Each Workflow-engine Claim shows its Stage's Actions run status, found as `factory stop` and the sweep's `cancelStage()` find it: in the Stage's Caller (`factory-<stage>.yml`), the run whose title ends with exactly ` claim=<nonce>`. The Caller's latest 100 runs are read, so on a very busy Caller an old Claim's run can fall off the list. The status is a word: passed, failed, in progress, queued, cancelled. A Claim with no such run shows "no run found". The link is shown only when it points at `github.com`.
 - **Engine lease (Orchestrate engine).** The host, and when the lease expires, if one stands.
 - **Kill switch (Workflow engine).** Whether `AGENT_KIT_FACTORY_ENABLED` is exactly `true`. The variable is read from the repository, never from your shell.

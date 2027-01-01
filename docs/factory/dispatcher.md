@@ -47,6 +47,10 @@ Before it starts review, QA or security on a pull request head, the sweep reads 
 
 **On both engines** [the resolve Stage](resolve.md) takes the task: its running Stages' Claims are released, and the new head is judged again from `factory:checking`. A task whose Stage check already passed still moves on, and a failed check still sends the task back to building. A paused task is frozen: it is noted and resolved only after the pause is lifted.
 
+## Security evidence
+
+Where the [security evidence is needed](pause.md#under-confidential-delivery), the sweep plans twice: the first plan names the tasks whose next step depends on a run's evidence, the shell reads it, and the second plan is carried out. One sweep reads for at most five tasks; another one waits for a later sweep. A task that waits for its evidence keeps its state and its Claim. To judge a Claim of the other engine the sweep reads once per sweep, for each login concerned, whether it may write; a stranger's comment can cause one such read. Without a confidential policy none of this is read.
+
 ## The Claim
 
 A Claim is one comment the engine writes:

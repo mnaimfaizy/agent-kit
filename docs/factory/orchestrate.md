@@ -130,6 +130,8 @@ Before the Launcher starts, the pipeline compares what the Claim was written for
 
 A trusted commit whose policy cannot be read is left to the Launcher, which refuses it. This build refuses every confidential audit ([Local publication](../design/local-publication.md)).
 
+The engine's sweep judges such a run by its [security evidence](../design/security-evidence.md): the Host run record and, for a completed audit, the receipt. The engine does not release the Claim itself at its start or drain; it writes why the run ended in a note, and the sweep releases the Claim ([pausing](pause.md#under-confidential-delivery)).
+
 ## What is not here yet
 
 - **Rulings from an earlier Attempt's pull request** are not carried into the next Attempt's Snapshot or pull request. The Snapshot carries earlier Attempts' findings; a new Attempt starts from the default branch's head on its own branch.

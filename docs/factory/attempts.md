@@ -8,7 +8,9 @@ A Claim is `<!-- factory:claim v=1 engine=… claim=<nonce> stage=<s> attempt=<n
 
 `released=` is the sweep's view of the Claim: `held` means a [security hold](pause.md#a-security-hold) paused the task, and is no Attempt; `done` means the Stage answered, a hold included (a security audit that held the pull request is `released=done`, and the failed check is what counts the Attempt). The release comment's `outcome=` is the run's own view ([limits](limits.md#the-claims-release-comment)): a held audit is `outcome=failed`. The two are separate records on purpose, written by different parties at different times, and they need not use the same word for the same run. A [refused Stage](pause.md#a-stage-refused-before-it-starts)'s release reads `refused before it started` and its Claim is `released=paused`: its marker keeps `outcome=failed` for older readers ([limits](limits.md#the-claims-release-comment)), and no Attempt is used.
 
-A Claim expires the Stage job's timeout plus 15 minutes after it is written (`limits.<stage>.minutes` plus the grace).
+A Claim expires the Stage job's timeout plus 15 minutes after it is written (`limits.<stage>.minutes` plus the grace). A security Claim written under a `confidential` reporting policy lasts 120 minutes more, counted from at least the default security limit, because it has to cover every job of the run and the wait for their machines: 180 minutes with the defaults. The scan's own limit is unchanged.
+
+A [security hold](pause.md#a-security-hold) and a [refusal pause](pause.md#a-stage-refused-before-it-starts) use no Attempt.
 
 ## What each case does
 

@@ -1,6 +1,6 @@
 # Execution authority
 
-**Built, and no sweep or gate asks it.** `cli/src/factory/security/attribution.mjs` decides whether the evidence a reader holds attributes one security result to an authorised, completed run of the security Stage for its Claim and head ([ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md), point 9), and whether its Delivery receipt counts for that run. [Security evidence](security-evidence.md) alone calls it, and nothing calls that yet, so no result, label or merge depends on it. No confidential audit can pass. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
+**Built; the sweep asks it through Security evidence, and the gate does not yet.** `cli/src/factory/security/attribution.mjs` decides whether the evidence a reader holds attributes one security result to an authorised, completed run of the security Stage for its Claim and head ([ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md), point 9), and whether its Delivery receipt counts for that run. [Security evidence](security-evidence.md) alone calls it, and the [sweep](security-evidence.md#who-asks) calls that; the merge gate still decides from the status. No confidential audit can pass. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
 
 | Export                                | What it does                                                                                                                                                                                     |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -98,9 +98,9 @@ The tests show only that the function decides as the table says. The suites of t
 
 ## 5. How the result reaches the outcome
 
-Once a sweep asks, it passes `authority` and `delivery` to `securityOutcome` (`cli/src/factory/security/outcome.mjs`) as given; today it passes `creator` and `not-required`. The module returns no action or hold, and does not import the outcome. `not-in-force` gives today's inputs, `creator` and `not-required`. Any other decision gives values the outcome reads as Confidential delivery in force, and its holds follow from them.
+The sweep passes `authority` and `delivery` to `securityOutcome` (`cli/src/factory/security/outcome.mjs`) as given. The module returns no action or hold, and does not import the outcome. `not-in-force` gives today's inputs, `creator` and `not-required`. Any other decision gives values the outcome reads as Confidential delivery in force, and its holds follow from them.
 
-Execution `running`, `refused` and `ended` read neither fact. With `before-launcher`, only `progress` and `not-in-force` leave the free retry; under Confidential delivery the production export gives neither, so a failure before the Launcher is held. Once wired, a reader that does not call `securityOutcome` counts a pass only on `progress`, or on `not-in-force` with today's creator check, and label reconciliation never grants merge eligibility from it.
+Execution `running`, `refused` and `ended` read neither fact. With `before-launcher`, only `progress` and `not-in-force` leave the free retry; under Confidential delivery the production export gives neither, so a failure before the Launcher is held. A reader that does not call `securityOutcome` counts a pass only on `progress`, or on `not-in-force` with today's creator check, and label reconciliation never grants merge eligibility from it.
 
 ## The tests
 

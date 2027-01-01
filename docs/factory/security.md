@@ -65,6 +65,8 @@ On both engines the draft advisory of a `fixed` run is filed marking nothing fix
 
 ## What the sweep does now
 
+Where the [security evidence is needed](pause.md#under-confidential-delivery), under Confidential delivery, a `factory/security` status alone passes and fails nothing: the sweep reads the run's evidence first, and wherever this page goes by that status, the sweep goes by the evidence. The [merge gate](merge-gate.md) still decides from the status.
+
 | The issue                                                                                     | The sweep                                                                                                                                                    |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `factory:checking`, the engine's `factory/qa` is `success` and `factory/security` is `passed` | Moves to `factory:ready-to-merge`.                                                                                                                           |
