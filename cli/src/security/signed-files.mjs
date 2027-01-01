@@ -165,22 +165,49 @@ const KINDS = {
   approval: { schema: () => APPROVAL_SCHEMA, rules: approvalRules, namespace: APPROVAL_NAMESPACE },
 };
 
-function judge(kind, bytes, check) {
-  const { namespace } = KINDS[kind];
+/** The steps that need no key: the values of a file that stands, or its refusal. */
+function standing(kind, bytes) {
   const read = parse(bytes, KINDS[kind], false);
+  // A withdrawal needs no key, and nothing else of the file counts.
+  return read.values?.state === "withdrawn"
+    ? Object.freeze({ status: "withdrawn", sha256: read.sha256 })
+    : read;
+}
+
+// Only `signed` carries the values, so no caller can work with ones nobody signed.
+function judge(kind, bytes, check) {
+  const read = standing(kind, bytes);
   if (read.status !== undefined) return read;
   const { values, sha256 } = read;
-  if (kind === "approval") {
-    // A withdrawal needs no key, and nothing else of the file counts.
-    if (values.state === "withdrawn") return Object.freeze({ status: "withdrawn", sha256 });
-    if (values.signature === null) return Object.freeze({ status: "unsigned", values, sha256 });
+  if (kind === "approval" && values.signature === null) {
+    return Object.freeze({ status: "unsigned", sha256 });
   }
   const message = canonicalBytes({ ...values, signature: null });
-  const checked = check(namespace, message, values.signature);
-  if (checked.ok) return Object.freeze({ status: "signed", values, sha256 });
-  // The values come too, so that a person can be shown what the file says.
-  return Object.freeze({ status: "signature", check: checked.reason, values, sha256 });
+  const checked = check(KINDS[kind].namespace, message, values.signature);
+  return checked.ok
+    ? Object.freeze({ status: "signed", values, sha256 })
+    : Object.freeze({ status: "signature", check: checked.reason, sha256 });
 }
+
+function unproven(kind, bytes) {
+  const read = standing(kind, bytes);
+  return read.status === undefined ? Object.freeze({ status: "unproven", ...read }) : read;
+}
+
+/**
+ * What a session's file says, whoever wrote it: no signature is looked at. Only
+ * the maintainer's tool calls this, to show a person a file.
+ * @param {Buffer} bytes
+ * @returns {{ status: "unproven", values: object, sha256: string } | { status: string, place?: string }}
+ */
+export const readSessionUnproven = (bytes) => unproven("session", bytes);
+
+/**
+ * The same for an approval. A withdrawn one gives no values here either.
+ * @param {Buffer} bytes
+ * @returns {{ status: "unproven", values: object, sha256: string } | { status: string, place?: string }}
+ */
+export const readApprovalUnproven = (bytes) => unproven("approval", bytes);
 
 function toSign(kind, bytes) {
   const read = parse(bytes, KINDS[kind], true);
@@ -218,10 +245,10 @@ export const createSignedFiles = (publicKey) =>
   bind(createSignatureCheck(publicKey).checkSignature);
 
 /**
- * `readSession` and `readApproval` give the file's status: `signed`, or
- * `signature` with the check's reason, each with the values and the file's
- * SHA-256; for an approval also `unsigned` or `withdrawn`; or `too-large`,
- * `not-utf-8`, `not-json`, `form` with its place, or `not-canonical`. Neither
- * judges whether a time has come or passed: admission does that.
+ * `readSession` and `readApproval` give the file's status: `signed` with the
+ * values and the file's SHA-256, or `signature` with the check's reason; for an
+ * approval also `unsigned` or `withdrawn`; or `too-large`, `not-utf-8`,
+ * `not-json`, `form` with its place, or `not-canonical`. Neither judges whether
+ * a time has come or passed: admission does that.
  */
 export const { readSession, readApproval } = bind(checkSignature);

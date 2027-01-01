@@ -58,10 +58,12 @@ test("only the signed files' module and the maintainer's tool import the check",
 
 // The tool's own file has the module's name, so the folder is part of the match.
 const IMPORTS_FILES = /(?:security\/|\.\/)signed-files\.mjs/;
+// The install-site inventory names the file of a line it lists, and runs nothing.
+const INVENTORY = "scripts/cli-install-sites.json";
 
 test("no Launcher, publisher or workflow imports the signed files' module", () => {
   const users = codeFiles().filter(
-    (f) => !SUITE.test(f) && f !== FILES && f !== TOOL && IMPORTS_FILES.test(read(f)),
+    (f) => !SUITE.test(f) && ![FILES, TOOL, INVENTORY].includes(f) && IMPORTS_FILES.test(read(f)),
   );
   assert.deepEqual(users, []);
 });
@@ -77,8 +79,14 @@ test("nothing outside scripts/, nor the maintainer's tool, names a factory for s
   assert.deepEqual(naming(outsideScripts(), "createSignedFiles"), []);
 });
 
-test("only the maintainer's tool reads a file that is still to be signed", () => {
+test("only the maintainer's tool reads a file to be signed or one unproven", () => {
   const files = codeFiles().filter((f) => !SUITE.test(f) && f !== FILES && f !== TOOL);
-  assert.deepEqual(naming(files, "readSessionToSign"), []);
-  assert.deepEqual(naming(files, "readApprovalToSign"), []);
+  for (const name of [
+    "readSessionToSign",
+    "readApprovalToSign",
+    "readSessionUnproven",
+    "readApprovalUnproven",
+  ]) {
+    assert.deepEqual(naming(files, name), [], name);
+  }
 });

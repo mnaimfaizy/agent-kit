@@ -12,8 +12,10 @@ import {
   TIME_PATTERN,
   readApproval,
   readApprovalToSign,
+  readApprovalUnproven,
   readSession,
   readSessionToSign,
+  readSessionUnproven,
 } from "../cli/src/security/signed-files.mjs";
 import { serialise } from "./candidate-manifest.mjs";
 import { NOW, PREVIEW, admitting, fakeVerifier, input } from "./reporting-eligibility-fixtures.mjs";
@@ -480,6 +482,60 @@ describe("a refusal", () => {
   it("of a fact list holds no name from the file", () => {
     const got = readSession(bytes(signedSession({ shown: [MARKER] })));
     assert.deepEqual(got, { status: "form", place: "shown[0]" });
+  });
+});
+
+describe("the values of a file", () => {
+  const formed = [
+    [readSession, signedSession(), "signature"],
+    [readSession, session(), "signature"],
+    [readApproval, approval(SET), "signature"],
+    [readApproval, approval(), "unsigned"],
+    [readApproval, approval({ state: "withdrawn" }), "withdrawn"],
+  ];
+  const refused = [
+    [Buffer.alloc(64 * 1024 + 1), "too-large"],
+    [Buffer.from([0xff]), "not-utf-8"],
+    [Buffer.from("{"), "not-json"],
+    [Buffer.from("{}"), "form"],
+  ];
+
+  it("come with no status but signed", () => {
+    for (const [read, values, status] of formed) {
+      const got = read(bytes(values));
+      assert.equal(got.status, status);
+      assert.ok(!Object.hasOwn(got, "values"), status);
+    }
+    for (const read of [readSession, readApproval]) {
+      for (const [file, status] of refused) {
+        assert.deepEqual(Object.keys(read(file)).includes("values"), false, status);
+        assert.equal(read(file).status, status);
+      }
+    }
+    for (const [read, values] of [
+      [readSession, signedSession()],
+      [readApproval, approval(SET)],
+    ]) {
+      const got = read(Buffer.from(`${String(bytes(values))}\n`));
+      assert.deepEqual(got, { status: "not-canonical" });
+    }
+  });
+
+  it("are read unproven by a function of their own, after the same steps", () => {
+    for (const [read, values] of [
+      [readSessionUnproven, signedSession()],
+      [readSessionUnproven, session()],
+      [readApprovalUnproven, approval(SET)],
+      [readApprovalUnproven, approval()],
+    ]) {
+      const got = read(bytes(values));
+      assert.deepEqual([got.status, got.values], ["unproven", values]);
+      assert.equal(read(Buffer.from(`${String(bytes(values))}\n`)).status, "not-canonical");
+    }
+    const withdrawn = readApprovalUnproven(bytes(approval({ ...SET, state: "withdrawn" })));
+    assert.deepEqual(Object.keys(withdrawn).sort(), ["sha256", "status"]);
+    assert.equal(readApprovalUnproven(bytes(approval({ use: "test" }))).status, "form");
+    assert.equal(readSessionUnproven(bytes(session({ runs: 0 }))).status, "form");
   });
 });
 

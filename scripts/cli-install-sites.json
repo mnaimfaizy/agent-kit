@@ -1084,6 +1084,16 @@
       "file": "cli/src/factory/security/trusted-reads.mjs",
       "text": "const TRUSTED_RELEASE_PRODUCT = \"@mnaimfaizy/agent-kit\";",
       "reason": "The product name a Release approval must hold; it is compared, and nothing obtains or starts it."
+    },
+    {
+      "file": "cli/src/security/signed-files.mjs",
+      "text": "name: { enum: [\"@mnaimfaizy/agent-kit\"] },",
+      "reason": "The product name a Release approval must hold; it is compared, and nothing obtains or starts it."
+    },
+    {
+      "file": "scripts/signed-files-fixtures.mjs",
+      "text": "product: { name: \"@mnaimfaizy/agent-kit\", version: \"9.8.7\" },",
+      "reason": "A made-up approval for suites; nothing obtains or starts the package."
     }
   ]
 }
