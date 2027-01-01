@@ -621,31 +621,38 @@ test("a Claim that expires under a confidential policy ends as any other", () =>
     }));
   assert.deepEqual(records(asPrivate), ["technical", "usage"]);
   // In force, the evidence says how the run ended, and the status and `expires` no longer do.
-  for (const [delivery, holds] of [
-    ["confidential", ["delivery", "unattributed", "usage"]],
+  // Nothing shows that the audit did not complete, so its Claim is released `done`, not
+  // cancelled and `held`. Under an unreadable policy the release waits with the evidence.
+  for (const [delivery, holds, released] of [
+    ["confidential", ["delivery", "unattributed", "usage"], "done"],
     // Nothing is read under a policy that cannot be read, so the evidence is waited for.
-    ["unreadable", ["usage"]],
+    ["unreadable", ["usage"], undefined],
   ]) {
     const r = sweep({ delivery, issues: [issue] });
     assert.deepEqual(records(r), holds, delivery);
-    // The printed lines differ by the evidence's line and by one comment for each hold.
+    assert.equal(r.claims(7, "security")[0].released, released, delivery);
+    // The printed lines differ by the evidence's line, the release and one comment for each hold.
     const comment = "done: comment #7";
-    const [before, after] = [
-      asPrivate.lines.slice(0, asPrivate.lines.indexOf(comment)),
-      asPrivate.lines.slice(asPrivate.lines.lastIndexOf(comment) + 1, -1),
-    ];
+    const after = asPrivate.lines.slice(asPrivate.lines.lastIndexOf(comment) + 1, -1);
+    const releases = released ? ["done: release #7"] : [];
     assert.deepEqual(
       r.lines,
       [
         ...(delivery === "confidential" ? ["security evidence: issue #7: claim-lines"] : []),
-        ...before,
+        ...releases,
         ...holds.map(() => comment),
         ...after,
-        `factory sweep: ${holds.length + 3} actions, 0 failed`,
+        `factory sweep: ${releases.length + holds.length + after.length} actions, 0 failed`,
       ],
       delivery,
     );
-    assert.deepEqual(others(r), others(asPrivate), delivery);
+    // Everything else on the tracker is as under a private policy, the Claim's release aside.
+    const unreleased = (r) =>
+      others(r).map((i) => ({
+        ...i,
+        comments: i.comments.map((c) => ({ ...c, body: c.body.replace(/ released=[a-z]+/, "") })),
+      }));
+    assert.deepEqual(unreleased(r), unreleased(asPrivate), delivery);
   }
 });
 

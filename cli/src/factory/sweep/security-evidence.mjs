@@ -7,7 +7,7 @@ import { parseReleaseComment } from "../claims/release.mjs";
 import { parseGateComment } from "../gate/comment.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { restartsOf } from "../labels/revert.mjs";
-import { hasNote, parseClaim } from "./markers.mjs";
+import { hasNote, noteMarker, parseClaim } from "./markers.mjs";
 import { VERSION_PATTERN } from "./marker-version.mjs";
 import { checkRefusal, refusalReason } from "./refusal-pause.mjs";
 import {
@@ -44,6 +44,18 @@ export function securityEndingNote(comments, isEngine, claim) {
     ) ?? null
   );
 }
+
+/** The note that keeps why a release of `claim` waits, so that the later release can say it. */
+export const renderEndingNote = (why, claim) =>
+  `${noteMarker(`security-ending-${why}-${claim}`)}\nThe security audit of this task was ended before its result was read, and its Claim is released once it is known whether the audit completed.`;
+
+/** The note that the evidence of `claim` could not be read past its time. */
+export const renderUnreadNote = (claim) =>
+  `${noteMarker(`security-unread-${claim}`)}\nThe evidence of the security audit could not be read in time, and a later sweep that cannot read it either holds the task.`;
+
+/** Whether the engine's note says that the evidence of `claim` could not be read. */
+export const securityUnreadNoted = (comments, isEngine, claim) =>
+  (comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, `security-unread-${claim}`));
 
 const securityRelated = (comment, isEngine) =>
   parseClaim(comment.body)?.stage === "security" ||
@@ -228,7 +240,8 @@ function claimQuestion({ task, comments, rawComments, claim, holds, isEngine }) 
         spent ||
         limited ||
         own.length > 0 ||
-        ending !== null)) ||
+        ending !== null ||
+        securityUnreadNoted(comments, isEngine, claim.claim))) ||
     (!live && task.state === "checking" && !task.paused) ||
     (task.paused && task.pausedByEngine && refused && !saidRefusal && own.length === 0);
   if (!asked) return null;
@@ -392,6 +405,9 @@ export function evidenceRunFacts(answer, context = {}) {
 export function evidenceRelease(answer, { as, ended = false, unreadNoted = false }) {
   const a = settledAnswer(answer, unreadNoted);
   if (a.state === "wait" && !a.running) return null;
-  const done = a.state === "judged" && (a.completed === true || (a.completed === null && !ended));
+  // On the host a Claim without a record never had an audit, so one that ends on purpose is as today.
+  const never = a.executed === false && ENDED_REASONS.includes(as);
+  const done =
+    a.state === "judged" && (a.completed === true || (a.completed === null && !ended && !never));
   return done ? { reason: "done", cancel: false } : { reason: as, cancel: true };
 }

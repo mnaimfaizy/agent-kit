@@ -16147,6 +16147,18 @@ function securityEndingNote(comments, isEngine, claim) {
   );
 }
 
+/** The note that keeps why a release of `claim` waits, so that the later release can say it. */
+const renderEndingNote = (why, claim) =>
+  `${noteMarker(`security-ending-${why}-${claim}`)}\nThe security audit of this task was ended before its result was read, and its Claim is released once it is known whether the audit completed.`;
+
+/** The note that the evidence of `claim` could not be read past its time. */
+const renderUnreadNote = (claim) =>
+  `${noteMarker(`security-unread-${claim}`)}\nThe evidence of the security audit could not be read in time, and a later sweep that cannot read it either holds the task.`;
+
+/** Whether the engine's note says that the evidence of `claim` could not be read. */
+const securityUnreadNoted = (comments, isEngine, claim) =>
+  (comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, `security-unread-${claim}`));
+
 const securityRelated = (comment, isEngine) =>
   parseClaim(comment.body)?.stage === "security" ||
   (isEngine(comment.author) &&
@@ -16330,7 +16342,8 @@ function claimQuestion({ task, comments, rawComments, claim, holds, isEngine }) 
         spent ||
         limited ||
         own.length > 0 ||
-        ending !== null)) ||
+        ending !== null ||
+        securityUnreadNoted(comments, isEngine, claim.claim))) ||
     (!live && task.state === "checking" && !task.paused) ||
     (task.paused && task.pausedByEngine && refused && !saidRefusal && own.length === 0);
   if (!asked) return null;
@@ -16494,7 +16507,10 @@ function evidenceRunFacts(answer, context = {}) {
 function evidenceRelease(answer, { as, ended = false, unreadNoted = false }) {
   const a = settledAnswer(answer, unreadNoted);
   if (a.state === "wait" && !a.running) return null;
-  const done = a.state === "judged" && (a.completed === true || (a.completed === null && !ended));
+  // On the host a Claim without a record never had an audit, so one that ends on purpose is as today.
+  const never = a.executed === false && ENDED_REASONS.includes(as);
+  const done =
+    a.state === "judged" && (a.completed === true || (a.completed === null && !ended && !never));
   return done ? { reason: "done", cancel: false } : { reason: as, cancel: true };
 }
 
@@ -20065,8 +20081,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       continue;
     }
     const state = stateOfLabel(states[0]);
-    const claims = releasedBy(reconciled, claimsRead);
-    const live = claims.filter(isUnreleased);
+    let claims = releasedBy(reconciled, claimsRead);
+    let live = claims.filter(isUnreleased);
     // A restart (a Human move) starts the Attempts again: only Claims written
     // after its comment count, and after every comment already read when the
     // restart is taken in this very sweep.
@@ -20079,6 +20095,81 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     // A security hold: the engine's record of it, after the latest restart, which ends every hold.
     const holdRecords = holdRecordsOf(issue.comments, isEngine, restartFloor);
     const heldClaims = new Set(holdRecords.map((r) => r.claim));
+    const open = state !== "merged" && issue.state !== "CLOSED";
+    const endingOf = (claim) =>
+      claim.stage === "security" ? securityEndingNote(issue.comments, isEngine, claim.claim) : null;
+    // The one Claim whose release the evidence decides; every other is released as today.
+    const judgedRun =
+      asking && open
+        ? judgedSecurityClaim({
+            claims,
+            comments: issue.comments,
+            holds: holdRecords,
+            floor: restartFloor,
+            head: buildPullOf(issue, claimsRead)?.head,
+          })
+        : null;
+    /** The Claims whose release waits and whose run this sweep has cancelled already. */
+    const cancelled = new Set();
+    const releaseAs = (claim, reason, cancel = reason !== "done") =>
+      cancel
+        ? cancelAndRelease(issue, claim, reason)
+        : [{ type: "release", issue: issue.number, commentId: claim.commentId, reason }];
+    /**
+     * The one place that releases a security Claim in force. `today` is the reason
+     * without evidence. A release that has to wait leaves the Claim live; where the run was
+     * ended on purpose, a note keeps why and the run is cancelled all the same.
+     */
+    const releaseOf = (claim, today) => {
+      if (cancelled.has(claim.commentId)) return [];
+      const why = endingOf(claim);
+      if (
+        claim.commentId !== judgedRun?.commentId ||
+        claim.voided ||
+        !evidenceInForce(issue, claim)
+      ) {
+        return releaseAs(claim, today);
+      }
+      const given = evidenceRelease(answer?.claim === claim.claim ? answer.evidence : undefined, {
+        as: today,
+        ended: ["paused", "stopped"].includes(why),
+        unreadNoted: securityUnreadNoted(issue.comments, isEngine, claim.claim),
+      });
+      if (given) return releaseAs(claim, given.reason, given.cancel);
+      if (!why && !["paused", "stopped"].includes(today)) return [];
+      cancelled.add(claim.commentId);
+      return [
+        ...(why
+          ? []
+          : [
+              {
+                type: "comment",
+                issue: issue.number,
+                body: renderEndingNote(today, claim.claim),
+              },
+            ]),
+        { type: "cancel-stage", issue: issue.number, stage: claim.stage, claim: claim.claim },
+      ];
+    };
+    // Once, past the end of the wait: a later sweep that finds it takes the hold.
+    if (
+      open &&
+      answer?.evidence?.state === "wait" &&
+      answer.evidence.overdue &&
+      !securityUnreadNoted(issue.comments, isEngine, answer.claim)
+    ) {
+      actions.push({ type: "comment", issue: issue.number, body: renderUnreadNote(answer.claim) });
+    }
+    // A release that waited is asked again in every open state, before the state's own rules.
+    for (const claim of open ? live.filter(endingOf) : []) {
+      const out = releaseOf(claim, endingOf(claim));
+      actions.push(...out);
+      const released = out.find((a) => a.type === "release");
+      if (released) {
+        claims = claims.map((c) => (c === claim ? { ...c, released: released.reason } : c));
+      }
+    }
+    live = claims.filter(isUnreleased);
     // In order: the held run's Claim released `held`, each hold's record unless this Claim's is
     // on the issue, then the label, so a sweep that stops part way is finished by the next.
     // While the label is on, every other live Claim is released `paused`, as by any pause.
@@ -20087,9 +20178,9 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       const named = new Set(holds.map((h) => h.claim));
       for (const claim of live) {
         if (claim.stage === "security" && named.has(claim.claim)) {
-          out.push(...cancelAndRelease(issue, claim, "held"));
+          out.push(...releaseOf(claim, "held"));
         } else if (paused) {
-          out.push(...cancelAndRelease(issue, claim, "paused"));
+          out.push(...releaseOf(claim, "paused"));
         }
       }
       for (const hold of holds) {
@@ -20120,8 +20211,13 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         claim: r.claim,
         head: r.head,
       }));
+      // A Claim noted as ended on purpose is charged its full cap when its total is unknown.
+      const endedByNote = (c) => {
+        const why = c.voided ? null : endingOf(c);
+        return ["paused", "stopped"].includes(why) ? { ...c, released: why } : c;
+      };
       const unknown = unknownSpending({
-        claims: claims.filter((c) => !isOlder(c)),
+        claims: claims.filter((c) => !isOlder(c)).map(endedByNote),
         comments: rawIssue.comments,
         isEngine,
         nowMs,
@@ -20129,23 +20225,39 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       });
       const runHead = unknown ? (claimHeadOf(unknown) ?? holdPull?.head) : undefined;
       const newest = claims.filter((c) => c.stage === "security").at(-1);
+      // The holds that the evidence of `claim`'s run names, or null where none is needed.
+      const ofEvidence = (claim, head, spending) => {
+        if (!evidenceInForce(issue, claim)) return null;
+        const status = newestSecurityStatus(read.statuses?.[head], isEngine);
+        const run = securityExecution({ claim, status, nowMs });
+        const facts = evidenceFacts(issue, claim, answer, run.check);
+        if (!facts) return null;
+        const qaFailed =
+          engineStageCheck(read.statuses?.[head], QA_CONTEXT, isEngine)?.state === "failure";
+        return securityOutcome({ ...facts, spending, qaFailed }).holds;
+      };
       // The newest run, ended with no valid result as well, is held for both.
       const besideUsage = () => {
-        if (unknown !== newest || !unknown) return [];
+        if (!unknown || unknown.commentId !== newest.commentId) return [];
         const status = newestSecurityStatus(read.statuses?.[runHead], isEngine);
         // In force, a refusal status on an expired Claim says nothing: the answer decides.
         if (checkRefusal(status, unknown) && !evidenceInForce(issue, unknown)) return [];
+        const named = ofEvidence(unknown, runHead, "unknown");
+        if (named) return named.filter((kind) => kind !== "usage");
         const qaFailed =
           engineStageCheck(read.statuses?.[runHead], QA_CONTEXT, isEngine)?.state === "failure";
         const run = securityExecution({ claim: unknown, status, nowMs });
-        const facts =
-          evidenceInForce(issue, unknown) && evidenceFacts(issue, unknown, answer, run.check);
-        if (facts) {
-          const { holds } = securityOutcome({ ...facts, spending: "unknown", qaFailed });
-          return holds.filter((kind) => kind !== "usage");
-        }
         return !qaFailed && run.execution === "incomplete" ? ["technical"] : [];
       };
+      // The label goes on after the last record, so without it a sweep may have stopped
+      // between two: the answer names them all again.
+      if (!paused && state === "checking" && holds.some((h) => h.claim === judgedRun?.claim)) {
+        for (const kind of ofEvidence(judgedRun, holdPull?.head, "known") ?? []) {
+          if (!holds.some((h) => h.kind === kind && h.claim === judgedRun.claim)) {
+            holds.push({ kind, claim: judgedRun.claim, head: holdPull?.head });
+          }
+        }
+      }
       for (const kind of [...besideUsage(), ...(unknown ? ["usage"] : [])]) {
         if (!holds.some((h) => h.kind === kind && h.claim === unknown.claim)) {
           holds.push({ kind, claim: unknown.claim, head: runHead });
@@ -20163,7 +20275,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     // its nonce and the Claim is released `paused`. That is never an Attempt (only `expired`, `failed` and `error`
     // are), whatever the Claim's expiry says. Nothing else starts or moves.
     if (paused) {
-      for (const claim of live) actions.push(...cancelAndRelease(issue, claim, "paused"));
+      for (const claim of live) actions.push(...releaseOf(claim, "paused"));
       continue;
     }
     // A write user's `/agent stop` after the latest request ends automated progression: a running
@@ -20173,7 +20285,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       !["needs-decision", "merged"].includes(state) &&
       readStop(issue.comments, { isEngine, writers: issue.writers }) !== null
     ) {
-      for (const claim of live) actions.push(...cancelAndRelease(issue, claim, "stopped"));
+      for (const claim of live) actions.push(...releaseOf(claim, "stopped"));
       actions.push(
         {
           type: "post-decision-request",
@@ -20190,7 +20302,27 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       );
       continue;
     }
-    const expiredNow = live.filter((c) => Date.parse(c.expires) <= nowMs);
+    // In every other state an expired Claim in force is released here, and the state's own
+    // rules do not ask for it again. One left waiting is still released as today by a move.
+    const ownExpired =
+      state === "checking"
+        ? undefined
+        : live.find(
+            (c) =>
+              c.commentId === judgedRun?.commentId &&
+              Date.parse(c.expires) <= nowMs &&
+              evidenceInForce(issue, c),
+          );
+    if (ownExpired) {
+      const out = releaseOf(ownExpired, "expired");
+      actions.push(...out);
+      const released = out.find((a) => a.type === "release");
+      if (released) {
+        claims = claims.map((c) => (c === ownExpired ? { ...c, released: released.reason } : c));
+        live = live.filter((c) => c !== ownExpired);
+      }
+    }
+    const expiredNow = live.filter((c) => c !== ownExpired && Date.parse(c.expires) <= nowMs);
     const unexpired = live.filter((c) => isLiveClaim(c, nowMs));
     // Failed Attempts of one Stage: its Claims released `expired` or `failed`,
     // and those that have expired since.
@@ -21698,16 +21830,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             if (handled.has(claim)) return [];
             // An answered Stage ran to a result (a `failure` is that result, counted through the
             // failed head, not as a Stage run without one): its Claim is `done`.
-            if (answered(stage)) {
-              return [
-                {
-                  type: "release",
-                  issue: issue.number,
-                  commentId: claim.commentId,
-                  reason: "done",
-                },
-              ];
-            }
+            if (answered(stage)) return releaseOf(claim, "done");
             return cancelAndRelease(
               issue,
               claim,
@@ -22061,12 +22184,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             // A Claim an answered Stage left live (its own release not yet written).
             for (const claim of stageClaims(stage)) {
               handled.add(claim);
-              actions.push({
-                type: "release",
-                issue: issue.number,
-                commentId: claim.commentId,
-                reason: "done",
-              });
+              actions.push(...releaseOf(claim, "done"));
             }
             continue;
           }
@@ -22095,8 +22213,10 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             });
           }
           for (const claim of expiredNow.filter((c) => c.stage === stage && !replaced.has(c))) {
-            handled.add(claim);
-            actions.push(...cancelAndRelease(issue, claim));
+            const out = releaseOf(claim, "expired");
+            // One left live is still released as today by a move out of `checking`.
+            if (out.some((a) => a.type === "release")) handled.add(claim);
+            actions.push(...out);
           }
           if (
             unexpired.some(
@@ -22893,6 +23013,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         !carried &&
         (ENDED_REASONS.includes(claim.released) || ["paused", "stopped"].includes(note)),
       heldStatus: check?.description === SECURITY_HELD,
+      unreadNoted: securityUnreadNoted(issue.comments, isEngine, claim.claim),
     });
   }
 
