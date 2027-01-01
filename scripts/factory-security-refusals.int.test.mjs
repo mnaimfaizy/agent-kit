@@ -15,6 +15,9 @@ import {
 import { noteMarker, releaseClaimBody } from "../cli/src/factory/sweep/markers.mjs";
 import { renderReleaseComment } from "../cli/src/factory/claims/release.mjs";
 import { renderRefusalComment } from "../cli/src/factory/sweep/refusal-pause.mjs";
+import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
+import { createGithubTracker } from "../cli/src/factory/tracker/github.mjs";
+import { createStandIn, stateOfFixture } from "./factory-github-stand-in.mjs";
 import {
   apply as write,
   tracker as heldTask,
@@ -359,6 +362,39 @@ describe("the engine's refusal comment for a live Claim, without its status", ()
       }
     }
   }
+});
+
+describe("a writer's removal of the label, through the shell", () => {
+  it("leaves only the release of the refused Claim", () => {
+    const comments = [claimOf("workflow"), saidFor(2)];
+    const read = tracker("workflow", { comments, timeline: true });
+    // After the comment, a writer takes the label off.
+    read.issues[0].timeline.push(
+      moved("labeled", "factory:paused", BOT, "09:41"),
+      moved("unlabeled", "factory:paused", OWNER, "09:45"),
+    );
+    const standIn = createStandIn(stateOfFixture({ ...FIXTURE, read }));
+    const capability = { policy: "confidential", records: [] };
+    const answers = { 7: { looked: true, claim: "s2", evidence: NEVER_RAN } };
+    runSweep({
+      tracker: createGithubTracker({ gh: standIn.gh, repo: "o/r" }),
+      engine: { name: "workflow", identity: BOT, startStage: () => {}, cancelStage: () => {} },
+      config: {},
+      killSwitch: "true",
+      capabilities: {},
+      clock: () => NOW,
+      run: "1001",
+      nonce: () => "n1",
+      repo: "o/r",
+      evidenceReads: {
+        capability: () => capability,
+        answered: () => ({ ...capability, answers }),
+      },
+    });
+    const [issue] = standIn.issues;
+    assert.ok(!issue.labels.includes("factory:paused"), issue.labels.join());
+    assert.match(standIn.commentsOf(7).find((c) => c.id === 2).body, /released=paused/);
+  });
 });
 
 describe("the engine's pause for a refusal", () => {

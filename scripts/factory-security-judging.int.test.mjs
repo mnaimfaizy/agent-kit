@@ -20,6 +20,7 @@ import {
 import { noteMarker, renderClaimComment } from "../cli/src/factory/sweep/markers.mjs";
 import { refusalReason } from "../cli/src/factory/sweep/refusal-pause.mjs";
 import { liveClaimsOf, sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
+import { renderDecisionRequest } from "../cli/src/factory/decision/request.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
 import { createGithubTracker } from "../cli/src/factory/tracker/github.mjs";
 import { createStandIn, parseCall, stateOfFixture } from "./factory-github-stand-in.mjs";
@@ -227,6 +228,23 @@ for (const engine of ["workflow", "orchestrate"]) {
         assert.deepEqual([next.notes, next.requests, next.moves], [[], [], ["needs-decision"]]);
       });
     }
+
+    it("asks for a delivered report though a newer request asks something else", () => {
+      const other = renderDecisionRequest({
+        attempt: 1,
+        plan: 1,
+        kinds: ["questions"],
+        title: "made up",
+        intro: "made up",
+        questions: [{ question: "made up", options: ["a", "b"] }],
+      });
+      const got = on({
+        comments: [claim(), { id: 3, author: BOT, body: other }],
+        evidence: judged({ result: "held" }),
+        statuses: [PASSED],
+      });
+      assert.equal(got.requests.length, 1);
+    });
 
     it("writes one request when a person must decide on the last Attempt", () => {
       // Two builds of the three have failed, so this result is the last Attempt.

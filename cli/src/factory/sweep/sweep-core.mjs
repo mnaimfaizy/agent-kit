@@ -1678,6 +1678,12 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     saidSecurityNotices.add(code);
     actions.push({ type: "notice", code: `security-start-${code}`, message });
   };
+  /** A task that waits says so where the policy cannot be read: today's notice for it. */
+  const sayUnreadPolicy = () => {
+    if (asking?.policy === "unreadable" && securityStart?.stop) {
+      saySecurityNotice(securityStart.stop);
+    }
+  };
 
   // The notice at 80% and 100% of the cap, once per threshold per day, on the control issue.
   if (budget && !budget.blocked) {
@@ -1952,16 +1958,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         }
         // A hold taken again is written back to its standing form, before the label.
         else if (record.ended || record.readds !== readds) {
+          // Only a standing Delivery or Unattributed record keeps its text.
+          const keeps = !record.ended && (hold.kind === "delivery" || hold.kind === "unattributed");
           out.push({
             type: "edit-comment",
             issue: issue.number,
             commentId: record.commentId,
-            // One that had ended gets its text anew.
             body:
-              (record.ended
-                ? null
-                : withReadds(issue.comments.find((c) => c.id === record.commentId).body, readds)) ??
-              holdRecordBody(hold, pull, readds),
+              (keeps
+                ? withReadds(issue.comments.find((c) => c.id === record.commentId).body, readds)
+                : null) ?? holdRecordBody(hold, pull, readds),
           });
         }
       }
@@ -1979,7 +1985,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         (e) =>
           e.kind === "unlabeled" &&
           e.label === PAUSED_LABEL &&
-          (issue.writers ?? []).includes(e.actor) &&
+          // Who moved a label is in `read.writers`, as label reconciliation reads it.
+          (read.writers ?? []).some((w) => w.toLowerCase() === String(e.actor).toLowerCase()) &&
           Date.parse(e.at) >= Date.parse(said.createdAt),
       );
       const value = refusalSaidValue(issue, claim);
@@ -2054,6 +2061,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         looksLater =
           (!found || (found.state === "wait" && !unread)) &&
           readStop(issue.comments, { isEngine, writers: issue.writers }) === null;
+        if (looksLater) sayUnreadPolicy();
         // By rule 6's facts: they attribute no run that did not complete.
         const facts =
           found?.state === "judged" ? evidenceFacts(issue, judgedRun, answer, null) : null;
@@ -3934,7 +3942,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           }
           // As after repeated Attempts: one newer than every Claim is this one's.
           const newestClaim = Math.max(0, ...claims.map((c) => Number(c.commentId)));
-          if (!(lastRequest && Number(lastRequest.commentId) > newestClaim)) {
+          const asked =
+            lastRequest?.kinds.includes("security") && Number(lastRequest.commentId) > newestClaim;
+          if (!asked) {
             actions.push({
               type: "post-decision-request",
               issue: issue.number,
@@ -3972,6 +3982,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           // While the evidence may still come, the Stage counts as going on.
           // No audit starts on a carried head.
           securityWaits = outcome.action === "wait" || Boolean(carried);
+          if (outcome.action === "wait") sayUnreadPolicy();
           checkOf.security = null;
         }
       }

@@ -540,3 +540,45 @@ for (const engine of ["workflow", "orchestrate"]) {
     }
   });
 }
+
+for (const engine of ["workflow", "orchestrate"]) {
+  describe(`a record of a task whose pull request was closed, the ${engine} engine`, () => {
+    for (const kind of ["technical", "usage"]) {
+      it(`writes a ${kind} record anew, as it always did`, () => {
+        const read = tracker(engine, { kinds: [kind], labels: [PAUSED] });
+        const written = read.issues[0].comments.at(-1);
+        // The label was taken off and is on again, and the record's count is behind.
+        read.issues[0].timeline = [
+          { kind: "unlabeled", label: PAUSED, actor: "owner", at: "2026-12-02T10:30:00Z" },
+        ];
+        read.issues[0].pulls[0].state = "CLOSED";
+        const edits = run(read, { engine }).filter(
+          (a) => a.type === "edit-comment" && a.commentId === written.id,
+        );
+        assert.deepEqual(
+          edits.map((a) => a.body),
+          [renderHoldRecord({ kind, claim: "s2", head: HEAD, readds: 1 })],
+        );
+      });
+    }
+  });
+}
+
+for (const engine of ["workflow", "orchestrate"]) {
+  describe(`a policy that cannot be read and a task that waits, the ${engine} engine`, () => {
+    const notices = (actions) =>
+      actions.filter((a) => a.code === "security-start-stop").map((a) => a.message);
+    const waiting = { policy: "unreadable", evidence: { ...WAIT, reached: false } };
+
+    it("says today's notice for an audit that has ended", () => {
+      const read = tracker(engine, { kinds: [], claimed: { released: "done" } });
+      assert.deepEqual(notices(run(read, { engine, ...waiting })), ["made up"]);
+    });
+
+    it("says it for a hold that is looked at again", () => {
+      const read = tracker(engine, { kinds: ["delivery"], timeline: true, labels: [PAUSED] });
+      takeLabelOff(read);
+      assert.deepEqual(notices(run(read, { engine, ...waiting })), ["made up"]);
+    });
+  });
+}
