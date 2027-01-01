@@ -136,8 +136,13 @@ export function tracker(engine, given = {}) {
 }
 
 /** One run of the core; `evidence` answers for the Claim, and `null` is a task not reached. */
-export function run(read, { engine = "workflow", evidence = WAIT, policy = "confidential" } = {}) {
-  const answer = { looked: true, ...(evidence ? { claim: "s2", evidence } : {}) };
+export function run(read, given = {}) {
+  const { engine = "workflow", evidence = WAIT, policy = "confidential" } = given;
+  // `given.answer` is a task's whole answer, as the shell would give it.
+  const answer = {
+    looked: true,
+    ...(given.answer ?? (evidence ? { claim: "s2", evidence } : {})),
+  };
   return sweep({
     read,
     config: {},

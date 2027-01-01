@@ -46,6 +46,7 @@ import {
   parseClaimBase,
   parseClaimHead,
   readdsSince,
+  holdPromisesLook,
   renderHoldRecord,
   renderSecurityClaimComment,
   securityExecution,
@@ -1915,14 +1916,23 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // In order: the held run's Claim released `held`, each hold's record unless this Claim's is
     // on the issue, then the label, so a sweep that stops part way is finished by the next.
     // While the label is on, every other live Claim is released `paused`, as by any pause.
-    const holdRecordBody = (hold, pull, readds, ended = false) =>
-      renderHoldRecord({
+    // A hold is looked at only for this engine's Claim of the head that the record names.
+    // A record written again keeps what it said.
+    const holdRecordBody = (hold, pull, readds, { record, ended = false } = {}) => {
+      const own = claims.find((c) => c.claim === hold.claim);
+      const said =
+        record && !record.ended
+          ? holdPromisesLook(issue.comments.find((c) => c.id === record.commentId).body)
+          : undefined;
+      return renderHoldRecord({
         ...hold,
         pull: pull?.number,
         readds,
-        engine: claims.find((c) => c.claim === hold.claim)?.engine,
+        engine: own?.engine,
+        looks: said ?? Boolean(own && hold.head && (claimHeadOf(own) ?? hold.head) === hold.head),
         ended,
       });
+    };
     // `released` holds the Claims that this sweep has released already.
     const holdActions = (holds, pull, released = new Set()) => {
       const out = [];
@@ -1937,7 +1947,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       for (const hold of holds) {
         const record = holdRecords.find((r) => r.kind === hold.kind && r.claim === hold.claim);
         const readds = record ? readdsSince(issue.timeline, record.createdAt) : 0;
-        const body = holdRecordBody(hold, pull, readds);
+        const body = holdRecordBody(hold, pull, readds, { record });
         if (!record) out.push({ type: "comment", issue: issue.number, body });
         // A hold taken again is written back to its standing form, before the label.
         else if (record.ended || record.readds !== readds) {
@@ -1979,7 +1989,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // With the label off, a Delivery and an Unattributed hold of the current head are looked
       // at again before anything else is judged.
       const lookedAt =
-        !paused && state === "checking"
+        !paused && state === "checking" && holdPull?.head
           ? standingHolds(holdRecords, { head: holdPull?.head, paused }).filter(
               (r) =>
                 (r.kind === "delivery" || r.kind === "unattributed") &&
@@ -2011,7 +2021,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             type: "edit-comment",
             issue: issue.number,
             commentId: record.commentId,
-            body: holdRecordBody({ kind, claim, head }, holdPull, record.readds, true),
+            body: holdRecordBody({ kind, claim, head }, holdPull, record.readds, { ended: true }),
           });
           holds.splice(
             holds.findIndex((h) => h.kind === kind && h.claim === claim),

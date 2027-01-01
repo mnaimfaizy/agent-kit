@@ -14154,19 +14154,39 @@ const SECURITY_HOLD_ENDS = Object.freeze({
   unattributed: LOOKS_AGAIN("the result is attributed to the engine"),
   usage: "The hold ends when a person restarts or withdraws the task.",
 });
+const ENDS_WITH_A_PERSON =
+  "The hold ends when a person restarts or withdraws the task. A new commit does not end it.";
 // A run of the Workflow engine has ended, and no job is added to it.
-const NO_LATER_RECEIPT =
-  "No delivery receipt can be added to this run later. The hold ends when a person restarts or withdraws the task. A new commit does not end it.";
+const NO_LATER_RECEIPT = "No delivery receipt can be added to this run later.";
+const RECEIPT_MAY_COUNT =
+  "A receipt that was already there, but could not be read, counts when the label is taken off.";
 const LABEL_ALONE = "Removing the label alone does not end it: the Factory adds it back.";
 const LABEL_LOOKS = "Unless the hold has then ended, the Factory adds the label back.";
 const SECURITY_HOLD_ENDED = "The hold has ended: what it waited for is confirmed.";
 
+/** Whether a standing record's text says that the Factory looks again. */
+const holdPromisesLook = (body) => String(body).includes("when the label is taken off");
+
+/** A record's way out, and what it says of the label. */
+function holdWayOut(kind, engine, looks) {
+  if (kind !== "delivery" && kind !== "unattributed") {
+    return `${SECURITY_HOLD_ENDS[kind]} ${LABEL_ALONE}`;
+  }
+  const noReceipt = kind === "delivery" && engine === "workflow";
+  const ways = noReceipt
+    ? [NO_LATER_RECEIPT, ...(looks ? [RECEIPT_MAY_COUNT] : []), ENDS_WITH_A_PERSON]
+    : [looks ? SECURITY_HOLD_ENDS[kind] : ENDS_WITH_A_PERSON];
+  return `${ways.join(" ")} ${looks ? LABEL_LOOKS : LABEL_ALONE}`;
+}
+
 /**
  * One hold's record: its marker, then fixed text. The only numbers are the pull
  * request's and the count of times the label was added back. `engine` is the
- * Claim's, and `ended` writes the record of a hold that has ended.
+ * Claim's, `looks` whether anything looks at the hold again, and `ended` writes the
+ * record of a hold that has ended.
  */
-function renderHoldRecord({ kind, claim, head, pull, readds = 0, engine, ended }) {
+function renderHoldRecord(hold) {
+  const { kind, claim, head, pull, readds = 0, engine, looks = true, ended } = hold;
   if (!SECURITY_HOLD_TEXT[kind]) throw new Error(`not a hold kind: ${kind}`);
   if (!new RegExp(`^${SECURITY_HOLD_VALUE}$`).test(String(claim)))
     throw new Error("hold claim is not plain");
@@ -14174,16 +14194,11 @@ function renderHoldRecord({ kind, claim, head, pull, readds = 0, engine, ended }
   if (!new RegExp(`^(?:${SECURITY_HOLD_SHA}|none)$`).test(at))
     throw new Error("hold head is not a full sha");
   const where = Number.isInteger(pull) ? `pull request #${pull}` : "the task's pull request";
-  const noReceipt = kind === "delivery" && engine === "workflow";
-  const looks = !noReceipt && (kind === "delivery" || kind === "unattributed");
-  const out = noReceipt ? NO_LATER_RECEIPT : SECURITY_HOLD_ENDS[kind];
   return [
     `<!-- factory:hold${VERSION_TOKEN} kind=${kind} claim=${claim} head=${at} readds=${readds}${ended ? " ended=1" : ""} -->`,
     `${SECURITY_HOLD_TEXT[kind](where)} No Attempt was used, and nothing was retried or rebuilt.`,
     "",
-    ended
-      ? SECURITY_HOLD_ENDED
-      : `${out} ${looks ? LABEL_LOOKS : LABEL_ALONE} Added back: ${readds}.`,
+    ended ? SECURITY_HOLD_ENDED : `${holdWayOut(kind, engine, looks)} Added back: ${readds}.`,
   ].join("\n");
 }
 
@@ -20250,14 +20265,23 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     // In order: the held run's Claim released `held`, each hold's record unless this Claim's is
     // on the issue, then the label, so a sweep that stops part way is finished by the next.
     // While the label is on, every other live Claim is released `paused`, as by any pause.
-    const holdRecordBody = (hold, pull, readds, ended = false) =>
-      renderHoldRecord({
+    // A hold is looked at only for this engine's Claim of the head that the record names.
+    // A record written again keeps what it said.
+    const holdRecordBody = (hold, pull, readds, { record, ended = false } = {}) => {
+      const own = claims.find((c) => c.claim === hold.claim);
+      const said =
+        record && !record.ended
+          ? holdPromisesLook(issue.comments.find((c) => c.id === record.commentId).body)
+          : undefined;
+      return renderHoldRecord({
         ...hold,
         pull: pull?.number,
         readds,
-        engine: claims.find((c) => c.claim === hold.claim)?.engine,
+        engine: own?.engine,
+        looks: said ?? Boolean(own && hold.head && (claimHeadOf(own) ?? hold.head) === hold.head),
         ended,
       });
+    };
     // `released` holds the Claims that this sweep has released already.
     const holdActions = (holds, pull, released = new Set()) => {
       const out = [];
@@ -20272,7 +20296,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       for (const hold of holds) {
         const record = holdRecords.find((r) => r.kind === hold.kind && r.claim === hold.claim);
         const readds = record ? readdsSince(issue.timeline, record.createdAt) : 0;
-        const body = holdRecordBody(hold, pull, readds);
+        const body = holdRecordBody(hold, pull, readds, { record });
         if (!record) out.push({ type: "comment", issue: issue.number, body });
         // A hold taken again is written back to its standing form, before the label.
         else if (record.ended || record.readds !== readds) {
@@ -20314,7 +20338,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // With the label off, a Delivery and an Unattributed hold of the current head are looked
       // at again before anything else is judged.
       const lookedAt =
-        !paused && state === "checking"
+        !paused && state === "checking" && holdPull?.head
           ? standingHolds(holdRecords, { head: holdPull?.head, paused }).filter(
               (r) =>
                 (r.kind === "delivery" || r.kind === "unattributed") &&
@@ -20346,7 +20370,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             type: "edit-comment",
             issue: issue.number,
             commentId: record.commentId,
-            body: holdRecordBody({ kind, claim, head }, holdPull, record.readds, true),
+            body: holdRecordBody({ kind, claim, head }, holdPull, record.readds, { ended: true }),
           });
           holds.splice(
             holds.findIndex((h) => h.kind === kind && h.claim === claim),

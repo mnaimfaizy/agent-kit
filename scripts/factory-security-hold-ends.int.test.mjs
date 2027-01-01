@@ -30,6 +30,7 @@ import {
   WAIT,
   OVERDUE,
   NOT_IN_FORCE,
+  claimOf,
   tracker,
   run,
   apply,
@@ -374,7 +375,12 @@ describe("the texts of the two holds", () => {
       /No delivery receipt can be added to this run later/,
     );
     assert.match(text("delivery", "workflow"), /restarts or withdraws/);
-    assert.doesNotMatch(text("delivery", "workflow"), /looks again/);
+    assert.match(
+      text("delivery", "workflow"),
+      /A receipt that was already there, but could not be read, counts when the label is taken off/,
+    );
+    assert.match(text("delivery", "workflow"), /Unless the hold has then ended/);
+    assert.doesNotMatch(text("delivery", "workflow"), /alone does not end it/);
   });
 
   it("are the same for every result that was withheld, and name no reader's reason", () => {
@@ -397,3 +403,87 @@ describe("the texts of the two holds", () => {
     assert.doesNotMatch(both[0].join("\n"), /second-run|no-receipt|chain|foreign/);
   });
 });
+
+const holdTexts = (actions) =>
+  actions.filter((a) => a.body?.startsWith("<!-- factory:hold ")).map((a) => a.body);
+/** What a record says where nothing will look at its hold again. */
+const assertNoLook = (bodies, kinds) => {
+  assert.deepEqual(
+    bodies.map((b) => /kind=(\w+)/.exec(b)[1]),
+    kinds,
+  );
+  for (const body of bodies) {
+    assert.doesNotMatch(body, /when the label is taken off|Unless the hold has then ended/);
+    assert.match(body, /restarts or withdraws/);
+    assert.match(body, /Removing the label alone does not end it/);
+  }
+};
+/** A person takes the label off, as the timeline shows it. */
+const takeLabelOff = (read) => {
+  const [issue] = read.issues;
+  issue.labels = issue.labels.filter((l) => l !== PAUSED);
+  issue.timeline.push({
+    kind: "unlabeled",
+    label: PAUSED,
+    actor: "owner",
+    at: "2026-12-02T10:30:00Z",
+  });
+};
+
+for (const engine of ["workflow", "orchestrate"]) {
+  describe(`a hold that nothing looks at again, on the ${engine} engine`, () => {
+    it("puts the label back for a record with no head, on a task without a pull request", () => {
+      const extra = [record("delivery", { engine, head: null })];
+      const read = tracker(engine, { kinds: [], extra });
+      read.issues[0].pulls = [];
+      const actions = run(read, { engine, evidence: WAIT });
+      assert.ok(labelled(actions), JSON.stringify(actions));
+      assert.deepEqual(startsIn(actions), []);
+    });
+
+    it("promises no look where the Claim is on another head, and keeps that text", () => {
+      const read = tracker(engine, { kinds: [], timeline: true });
+      read.issues[0].pulls[0].head = OTHER_HEAD;
+      read.statuses[OTHER_HEAD] = read.statuses[HEAD];
+      const answer = { claim: "s2", carried: "s2", evidence: NEITHER };
+      const first = run(read, { engine, answer });
+      assertNoLook(holdTexts(first), ["delivery", "unattributed"]);
+      apply(read, first);
+      takeLabelOff(read);
+      const second = run(read, { engine, answer });
+      assertNoLook(holdTexts(second), ["delivery", "unattributed"]);
+    });
+
+    it("promises no look for the other engine's Claim", () => {
+      const other = engine === "workflow" ? "orchestrate" : "workflow";
+      const read = tracker(engine, { kinds: [], timeline: true });
+      const claimed = claimOf(other, { released: null });
+      claimed.body = claimed.body.replaceAll("2026-12-02T11:00:00Z", "2026-12-02T06:00:00Z");
+      read.issues[0].comments = [read.issues[0].comments[0], claimed];
+      const first = run(read, { engine, answer: { writers: [BOT] } });
+      assertNoLook(holdTexts(first), ["unattributed"]);
+      apply(read, first);
+      takeLabelOff(read);
+      assertNoLook(holdTexts(run(read, { engine, answer: { writers: [BOT] } })), ["unattributed"]);
+    });
+  });
+
+  describe(`a security Claim that is no longer read, on the ${engine} engine`, () => {
+    it("gets the label back and starts nothing", () => {
+      const read = tracker(engine, { timeline: true, labels: [PAUSED] });
+      takeLabelOff(read);
+      const before = read.issues[0].comments.length;
+      read.issues[0].comments = read.issues[0].comments.filter(
+        (c) => !/^<!-- factory:claim [^>]*stage=security /.test(c.body),
+      );
+      assert.equal(read.issues[0].comments.length, before - 1);
+      const actions = run(read, { engine, evidence: PASS });
+      assert.ok(labelled(actions), JSON.stringify(actions.map((a) => a.type)));
+      assert.deepEqual([movesOf(actions), startsIn(actions)], [[], []]);
+      // The records still say what they said when they were written.
+      const bodies = holdTexts(actions);
+      assert.equal(bodies.length, 2);
+      for (const body of bodies) assert.match(body, /when the label is taken off/);
+    });
+  });
+}
