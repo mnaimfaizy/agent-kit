@@ -167,7 +167,7 @@ agent-kit factory stop [--repo <owner/name>]
 
 Stops at once, as `gh run cancel` would: it lists the queued and running runs of the Dispatcher, each Stage's Caller (`factory-<stage>.yml`, `factory-review-respond.yml` included) and the merge gate's, and cancels each, Dispatcher first so that it cannot start another. A workflow the repository does not have is skipped. A run that ended meanwhile is not an error. It prints each run it cancelled.
 
-- It does not release Claims and moves no label, as `gh run cancel` does not. The cancelled Stages' Claims expire on their own, and an expiry is a failed Attempt; a cancelled security run is a [security hold](#a-security-hold) instead. To stop without that, add `factory:paused` to the tasks, or switch the Kill switch off and let running Stages finish.
+- It does not release Claims and moves no label, as `gh run cancel` does not. The cancelled Stages' Claims expire on their own, and an expiry is a failed Attempt; a cancelled security run is a [Technical hold](#a-security-hold) instead. Where [the security evidence is needed](#under-confidential-delivery), the evidence decides which holds it takes. To stop without that, add `factory:paused` to the tasks, or switch the Kill switch off and let running Stages finish.
 - It does not set the Kill switch. When the variable is still exactly `true`, it says so: the next sweep (every 15 minutes, or on a label event) would start new Stages. Switch the Kill switch off to keep the Factory stopped.
 - `--repo` defaults to `gh`'s choice for the current directory. It needs a `gh` login that may cancel Actions runs (`actions: write`).
 
