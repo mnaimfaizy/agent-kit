@@ -167,6 +167,7 @@ test("no file of the CLI names a set or this tool, and none is a Kit-owned path"
       "const TRUSTED_APPROVAL_DIRECTORY = `${TRUSTED_FOLDER}/approved-release`;",
       '  kind: only("release-approval"),',
     ],
+    "cli/src/security/signed-files.mjs": ['  kind: { enum: ["release-approval"] },'],
     "cli/src/security/ssh-signature.mjs": [
       'export const APPROVAL_NAMESPACE = "agent-kit-release-approval-v1";',
     ],

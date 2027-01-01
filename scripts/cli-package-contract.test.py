@@ -72,6 +72,7 @@ def test_files_whitelist_is_strict() -> None:
     # Confidential destination's two record formats and the Transfer record (cli/src/security/).
     # transfer-key-set.schema.json: the Transfer key set a sealed transfer is sealed to (cli/src/security/).
     # reporting-policy.schema.json: the reporting policy Reporting eligibility reads (cli/src/security/).
+    # qualification-session.schema.json: the signed permission to try a version (cli/src/security/).
     # host-run-record.schema.json: the engine's record of a confidential audit (cli/src/factory/run/).
     # local-publication-request.schema.json: what the engine hands over for delivery (cli/src/factory/run/).
     # host-package-result.schema.json: the line of the host's package tool (cli/src/host-check.mjs).
@@ -95,6 +96,7 @@ def test_files_whitelist_is_strict() -> None:
         "delivery-transfer.schema.json",
         "transfer-key-set.schema.json",
         "reporting-policy.schema.json",
+        "qualification-session.schema.json",
         "host-run-record.schema.json",
         "local-publication-request.schema.json",
         "host-package-result.schema.json",

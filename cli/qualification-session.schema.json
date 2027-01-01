@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent-kit Qualification session, version 1",
+  "description": "The maintainer's signed permission to try Confidential delivery for a short time with one exact version. The file is in canonical bytes, and `signature` is the signature over them with `signature` set to null; it is null only until the file is signed. The code also checks what this schema subset cannot state: whole safe numbers, source and destination that differ, what `candidate` holds for each kind of package and path, the two lists of facts, and the order and length of the window (the module of the signed files).",
+  "type": "object",
+  "required": [
+    "version",
+    "kind",
+    "package",
+    "commit",
+    "candidate",
+    "path",
+    "source",
+    "destination",
+    "subject",
+    "shown",
+    "under_test",
+    "start",
+    "end",
+    "runs",
+    "approver",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "enum": [1] },
+    "kind": { "enum": ["qualification-session"] },
+    "package": {
+      "type": "object",
+      "required": ["kind", "version", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["candidate", "release"] },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+[.][0-9]+[.][0-9]+(?:-[0-9A-Za-z-]+[.][0-9]+)?(?![^!]|!)"
+        },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}(?![^!]|!)" }
+      }
+    },
+    "commit": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})(?![^!]|!)" },
+    "candidate": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["sha256"],
+          "additionalProperties": false,
+          "properties": {
+            "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}(?![^!]|!)" },
+            "copy_commit": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})(?![^!]|!)"
+            }
+          }
+        }
+      ]
+    },
+    "path": { "enum": ["workflow", "standalone", "local"] },
+    "source": { "type": "number" },
+    "destination": { "type": "number" },
+    "subject": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": { "kind": { "enum": ["model"] } }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "case"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["fixed-report"] },
+            "case": { "enum": ["findings", "clean", "incomplete"] }
+          }
+        }
+      ]
+    },
+    "shown": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "publisher-isolation",
+          "encrypted-transfer",
+          "teardown-first",
+          "notification-containment"
+        ]
+      }
+    },
+    "under_test": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "publisher-isolation",
+          "encrypted-transfer",
+          "teardown-first",
+          "notification-containment"
+        ]
+      }
+    },
+    "start": {
+      "type": "string",
+      "pattern": "^(?:20[0-9]{2}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|20(?:0[048]|[2468][048]|[13579][26])-02-29)T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z(?![^!]|!)"
+    },
+    "end": {
+      "type": "string",
+      "pattern": "^(?:20[0-9]{2}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|20(?:0[048]|[2468][048]|[13579][26])-02-29)T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z(?![^!]|!)"
+    },
+    "runs": { "type": "number" },
+    "approver": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?![^!]|!)" },
+    "signature": {
+      "anyOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[A-Za-z0-9+/]{272}(?![^!]|!)" }
+      ]
+    }
+  }
+}

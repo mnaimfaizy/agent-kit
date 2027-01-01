@@ -1,5 +1,5 @@
-// What the signature check loads, and who may name it or its factory for
-// suites. Static: it reads tracked files and starts nothing.
+// What the signature check loads, and who may name it, the signed files'
+// module or a factory for suites. Static: it reads tracked files and starts nothing.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODULE = "cli/src/security/ssh-signature.mjs";
+const FILES = "cli/src/security/signed-files.mjs";
 const TOOL = "scripts/signed-files.mjs";
 const CODE = /\.(m?[jt]sx?|c[jt]s|py|sh|ya?ml|json|html)$/;
 // Untracked trees: dependencies, environments, and other checkouts of this repository.
@@ -39,7 +40,7 @@ test("the signature check takes node:crypto alone and reaches nothing else", () 
   );
   assert.doesNotMatch(
     source,
-    /\bimport\s*\(|\brequire\b|\bprocess\.|\bfetch\s*\(|getBuiltinModule/,
+    /\bimport\s*\(|\brequire\b|\bprocess\b|\bfetch\s*\(|getBuiltinModule/,
   );
 });
 
@@ -48,15 +49,36 @@ test("only the signed files' module and the maintainer's tool import the check",
     codeFiles().filter((f) => !SUITE.test(f)),
     "ssh-signature.mjs",
   );
-  const allowed = new Set(["cli/src/security/signed-files.mjs", TOOL]);
+  const allowed = new Set([FILES, TOOL]);
   assert.deepEqual(
     users.filter((f) => !allowed.has(f)),
     [],
   );
 });
 
-test("nothing outside scripts/, nor the maintainer's tool, names the factory for suites", () => {
-  const files = codeFiles().filter((f) => !f.startsWith("scripts/"));
+// The tool's own file has the module's name, so the folder is part of the match.
+const IMPORTS_FILES = /(?:security\/|\.\/)signed-files\.mjs/;
+
+test("no Launcher, publisher or workflow imports the signed files' module", () => {
+  const users = codeFiles().filter(
+    (f) => !SUITE.test(f) && f !== FILES && f !== TOOL && IMPORTS_FILES.test(read(f)),
+  );
+  assert.deepEqual(users, []);
+});
+
+const outsideScripts = () => {
+  const files = codeFiles().filter((f) => !f.startsWith("scripts/") && f !== FILES);
   if (existsSync(join(ROOT, TOOL))) files.push(TOOL);
-  assert.deepEqual(naming(files, "createSignatureCheck"), []);
+  return files;
+};
+
+test("nothing outside scripts/, nor the maintainer's tool, names a factory for suites", () => {
+  assert.deepEqual(naming(outsideScripts(), "createSignatureCheck"), []);
+  assert.deepEqual(naming(outsideScripts(), "createSignedFiles"), []);
+});
+
+test("only the maintainer's tool reads a file that is still to be signed", () => {
+  const files = codeFiles().filter((f) => !SUITE.test(f) && f !== FILES && f !== TOOL);
+  assert.deepEqual(naming(files, "readSessionToSign"), []);
+  assert.deepEqual(naming(files, "readApprovalToSign"), []);
 });
