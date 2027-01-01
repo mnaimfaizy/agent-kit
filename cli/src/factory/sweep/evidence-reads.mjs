@@ -1,0 +1,217 @@
+// The shell's side of the security evidence: it picks the tasks that the first
+// run of the sweep named, reads for at most five of them, and hands the answers
+// to the second run. It only reads.
+// See ADR 0035
+
+import { createHash } from "node:crypto";
+
+import { applyVoid } from "../labels/voided.mjs";
+import { createEvidenceReads } from "../security/evidence.mjs";
+import { evidenceQuestion, withSecurityComments } from "./security-evidence.mjs";
+import { claimsOf } from "./sweep-core.mjs";
+
+/** The most tasks one sweep reads for: one judgement takes ten requests or more. */
+const EVIDENCE_TASKS_MAX = 5;
+
+const UNREACHED = Object.freeze({ state: "wait", running: false, reached: false, overdue: false });
+
+/** One line each, so that none carries a value of an answer or an error. */
+const READ_LINES = Object.freeze({
+  comments: "not all comments of this issue could be read: no security Stage starts",
+  writers:
+    "who has write access could not be read, so a security Claim of the other engine cannot be judged: no security Stage starts",
+  repository: "the repository could not be read: the security evidence waits",
+  evidence: "the security evidence could not be judged: the task waits",
+});
+
+const evidenceName = (login) =>
+  String(login ?? "")
+    .replace(/\[bot\]$/, "")
+    .toLowerCase();
+
+/** One question for each task, out of the actions that asked. */
+function tasksOf(asks) {
+  const tasks = new Map();
+  for (const ask of asks) {
+    const known = tasks.get(ask.issue);
+    if (!known) {
+      tasks.set(ask.issue, { ...ask });
+      continue;
+    }
+    known.claim ??= ask.claim;
+    known.look ||= ask.look;
+    known.older ||= ask.older;
+    known.authors = [...new Set([...known.authors, ...ask.authors])];
+  }
+  return [...tasks.values()];
+}
+
+/**
+ * `host` for one sweep, its settings read at the first call alone: reading them hashes a
+ * program. A refusal is kept as well.
+ */
+function readingSettingsOnce(host) {
+  let first;
+  return {
+    read: host.read,
+    recorded: host.recorded,
+    running: host.running,
+    stateDir: host.stateDir,
+    get settings() {
+      if (!first) {
+        try {
+          first = { settings: host.settings };
+        } catch (error) {
+          first = { error };
+        }
+      }
+      if (first.error) throw first.error;
+      return first.settings;
+    },
+  };
+}
+
+/** The order of one sweep: it changes with the start time, so each task gets its turn. */
+const turnOf = (now, issue) =>
+  createHash("sha256")
+    .update(`${new Date(now).toISOString()}#${issue}`)
+    .digest("hex");
+
+/**
+ * The evidence reads of one sweep.
+ * @param {{ policy: string, gh: Function, wait: (tried: number) => void, slug: string,
+ *   tracker: object, engine: { name: string, identity: string },
+ *   evidence: typeof import("../security/evidence.mjs").securityEvidence,
+ *   host?: { read: Function, recorded: (claim: string) => boolean,
+ *     running: (claim: string) => boolean, stateDir: string, settings: object },
+ *   log: (line: string) => void }} deps
+ *   `policy` is the reporting policy as the sweep read it, and `host` the Orchestrate engine's alone.
+ */
+export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evidence, host, log }) {
+  const isEngine = (login) => evidenceName(login) === evidenceName(engine.identity);
+  const recordedOf = (claims) =>
+    host
+      ? claims.filter((c) => c.stage === "security" && host.recorded(c.claim)).map((c) => c.claim)
+      : [];
+
+  return {
+    /** What the first run is given: the policy and the Claims that have a Host run record. */
+    capability: (read) => ({
+      policy,
+      records: (read.issues ?? []).flatMap((issue) => recordedOf(claimsOf(issue, engine))),
+    }),
+
+    /**
+     * What the second run is given: the first run's capability with the answers,
+     * by issue. A task that has none was not reached.
+     */
+    answered(capability, { asks, read, now }) {
+      const records = new Set(capability.records);
+      const reads = createEvidenceReads({ gh, wait }, slug);
+      const commentsOf = new Map((read.issues ?? []).map((i) => [i.number, i.comments]));
+      const once = host && readingSettingsOnce(host);
+      let known;
+      const repository = () => {
+        if (known === undefined) {
+          try {
+            const found = tracker.repository();
+            known = found.id && found.defaultBranch ? found : null;
+          } catch {
+            known = null;
+          }
+          if (known === null) log(`notice: ${READ_LINES.repository}`);
+        }
+        return known;
+      };
+
+      const judge = (issue, claim) => {
+        const found = repository();
+        if (!found) return UNREACHED;
+        try {
+          return evidence(
+            { gh, wait, reads, now, log, ...(once ? { host: once } : {}) },
+            {
+              repository: slug,
+              source: found.id,
+              branch: found.defaultBranch,
+              issue,
+              claim: claim.value,
+              body: claim.body,
+              head: claim.head,
+              status: claim.status,
+              policy: { state: policy },
+              carry: null,
+            },
+          );
+        } catch {
+          log(`notice #${issue}: ${READ_LINES.evidence}`);
+          return UNREACHED;
+        }
+      };
+
+      /** Whether the function answers from what is at hand: the body, or a run that never was. */
+      const needsNoRead = ({ claim, local, value }) =>
+        local ||
+        Boolean(
+          host && value.engine === "orchestrate" && !host.recorded(claim) && !host.running(claim),
+        );
+
+      const answerFor = ({ issue, task, claim, look, older, authors }) => {
+        const answer = { looked: look };
+        let named = claim;
+        let asked = authors;
+        if (older) {
+          try {
+            answer.comments = tracker.readIssueComments(issue);
+          } catch {
+            log(`notice #${issue}: ${READ_LINES.comments}`);
+            return { ...answer, failed: true };
+          }
+          const merged = applyVoid(
+            {
+              comments: withSecurityComments(commentsOf.get(issue), answer.comments, isEngine)
+                .comments,
+            },
+            isEngine,
+          ).comments;
+          const claims = claimsOf({ comments: merged }, engine);
+          for (const one of recordedOf(claims)) records.add(one);
+          const again = evidenceQuestion({
+            task: { ...task, records: [...records] },
+            comments: merged,
+            claims,
+            isEngine,
+          });
+          named = again?.claim ?? named;
+          asked = [...new Set([...asked, ...(again?.authors ?? [])])];
+        }
+        if (asked.length) {
+          try {
+            answer.writers = tracker.readWriters(asked);
+          } catch {
+            log(`notice #${issue}: ${READ_LINES.writers}`);
+            answer.writers = null;
+          }
+        }
+        if (named) {
+          answer.claim = named.claim;
+          answer.evidence = judge(issue, named);
+        }
+        return answer;
+      };
+
+      const answers = {};
+      let used = 0;
+      const tasks = tasksOf(asks).sort((a, b) =>
+        turnOf(now, a.issue).localeCompare(turnOf(now, b.issue)),
+      );
+      for (const task of tasks) {
+        const takesRead = task.older || Boolean(task.claim && !needsNoRead(task.claim));
+        if (takesRead && used === EVIDENCE_TASKS_MAX) continue;
+        if (takesRead) used += 1;
+        answers[task.issue] = answerFor(task);
+      }
+      return { ...capability, records: [...records], answers };
+    },
+  };
+}

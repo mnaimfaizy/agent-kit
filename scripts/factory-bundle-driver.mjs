@@ -46,7 +46,7 @@ export function loadBundle(text) {
  * One sweep of `bundle` over a core fixture: every `gh` call with its input, what it printed, its
  * exit code, the issues it left, and the calls the stand-in did not know.
  */
-export function sweepFixture(bundle, fixture, { env = {}, git, onCall }) {
+export function sweepFixture(bundle, fixture, { env = {}, git, onCall, log }) {
   const standIn = createStandIn({ ...stateOfFixture(fixture), onCall });
   const now = Date.parse(fixture.now);
   let nonces = 0;
@@ -62,8 +62,8 @@ export function sweepFixture(bundle, fixture, { env = {}, git, onCall }) {
     },
     cwd: () => "/checkout",
     execPath: "/node",
-    stdout: { write: (text) => out.push(text) },
-    stderr: { write: (text) => out.push(`stderr: ${text}`) },
+    stdout: { write: (text) => (log?.(["line", text]), out.push(text)) },
+    stderr: { write: (text) => (log?.(["error", text]), out.push(`stderr: ${text}`)) },
     exitCode: undefined,
   };
   bundle({
@@ -78,7 +78,9 @@ export function sweepFixture(bundle, fixture, { env = {}, git, onCall }) {
       crypto: { randomUUID: () => `${String(++nonces).padStart(8, "0")}-0000` },
     },
     spawnSync: (command, args, options = {}) =>
-      command === "gh" ? standIn.gh(args, options.input) : git(command, args, options),
+      command === "gh"
+        ? (log?.(["request", args, options.input ?? null]), standIn.gh(args, options.input))
+        : git(command, args, options),
   });
   return {
     calls: standIn.calls,

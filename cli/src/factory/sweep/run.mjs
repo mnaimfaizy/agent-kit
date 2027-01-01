@@ -9,7 +9,9 @@ import { mergeFromConfig } from "../gate/config.mjs";
 import { sweepKnobsFromConfig } from "./knobs.mjs";
 import { repairSupportOf } from "./repair-support.mjs";
 import { securityStartsOf } from "./security-starts.mjs";
+import { securityEvidence } from "../security/evidence.mjs";
 import { createTrustedReads } from "../security/trusted-reads.mjs";
+import { evidenceReadsOf } from "./evidence-reads.mjs";
 import { TRIP_EVIDENCE_DAYS } from "../gate/trip-reads.mjs";
 import { createWorkflowEngine, WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { readTracker } from "../report/reads.mjs";
@@ -48,9 +50,11 @@ function deliveryOfBranch({ gh, slug }) {
  *   engine?: object,
  *   out: (line: string) => void,
  *   err: (line: string) => void,
- *   reporting?: { delivery: () => string, caller: () => string | null, append: (line: string) => void,
- *     evidence: typeof import("../security/evidence.mjs").securityEvidence },
+ *   reporting?: { delivery: () => string, caller: () => string | null, append: (line: string) => void },
+ *   host?: { read: Function, recorded: (claim: string) => boolean,
+ *     running: (claim: string) => boolean, stateDir: string, settings: object },
  * }} io `reporting` is given only by the Dispatcher's bundle, and is asked only with the Kill switch on.
+ *   `host` is what the Orchestrate engine reads of its own computer.
  * @returns {number} exit code: 0 swept (or drained), 1 an action failed, 2 not runnable
  */
 export function runFromEnvironment({
@@ -66,6 +70,7 @@ export function runFromEnvironment({
   out,
   err,
   reporting,
+  host,
 }) {
   const slug = repo ?? env.GITHUB_REPOSITORY;
   if (!slug || !REPO.test(slug)) {
@@ -134,8 +139,22 @@ export function runFromEnvironment({
           mode: engine.name === "orchestrate" ? "orchestrate" : "hand",
           delivery: deliveryOfBranch({ gh, slug }),
         };
-  const securityStarts = killOn
-    ? securityStartsOf({ ...policyGiven(), env, slug, gh, defaultBranch })
+  const given = killOn ? policyGiven() : null;
+  const securityStarts = given
+    ? securityStartsOf({ ...given, env, slug, gh, defaultBranch })
+    : null;
+  const evidenceReads = given
+    ? evidenceReadsOf({
+        policy: given.delivery,
+        gh,
+        wait: waitForTrusted,
+        slug,
+        tracker,
+        engine,
+        evidence: securityEvidence,
+        host,
+        log: out,
+      })
     : null;
   const run = env.GITHUB_RUN_ID ?? `local-${Math.floor(clock() / 1000)}`;
   const { results } = runSweep({
@@ -158,6 +177,7 @@ export function runFromEnvironment({
     dryRun,
     log: out,
     securityStarts,
+    evidenceReads,
     // The evidence of a revert or a regression: the report's own read of the closed tasks.
     readTripEvidence: () =>
       readTracker({

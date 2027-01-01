@@ -37,7 +37,6 @@ import {
   runSecuritySuggest,
   runSecurityTarget,
 } from "../security/command.mjs";
-import { securityEvidence } from "../security/evidence.mjs";
 import { gitEnvironment } from "../security/publish.mjs";
 import { deliveryAt } from "./delivery-policy.mjs";
 import { runFromEnvironment } from "./run.mjs";
@@ -124,7 +123,6 @@ const sweepReporting = () => {
       return new TextDecoder("utf-8", { fatal: true }).decode(file.stdout);
     },
     append: appendOutput,
-    evidence: securityEvidence,
   };
 };
 

@@ -1,7 +1,7 @@
 // The one module that calls the run reader and Execution authority, so that
 // every reader of a security result asks the same function. The host reader is
 // handed in by the Orchestrate engine, so that the Dispatcher's bundle does not
-// hold it. No sweep or gate asks it yet.
+// hold it. The sweep asks it; no gate does yet.
 // See ADR 0035
 
 import { linkedClaim } from "../checks/security.mjs";
@@ -21,14 +21,16 @@ const EVIDENCE_NONE = "none";
 const EVIDENCE_PENDING = ["start-record", "teardown"];
 
 const NOT_ASKED_FOR = Object.freeze({ state: "not-in-force" });
-const waits = (running, reached) => Object.freeze({ state: "wait", running, reached });
-const judged = (facts) => Object.freeze({ state: "judged", executed: null, ...facts });
+const waits = (running, reached, overdue = false) =>
+  Object.freeze({ state: "wait", running, reached, overdue });
+const judged = (facts) => Object.freeze({ state: "judged", ...facts });
 /** No answer can come any more. `item` is what a reader found, if it found one. */
-const settled = (reason, item) =>
+const settled = (reason, item, executed) =>
   judged({
     authority: "unattributed",
     delivery: "unconfirmed",
     completed: item?.completed ?? null,
+    executed,
     result: "no-pass",
     reason,
   });
@@ -73,13 +75,15 @@ function answerWith(judge, deps, input) {
   const { issue, source, branch, claim, body, head, status, policy, carry } = input;
   const { host } = deps;
   const log = (reason) => deps.log(`security evidence: issue #${issue}: ${reason}`);
-  const waiting = (reason, running, reached = true) => {
+  const waiting = (reason, running, reached = true, overdue = false) => {
     log(reason);
-    return waits(running, reached);
+    return waits(running, reached, overdue);
   };
+  // Whether the audit was executed, as far as anything shows it: false only where nothing ran.
+  let executed = null;
   const final = (reason, item) => {
     log(reason);
-    return settled(reason, item);
+    return settled(reason, item, executed);
   };
 
   if (!["absent", "private", "confidential"].includes(policy?.state)) {
@@ -93,6 +97,16 @@ function answerWith(judge, deps, input) {
   if (!inForce) return NOT_ASKED_FOR;
 
   if (!claim) return final("no-claim");
+  // The engine holds the lease and reads before it starts anything, so a Claim that it neither
+  // records nor runs had no audit. Neither a reader nor the host's settings are needed for that.
+  // A void Claim's nonce proves nothing, so neither does the lack of a record under it.
+  if (host && claim.engine === "orchestrate") {
+    if (host.recorded(claim.claim) || host.running(claim.claim)) executed = true;
+    else if (!claim.voided) {
+      executed = false;
+      return final("record-missing");
+    }
+  }
   if (claim.voided) return final("claim-void");
   const claimHead = parseClaimHead(body);
   if (claimHead === undefined || base === undefined) return final("claim-lines");
@@ -111,7 +125,11 @@ function answerWith(judge, deps, input) {
 
   const found = read();
   const { item } = found;
-  if (found.reason === "unread") return waiting("unread", false);
+  executed ??= found.executed ?? null;
+  /** A read that failed: overdue once two hours have gone by since the run's end, if known. */
+  const unread = () =>
+    waiting("unread", false, true, isOver(found.ended === true ? item.at : claimEnd(claim)));
+  if (found.reason === "unread") return unread();
   // Only the workflow's reader says so: the host's finds no run that goes on.
   if (found.ended === false) return until(claimEnd(claim), "running", true, item);
   if (EVIDENCE_PENDING.includes(found.reason)) {
@@ -130,7 +148,7 @@ function answerWith(judge, deps, input) {
     const current = deps.reads.approvalAt();
     const approved = deps.reads.approvalAt(found.commit);
     const then = deps.reads.policyAt(found.commit);
-    if ([current, approved, then.state].includes("unread")) return waiting("unread", false);
+    if ([current, approved, then.state].includes("unread")) return unread();
     if (then.state !== "confidential") return final("not-confidential", item);
     destination = then.destination;
     implementation = current === null ? EVIDENCE_NONE : (approved ?? EVIDENCE_NONE);
@@ -181,6 +199,7 @@ function answerWith(judge, deps, input) {
     authority: authority.authority,
     delivery: authority.delivery,
     completed: item.completed,
+    executed,
     result,
     reason,
   });
@@ -209,8 +228,8 @@ export function createSecurityEvidence({ judge }) {
  *   `claim` is as `claimsOf` gives it and `body` its comment's, `head` is the judged head,
  *   `status` the engine's newest security status on it and `policy` the default branch's.
  * @returns {{ state: "not-in-force" }
- *   | { state: "wait", running: boolean, reached: boolean }
+ *   | { state: "wait", running: boolean, reached: boolean, overdue: boolean }
  *   | { state: "judged", authority: "attributed" | "unattributed", delivery: "confirmed" | "unconfirmed",
- *       completed: boolean | null, executed: null, result: "pass" | "held" | "no-pass", reason: string }}
+ *       completed: boolean | null, executed: boolean | null, result: "pass" | "held" | "no-pass", reason: string }}
  */
 export const securityEvidence = createSecurityEvidence({ judge: executionAuthority });

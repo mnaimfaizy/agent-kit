@@ -24,8 +24,17 @@ import { securityOutcome } from "../security/outcome.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
 import {
+  evidenceQuestion,
+  judgedSecurityClaim,
+  lookBeforeStart,
+  otherEngineClaims,
+  waitedOtherClaim,
+  withSecurityComments,
+} from "./security-evidence.mjs";
+import {
   holdRecordsOf,
   newestSecurityStatus,
+  parseClaimBase,
   parseClaimHead,
   readdsSince,
   renderHoldRecord,
@@ -97,7 +106,7 @@ import { parseDecisionRequest, renderDecisionRequest } from "../decision/request
 import { stoppedRequest } from "../decision/stopped.mjs";
 import { gateActions } from "../gate/task.mjs";
 import { evidenceOf } from "../labels/evidence.mjs";
-import { reconcileIssue } from "../labels/reconcile.mjs";
+import { judgedModifierMove, reconcileIssue } from "../labels/reconcile.mjs";
 import { restartsOf } from "../labels/revert.mjs";
 import { applyVoid, editedByOther } from "../labels/voided.mjs";
 import {
@@ -1596,6 +1605,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
 
   // Set only under a confidential reporting policy, or one that cannot be read.
   const securityStart = ctx.capabilities?.securityStart;
+  // The policy, the Claims with a Host run record and, in a second run, the answers by issue.
+  const asking = ctx.capabilities?.securityEvidence;
   const saidSecurityNotices = new Set();
   /** One notice for the sweep, not one for each task it holds. */
   const saySecurityNotice = ({ code, message }) => {
@@ -1645,30 +1656,62 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   }
 
   for (const rawIssue of turns()) {
+    const answer = asking?.answers?.[rawIssue.number];
+    // With all comments read, the older ones that a security judgement rests on are added.
+    const extended = answer?.comments
+      ? withSecurityComments(rawIssue.comments, answer.comments, isEngine)
+      : null;
+    const source = extended ? { ...rawIssue, comments: extended.comments } : rawIssue;
+    // Only the 100 comments of the read count an Attempt or a token total.
+    const isOlder = (claim) => extended?.older.has(String(claim.commentId)) ?? false;
     // Evidence last edited by someone other than its writer is void.
-    const issue = applyVoid(rawIssue, isEngine);
+    const issue = applyVoid(source, isEngine);
     const labels = issue.labels ?? [];
     const states = stateLabels(issue);
     if (states.length === 0) continue;
     // Label ownership by evidence (docs/factory/labels.md): Trigger labels, Human
     // moves, reverts, two state labels. Without a timeline only Trigger labels.
     const claimsRead = claimsOf(issue, ctx.engine);
+    const labelEvidence = evidenceOf({
+      issue,
+      rawComments: source.comments,
+      claims: claimsRead,
+      statuses: read.statuses,
+      isEngine,
+      nowMs,
+    });
+    const unread = Boolean(rawIssue.commentsTruncated) && !extended;
     const reconciled = reconcileIssue({
       issue,
       claims: claimsRead,
-      evidence: evidenceOf({
-        issue,
-        rawComments: rawIssue.comments,
-        claims: claimsRead,
-        statuses: read.statuses,
-        isEngine,
-        nowMs,
-      }),
+      evidence: labelEvidence,
+      // An older comment may support the engine's own pause, so it stands until all are read.
+      keepPaused:
+        unread &&
+        asking?.policy === "confidential" &&
+        rawIssue.state !== "CLOSED" &&
+        !states.includes(stateLabel("merged")),
       isEngine,
       writers: read.writers,
       specEntered: queuedByEntry(issue, { parent: parentOf(issue), isEngine }),
     });
     actions.push(...reconciled.actions);
+    // Without who moved its labels, the task is not judged, so nothing is asked about it.
+    const facts =
+      asking &&
+      !reconciled.actions.some((a) => a.code === "mover-unreadable") &&
+      taskFacts(rawIssue, issue, claimsRead, reconciled, labelEvidence, unread);
+    if (facts) {
+      const question = evidenceQuestion({
+        task: facts,
+        comments: issue.comments ?? [],
+        claims: releasedBy(reconciled, claimsRead),
+        isEngine,
+      });
+      if (question) {
+        actions.push({ type: "ask-evidence", issue: issue.number, task: facts, ...question });
+      }
+    }
     if (reconciled.stop) continue;
     const nested = labels.includes(SPEC_LABEL) ? subIssueOf(issue) : null;
     // A Spec plan is the label doing its work: it is no task the label was put on.
@@ -1695,10 +1738,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       continue;
     }
     const state = stateOfLabel(states[0]);
-    // Claims a Human move released in this sweep are released for the rest of it.
-    const claims = claimsRead.map((c) =>
-      reconciled.released.includes(c.commentId) ? { ...c, released: "stopped" } : c,
-    );
+    const claims = releasedBy(reconciled, claimsRead);
     const live = claims.filter(isUnreleased);
     // A restart (a Human move) starts the Attempts again: only Claims written
     // after its comment count, and after every comment already read when the
@@ -1754,7 +1794,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         head: r.head,
       }));
       const unknown = unknownSpending({
-        claims,
+        claims: claims.filter((c) => !isOlder(c)),
         comments: rawIssue.comments,
         isEngine,
         nowMs,
@@ -1879,7 +1919,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       let count = 0;
       let streak = 0;
       for (const c of claims) {
-        if (c.stage !== stage || !afterRequest(c)) continue;
+        if (c.stage !== stage || !afterRequest(c) || isOlder(c)) continue;
         // A held run counts nothing: a hold waits for a person, and is no Attempt.
         if (c.released === "held" || (stage === "security" && heldClaims.has(c.claim))) continue;
         // An engine restart that released the Claim is an `error` (docs/factory/engine.md).
@@ -3433,6 +3473,46 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // A `no audit result` with no run of its own to judge (one held before a restart) is no
       // result: the Stage runs again.
       if (!judged && securityNoResult(checkOf.security)) checkOf.security = null;
+      // A security Claim of the other engine on this head is waited for, then held.
+      let otherWaits = false;
+      if (asking) {
+        const others = otherEngineClaims({
+          comments: issue.comments,
+          engine: ctx.engine,
+          head: pull.head,
+          holds: holdRecords,
+          floor: restartFloor,
+          confidential: asking.policy === "confidential",
+        });
+        const waited = waitedOtherClaim(others, {
+          engine: ctx.engine,
+          writers: answer?.writers,
+          nowMs,
+        });
+        // The other Claim holds the task only where the engine has no judged Claim of its own
+        // on this head; beside one, it does no more than keep a new audit from starting.
+        const ownJudged = judged && (!recordedHead || recordedHead === pull.head);
+        if (waited.overdue && !ownJudged && asking.policy !== "unreadable") {
+          const hold = { kind: "unattributed", claim: waited.claim.claim, head: pull.head };
+          actions.push(...holdActions([hold], pull));
+          running -= 1;
+          continue;
+        }
+        otherWaits = waited.unknown || waited.claim !== null;
+        if (otherWaits) {
+          if (!ownJudged) checkOf.security = null;
+          // Where write access could not be read, the shell has said so already.
+          if (answer?.writers !== null) {
+            actions.push({
+              type: "notice",
+              issue: issue.number,
+              code: "security-other-engine",
+              message:
+                "A security Claim of the other engine may stand on this head: no security Stage starts.",
+            });
+          }
+        }
+      }
       security = checkOf.security;
       failedStages = failedStages.filter((stage) => checkOf[stage]?.state === "failure");
       // The fix counts one Attempt, with the failed builds, reviews and checks.
@@ -3563,6 +3643,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           ) {
             continue;
           }
+          if (stage === "security" && otherWaits) continue;
           const failedRuns = failedOf(stage);
           if (failedRuns >= cfg.max_attempts) {
             actions.push(
@@ -3598,6 +3679,34 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             // Said only where the Stage would have started: not where the Daily cap holds it too.
             if (!budget || admissionOf(budget, stage, { issue: issue.number }).fits)
               saySecurityNotice(securityStart.stop);
+            continue;
+          }
+          if (
+            stage === "security" &&
+            facts &&
+            !(answer?.looked && !answer.failed) &&
+            startsInForce(issue, claims, holdRecords, restartFloor, pull.head) &&
+            (!budget || admissionOf(budget, stage, { issue: issue.number }).fits)
+          ) {
+            // The look before a start: the first run asks it, and nothing is reserved. Where
+            // the comments could not be read, the shell has said so already.
+            if (answer?.failed) continue;
+            actions.push(
+              asking.answers
+                ? {
+                    type: "notice",
+                    issue: issue.number,
+                    code: "security-evidence-wait",
+                    message:
+                      "What must be looked at before a security audit starts was not read this sweep: no security Stage starts.",
+                  }
+                : {
+                    type: "ask-evidence",
+                    issue: issue.number,
+                    task: facts,
+                    ...lookBeforeStart(facts),
+                  },
+            );
             continue;
           }
           if (!admitCheckStage(issue, stage)) continue;
@@ -4258,6 +4367,56 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   closeParents();
   closeSpecs();
   return actions;
+
+  /** Claims a Human move released in this sweep are released for the rest of it. */
+  function releasedBy(reconciled, claimsRead) {
+    return claimsRead.map((c) =>
+      reconciled.released.includes(c.commentId) ? { ...c, released: "stopped" } : c,
+    );
+  }
+
+  /** What `evidenceQuestion` needs of one task beside its comments and Claims. */
+  function taskFacts(rawIssue, issue, claimsRead, reconciled, labelEvidence, unread) {
+    const labels = issue.labels ?? [];
+    const states = stateLabels(issue);
+    const state = states.length === 1 ? stateOfLabel(states[0]) : null;
+    const paused = labels.includes(PAUSED_LABEL);
+    // The move that label reconciliation judges: its own put-back of the label is none.
+    const move = paused ? judgedModifierMove(issue, PAUSED_LABEL, isEngine) : null;
+    return {
+      number: issue.number,
+      state,
+      open: rawIssue.state !== "CLOSED" && state !== "merged",
+      paused,
+      pausedByEngine: move?.kind === "labeled" && isEngine(move.actor),
+      stopped:
+        !["needs-decision", "merged"].includes(state) &&
+        readStop(issue.comments, { isEngine, writers: issue.writers }) !== null,
+      truncated: unread,
+      unsupported: !labelEvidence.refusal && !labelEvidence.hold,
+      head: buildPullOf(issue, claimsRead)?.head,
+      floor: reconciled.restartPending
+        ? Math.max(0, ...(issue.comments ?? []).map((c) => Number(c.id)))
+        : 0,
+      nowMs,
+      policy: asking.policy,
+      records: asking.records,
+      statuses: read.statuses,
+      engine: ctx.engine,
+    };
+  }
+
+  /**
+   * Whether a security Stage that would start on `head` starts in force: the policy
+   * is confidential, or the judged Claim there says so.
+   */
+  function startsInForce(issue, claims, holds, floor, head) {
+    if (asking.policy === "confidential") return true;
+    const judged = judgedSecurityClaim({ claims, comments: issue.comments, holds, floor, head });
+    if (!judged) return false;
+    const body = (issue.comments ?? []).find((c) => c.id === judged.commentId)?.body;
+    return parseClaimBase(body) !== undefined || asking.records.includes(judged.claim);
+  }
 
   /** A sub-issue's parent: as the sweep read it, else as the shell read it for this. */
   function parentOf(issue) {

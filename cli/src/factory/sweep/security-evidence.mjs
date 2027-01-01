@@ -1,0 +1,260 @@
+// What the sweep asks of the security evidence for one task, and which comments
+// and Claims that question rests on. Pure: the core and the shell's reads call
+// it over comments that are voided already, and nothing here reads anything.
+// See ADR 0035
+
+import { parseReleaseComment } from "../claims/release.mjs";
+import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
+import { restartsOf } from "../labels/revert.mjs";
+import { hasNote, parseClaim } from "./markers.mjs";
+import { VERSION_PATTERN } from "./marker-version.mjs";
+import { checkRefusal, refusalReason } from "./refusal-pause.mjs";
+import {
+  ENDED_REASONS,
+  holdRecordsOf,
+  newestSecurityStatus,
+  parseClaimBase,
+  parseClaimHead,
+  parseHoldRecord,
+  securityExecution,
+  standingHolds,
+  unknownSpending,
+} from "./security-hold.mjs";
+
+/** How long past its `expires` a Claim of the other engine is waited for. */
+const OTHER_ENGINE_WAIT_MS = 2 * 3_600_000;
+const ENDING_WHY = ["paused", "stopped", "engine-restart"];
+const ANSWERED_STATES = ["success", "failure", "error"];
+const EVIDENCE_NOTE_LINE = new RegExp(
+  `^<!-- factory:note${VERSION_PATTERN} reason=(?:refused-security|security-ending|security-unread)-`,
+);
+
+const evidenceLogin = (login) =>
+  String(login ?? "")
+    .replace(/\[bot\]$/, "")
+    .toLowerCase();
+
+/** Why the engine's note says that this Claim's run is ending, or null. */
+export function securityEndingNote(comments, isEngine, claim) {
+  const noted = (comments ?? []).filter((c) => isEngine(c.author));
+  return (
+    ENDING_WHY.find((why) =>
+      noted.some((c) => hasNote(c.body, `security-ending-${why}-${claim}`)),
+    ) ?? null
+  );
+}
+
+const securityRelated = (comment, isEngine) =>
+  parseClaim(comment.body)?.stage === "security" ||
+  (isEngine(comment.author) &&
+    (parseHoldRecord(comment.body) !== null ||
+      restartsOf([comment], isEngine).length > 0 ||
+      EVIDENCE_NOTE_LINE.test(String(comment.body))));
+
+/**
+ * The comments the state's read holds, with the older ones that a security
+ * judgement rests on: security Claims, hold records, refusal comments, restarts
+ * and the notes. `older` names what was added, so that nothing else counts it.
+ */
+export function withSecurityComments(comments, full, isEngine) {
+  const held = new Set((comments ?? []).map((c) => String(c.id)));
+  const added = full.filter((c) => !held.has(String(c.id)) && securityRelated(c, isEngine));
+  return {
+    comments: [...added, ...(comments ?? [])].sort((a, b) => Number(a.id) - Number(b.id)),
+    older: new Set(added.map((c) => String(c.id))),
+  };
+}
+
+/**
+ * The head a Claim is on: its head line, else the one its hold record names,
+ * else the current head.
+ */
+const headOfClaim = (claim, body, holds, current) =>
+  parseClaimHead(body) ?? holds.find((r) => r.claim === claim.claim)?.head ?? current;
+
+/**
+ * The judged Claim: of the security Claims since `floor`, the newest one on the
+ * current head that did not lose its race. Without a current head, the newest.
+ */
+export function judgedSecurityClaim({ claims, comments, holds, floor, head }) {
+  const bodyOf = new Map((comments ?? []).map((c) => [String(c.id), c.body]));
+  return (
+    claims
+      .filter(
+        (c) => c.stage === "security" && c.released !== "lost-race" && Number(c.commentId) > floor,
+      )
+      .filter((c) => {
+        const on = headOfClaim(c, bodyOf.get(String(c.commentId)), holds, head);
+        return head === undefined || on === head;
+      })
+      .at(-1) ?? null
+  );
+}
+
+/**
+ * The security Claims of the other engine that would stand on `head`, their
+ * author's right to write not yet judged. Only under a confidential policy, or
+ * for a Claim that carries the third line.
+ */
+export function otherEngineClaims({ comments, engine, head, holds, floor, confidential }) {
+  return (comments ?? []).flatMap((comment) => {
+    const claim = parseClaim(comment.body);
+    if (!claim || claim.stage !== "security" || claim.engine === engine.name) return [];
+    if (!confidential && parseClaimBase(comment.body) === undefined) return [];
+    if (!(Number(comment.id) > floor)) return [];
+    if (comment.editor && evidenceLogin(comment.editor) !== evidenceLogin(comment.author))
+      return [];
+    if (claim.released === "lost-race" || ENDED_REASONS.includes(claim.released)) return [];
+    if (headOfClaim(claim, comment.body, holds, head) !== head) return [];
+    // The Workflow engine writes as one fixed identity; a person's engine as whoever runs it.
+    if (
+      engine.name === "orchestrate" &&
+      evidenceLogin(comment.author) !== evidenceLogin(WORKFLOW_IDENTITY)
+    ) {
+      return [];
+    }
+    return [{ ...claim, commentId: comment.id, author: comment.author }];
+  });
+}
+
+/**
+ * The newest Claim of the other engine that is waited for. On the Workflow
+ * engine its author needs write access; without `writers` that is `unknown`.
+ */
+export function waitedOtherClaim(candidates, { engine, writers, nowMs }) {
+  let counting = candidates;
+  if (engine.name !== "orchestrate" && candidates.length) {
+    if (!Array.isArray(writers)) return { unknown: true, claim: null, overdue: false };
+    const may = new Set(writers.map(evidenceLogin));
+    counting = candidates.filter((c) => may.has(evidenceLogin(c.author)));
+  }
+  const claim = counting.at(-1) ?? null;
+  const overdue = claim !== null && nowMs >= Date.parse(claim.expires) + OTHER_ENGINE_WAIT_MS;
+  return { unknown: false, claim, overdue };
+}
+
+/** What the function is asked for the judged Claim, or null when nothing depends on it. */
+function claimQuestion({ task, comments, claim, holds, isEngine }) {
+  const body = comments.find((c) => c.id === claim.commentId)?.body;
+  const inForce =
+    task.policy === "confidential" ||
+    parseClaimBase(body) !== undefined ||
+    task.records.includes(claim.claim);
+  if (!inForce) return null;
+  const head = task.head ?? parseClaimHead(body);
+  const status = newestSecurityStatus(task.statuses?.[head], isEngine);
+  const { check } = securityExecution({ claim, status, nowMs: task.nowMs });
+  const ending = securityEndingNote(comments, isEngine, claim.claim);
+  const own = holds.filter((h) => h.claim === claim.claim);
+  const live = claim.released === undefined;
+  const refused = checkRefusal(status, claim) !== null;
+  // A release comment that will put a hold on a live Claim in this sweep.
+  const spent =
+    unknownSpending({ claims: [claim], comments, isEngine, nowMs: task.nowMs, floor: 0 }) !== null;
+  const limited = comments.some((c) => {
+    const release = isEngine(c.author) ? parseReleaseComment(c.body) : null;
+    return (
+      release?.stage === "security" &&
+      release.claim === claim.claim &&
+      release.outcome.startsWith("stopped:")
+    );
+  });
+  const reason = refusalReason("security", claim.claim);
+  const saidRefusal = comments.some((c) => isEngine(c.author) && hasNote(c.body, reason));
+  const asked =
+    (live &&
+      (ANSWERED_STATES.includes(check?.state) ||
+        Date.parse(claim.expires) <= task.nowMs ||
+        task.paused ||
+        task.stopped ||
+        spent ||
+        limited ||
+        own.length > 0 ||
+        ending !== null)) ||
+    (!live && task.state === "checking" && !task.paused) ||
+    (task.paused && task.pausedByEngine && refused && !saidRefusal && own.length === 0);
+  if (!asked) return null;
+  return {
+    claim: {
+      value: claim,
+      claim: claim.claim,
+      body,
+      head,
+      status,
+      // Without these the function answers from the body alone, so this takes no read.
+      local:
+        Boolean(claim.voided) ||
+        parseClaimHead(body) === undefined ||
+        parseClaimBase(body) === undefined,
+    },
+    // A Claim that was ended on purpose, or refused, can be followed by a new audit.
+    startFollows:
+      task.state === "checking" &&
+      (ENDED_REASONS.includes(claim.released) || ["paused", "stopped"].includes(ending) || refused),
+  };
+}
+
+/**
+ * What one task asks of the evidence: the judged Claim, the look before a start,
+ * the older comments and the authors whose write access counts. Null when no
+ * next step depends on any of them, and under a policy that cannot be read.
+ * @param {{ task: { state: string | null, open: boolean, paused: boolean, pausedByEngine: boolean,
+ *     stopped: boolean, truncated: boolean, unsupported: boolean, head: string | undefined,
+ *     floor: number, nowMs: number, policy: string, records: string[],
+ *     statuses: object | undefined, engine: { name: string, identity: string } },
+ *   comments: object[], claims: object[], isEngine: (login: string) => boolean }} input
+ *   `comments` are voided already and `claims` are the engine's own from them.
+ */
+export function evidenceQuestion({ task, comments, claims, isEngine }) {
+  if (!task.open || !["absent", "private", "confidential"].includes(task.policy)) return null;
+  const confidential = task.policy === "confidential";
+  const floor = Math.max(
+    task.floor,
+    ...restartsOf(comments, isEngine).map((r) => Number(r.commentId)),
+  );
+  const holds = holdRecordsOf(comments, isEngine, floor);
+  const judged = judgedSecurityClaim({ claims, comments, holds, floor, head: task.head });
+  // A task that is paused, stopped or held starts nothing, so nothing is asked for a start.
+  const halted =
+    task.paused ||
+    task.stopped ||
+    standingHolds(holds, { head: task.head, paused: task.paused }).length > 0;
+  const asked = judged && claimQuestion({ task, comments, claim: judged, holds, isEngine });
+  const others =
+    !halted &&
+    task.state === "checking" &&
+    task.head !== undefined &&
+    task.engine.name !== "orchestrate"
+      ? otherEngineClaims({
+          comments,
+          engine: task.engine,
+          head: task.head,
+          holds,
+          floor,
+          confidential,
+        })
+      : [];
+  const look = !halted && (Boolean(asked?.startFollows) || others.length > 0);
+  const older =
+    confidential &&
+    task.truncated &&
+    (look || (task.paused && task.pausedByEngine && task.unsupported));
+  if (!asked && !look && !older) return null;
+  return {
+    claim: asked?.claim ?? null,
+    look,
+    older,
+    authors: [...new Set(others.map((c) => c.author))],
+  };
+}
+
+/**
+ * The look before a security Stage starts in force: older comments, a Claim of
+ * the other engine, and what a found Claim's evidence says.
+ */
+export const lookBeforeStart = (task) => ({
+  claim: null,
+  look: true,
+  older: task.policy === "confidential" && task.truncated,
+  authors: [],
+});

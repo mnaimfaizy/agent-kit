@@ -569,7 +569,10 @@ test("a Claim that expires under a confidential policy ends as any other", () =>
   for (const delivery of ["confidential", "unreadable"]) {
     const r = sweep({ delivery, issues: [issue] });
     assert.deepEqual(r.standIn.issues, asPrivate.standIn.issues);
-    assert.deepEqual(r.lines, asPrivate.lines);
+    // The confidential policy puts the Claim in force, so it is asked about: one line more.
+    const evidence =
+      delivery === "confidential" ? ["security evidence: issue #7: claim-lines"] : [];
+    assert.deepEqual(r.lines, [...evidence, ...asPrivate.lines]);
   }
 });
 

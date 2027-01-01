@@ -102,7 +102,7 @@ test("the bundle's function reads the run and judges it, and holds no profile as
     authority: "unattributed",
     delivery: "unconfirmed",
     completed: true,
-    executed: null,
+    executed: true,
     result: "no-pass",
     reason: "foreign-receipt",
   });
@@ -128,7 +128,7 @@ test("a delivery that this run's receipt confirms is judged as confirmed out of 
     authority: "unattributed",
     delivery: "confirmed",
     completed: true,
-    executed: null,
+    executed: true,
     result: "no-pass",
     reason: "attribution-unshown",
   });

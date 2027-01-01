@@ -1,10 +1,10 @@
 // One module calls the run reader and Execution authority, the host reader
-// stays out of the Dispatcher's bundle, and the sweep takes the function and
-// calls it nowhere. Static: it reads tracked files and starts nothing.
+// stays out of the Dispatcher's bundle, and the sweep asks the function through
+// one module. Static: it reads tracked files and starts nothing.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -18,6 +18,8 @@ const MODULE = "cli/src/factory/security/evidence.mjs";
 const HOST = "cli/src/factory/security/host-run.mjs";
 const RUN_SWEEP = "cli/src/factory/sweep/run.mjs";
 const ENTRY = "cli/src/factory/sweep/actions-main.mjs";
+const SHELL_READS = "cli/src/factory/sweep/evidence-reads.mjs";
+const ENGINE_HOST = "cli/src/factory/run/command.mjs";
 const read = (path) => readFileSync(join(ROOT, path), "utf8");
 const code = (text) => text.replace(/^\s*(?:\/\/|\/?\*).*$/gm, "");
 const count = (text, word) => text.split(word).length - 1;
@@ -36,6 +38,16 @@ test("the evidence module alone calls the run reader and Execution authority", (
   assert.deepEqual(calling("executionAuthority", "cli/src/factory/security/attribution.mjs"), [
     MODULE,
   ]);
+});
+
+test("these files alone import the evidence module, in whatever form", () => {
+  const specifiers = /(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']/g;
+  const importers = SHIPPED.filter((f) =>
+    [...code(read(f)).matchAll(specifiers)].some(
+      ([, to]) => to.startsWith(".") && relative(ROOT, resolve(ROOT, dirname(f), to)) === MODULE,
+    ),
+  );
+  assert.deepEqual(importers.sort(), [SHELL_READS, RUN_SWEEP].sort());
 });
 
 test("the module takes the two readers and not the host's", () => {
@@ -80,17 +92,27 @@ test("only the module calls its test factory, once, and nothing calls Execution 
   );
 });
 
-test("the bundle's entry hands the function to the sweep, which calls it nowhere", () => {
+test("the sweep takes the function itself, and hands it to its reads alone", () => {
   const entry = read(ENTRY);
-  assert.match(entry, /^import \{ securityEvidence \} from "\.\.\/security\/evidence\.mjs";$/m);
-  assert.match(entry, /^ {4}evidence: securityEvidence,$/m);
   assert.match(entry, /reporting: sweepReporting\(\)/);
-  assert.equal(count(code(entry), "securityEvidence"), 2);
+  assert.equal(count(code(entry), "securityEvidence"), 0);
   const sweep = code(read(RUN_SWEEP));
-  assert.doesNotMatch(sweep, /\bevidence\s*\(|\.evidence\b|\bsecurityEvidence\b/);
+  assert.match(sweep, /^import \{ securityEvidence \} from "\.\.\/security\/evidence\.mjs";$/m);
+  assert.match(sweep, /^ {8}evidence: securityEvidence,$/m);
+  assert.equal(count(sweep, "securityEvidence"), 2);
+  assert.doesNotMatch(sweep, /\bevidence\s*\(|\.evidence\b/);
   // `reporting` goes on whole to nothing, so no other module can call it.
   const members = [...sweep.matchAll(/\breporting\b(\.\w+)?/g)].map((m) => m[1] ?? "");
   assert.deepEqual(members, ["", "", ".delivery", ".caller", ".append"]);
+  // No module but these two imports the function.
+  const importers = SHIPPED.filter((f) => /\bsecurityEvidence\b.*from "/.test(read(f)));
+  assert.deepEqual(importers, [RUN_SWEEP]);
+  assert.match(read(SHELL_READS), /return evidence\(/);
+});
+
+test("the engine host alone outside the reader imports the host reader", () => {
+  const importers = SHIPPED.filter((f) => /^import .*\/host-run\.mjs";$/m.test(read(f)));
+  assert.deepEqual(importers, [ENGINE_HOST]);
 });
 
 test("the moved functions are one each, in a module that loads no schema", () => {

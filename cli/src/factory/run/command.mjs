@@ -29,6 +29,7 @@ import { join } from "node:path";
 
 import { startedByTool, watchStarter } from "../../host-starter.mjs";
 import { createLocalEngine, LOCAL_ENGINE_NAME } from "../engine/local-engine.mjs";
+import { readHostRun } from "../security/host-run.mjs";
 import { acquireLease, leaseMs, releaseLease, renewLease } from "../engine/lease.mjs";
 import { acquireLock, stateDirOf } from "../engine/lockfile.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
@@ -37,7 +38,8 @@ import { claimsOf } from "../sweep/sweep-core.mjs";
 import { createS3 } from "./s3.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { createKeepAwake } from "./awake.mjs";
-import { createConfidential, HOST_SETTING } from "./confidential-handover.mjs";
+import { createConfidential, HOST_SETTING, readHostSettings } from "./confidential-handover.mjs";
+import { present, runFolder } from "./confidential-record.mjs";
 import { createGh, gitPushEnv } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
 import { createPipelines } from "./pipelines.mjs";
@@ -89,6 +91,45 @@ const alivePid = (pid) => {
     return error?.code === "EPERM";
   }
 };
+
+/**
+ * What the sweep's security evidence reads of this computer. The settings hash a
+ * program, so they are read only when the reader is really called.
+ * @param {{ engine: { running: () => Array<{ claim: string }> }, stateDir: string,
+ *   env: Record<string, string | undefined>,
+ *   accounts?: import("./confidential-handover.mjs").Accounts }} deps
+ */
+export function evidenceHostOf({ engine, stateDir, env, accounts }) {
+  return {
+    read: (given) => readHostRun(given, accounts),
+    recorded: (claim) => hasRunRecord(stateDir, claim),
+    running: (claim) => engine.running().some((run) => run.claim === claim),
+    stateDir,
+    get settings() {
+      const { settings } = readHostSettings(env, accounts);
+      if (!settings) throw new Error("the host's settings are not valid");
+      return settings;
+    },
+  };
+}
+
+/**
+ * Whether the engine has a Host run record for a Claim. One that cannot be read
+ * counts as one, and a Claim that names no folder has none.
+ */
+function hasRunRecord(stateDir, claim) {
+  let folder;
+  try {
+    folder = runFolder(stateDir, claim);
+  } catch {
+    return false;
+  }
+  try {
+    return present(folder);
+  } catch {
+    return true;
+  }
+}
 
 /**
  * @param {{
@@ -492,6 +533,7 @@ async function runEngine(
     log,
   });
   ctl.engine = engine;
+  const evidenceHost = evidenceHostOf({ engine, stateDir, env, accounts });
   const claimEngine = { name: LOCAL_ENGINE_NAME, identity };
 
   const letGo = () => {
@@ -637,6 +679,7 @@ async function runEngine(
           ...(nonce ? { nonce } : {}),
           tracker,
           engine,
+          host: evidenceHost,
           out,
           err,
         });
