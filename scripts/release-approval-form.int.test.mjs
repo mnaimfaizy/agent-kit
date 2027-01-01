@@ -13,6 +13,7 @@ import {
   VERSION,
   copyOf,
   expectPass,
+  passes,
   expectRefusal,
   makeClone,
   refused,
@@ -27,13 +28,26 @@ const clone = SKIP ? null : makeClone();
 const good = SKIP ? null : setOf(clone);
 const OTHER = "1".repeat(64);
 
-test("later-field: any value but null, in a file that is otherwise good or not", () => {
+const THREE = "approval-invalid: approval.json: signature, expires, use";
+const SIGNED = {
+  signature: `${"A".repeat(266)}==`,
+  expires: "2000-01-02T00:00:00Z",
+  use: "test",
+};
+
+test("approval-invalid: a wrong form or a mixture of the three signed keys", () => {
   for (const key of ["signature", "expires", "use"]) {
-    for (const value of ["", "general", false, 0, {}, []]) {
-      refused(clone, `later-field: approval.json: ${key}`, { approval: (a) => (a[key] = value) });
+    for (const value of ["", "tests", false, 0, {}, []]) {
+      refused(clone, THREE, { approval: (a) => Object.assign(a, SIGNED, { [key]: value }) });
     }
-    const alone = { files: { "approval.json": Buffer.from(`{ "${key}": 1 }`) } };
-    refused(clone, `later-field: approval.json: ${key}`, alone);
+    refused(clone, THREE, { approval: (a) => (a[key] = SIGNED[key]) });
+    refused(clone, THREE, { approval: (a) => Object.assign(a, SIGNED, { [key]: null }) });
+  }
+});
+
+test("a signed approval passes, also when it ended long ago", () => {
+  for (const use of ["test", "general"]) {
+    passes(clone, { approval: (a) => Object.assign(a, SIGNED, { use }) });
   }
 });
 

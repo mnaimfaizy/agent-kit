@@ -84,28 +84,15 @@ const KEYS = [
   ...["verifier.files", "verifier.files.0.path", "verifier.files.4.sha256", "approver", "state"],
   ...["signature", "expires", "use"],
 ];
-const LATER = ["signature", "expires", "use"];
 
 if (!SKIP) {
   add("a right set", null, {});
   for (const key of KEYS) {
     add(`the approval without ${key}`, "approval", { approval: drop(key) });
-    add(
-      `the approval with false as ${key}`,
-      "approval",
-      { approval: set(key, false) },
-      {
-        ...(LATER.includes(key) ? { tool: "later-field" } : {}),
-      },
-    );
+    add(`the approval with false as ${key}`, "approval", { approval: set(key, false) });
   }
-  for (const key of LATER) {
-    add(
-      `the approval with a text as ${key}`,
-      "approval",
-      { approval: set(key, "x") },
-      { tool: "later-field" },
-    );
+  for (const key of ["signature", "expires", "use"]) {
+    add(`the approval with a text as ${key}`, "approval", { approval: set(key, "x") });
   }
   for (const key of ["more", "product.more", "verifier.more", "verifier.files.2.more"]) {
     add(`the approval with ${key}`, "approval", { approval: set(key, null) });

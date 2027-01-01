@@ -70,7 +70,8 @@ const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
 // file of it runs. One text for the install and the check, so that the two
 // cannot differ. It leaves the shell in the folder that holds the set, with
 // `refuse` and `expected_sha256` set. Each form is the one in
-// scripts/release-approval.mjs.
+// scripts/release-approval.mjs, and the time pattern a copy that a test holds
+// equal.
 const APPROVED_SET = String.raw`          refuse() { echo "refused: approved-release: $1" >&2; exit 1; }
           git --no-replace-objects cat-file -e "$TRUSTED_SHA^{commit}" 2>/dev/null || refuse commit
           listed="$(git --no-replace-objects ls-tree -r --full-tree --format='%(objectmode) %(path)' "$TRUSTED_SHA" -- .github/agent-kit/approved-release 2>/dev/null)" || refuse commit
@@ -90,6 +91,7 @@ const APPROVED_SET = String.raw`          refuse() { echo "refused: approved-rel
             def form(f): type == "string" and test("\\A(?:" + f + ")\\z");
             def commit: form("[0-9a-f]{40}|[0-9a-f]{64}");
             def digest: form("[0-9a-f]{64}");
+            def time: type == "string" and test("^(?:20[0-9]{2}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|20(?:0[048]|[2468][048]|[13579][26])-02-29)T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z(?![^!]|!)");
             [ "cli/src/harness/custom/schema.mjs", "scripts/candidate-manifest.mjs",
               "scripts/candidate-manifest.schema.json", "scripts/cli-package-expected.schema.json",
               "scripts/verify-cli-package.mjs" ] as $paths
@@ -103,6 +105,9 @@ const APPROVED_SET = String.raw`          refuse() { echo "refused: approved-rel
             | select(.verifier.files | length == 5 and all(.[]; .sha256 | digest))
             | select(.approver | form("[A-Za-z0-9][A-Za-z0-9-]{0,38}"))
             | select(.state | IN("approved", "withdrawn"))
+            | select((.signature == null and .expires == null and .use == null)
+                or ((.signature | form("[A-Za-z0-9+/]{265}[AQgw]=="))
+                  and (.expires | time) and (.use | IN("test", "general"))))
             | {
                 version: 1, kind: "release-approval",
                 product: { name: .product.name, version: .product.version },
@@ -111,7 +116,7 @@ const APPROVED_SET = String.raw`          refuse() { echo "refused: approved-rel
                   commit: .verifier.commit,
                   files: [ range(5) as $i | { path: $paths[$i], sha256: .verifier.files[$i].sha256 } ]
                 },
-                approver, state, signature: null, expires: null, use: null
+                approver, state, signature, expires, use
               }' approval.json 2>/dev/null | cmp -s - approval.json || refuse approval
           jq -e '.state == "approved"' approval.json > /dev/null || refuse withdrawn
           jq -e '.release_commit != .verifier.commit' approval.json > /dev/null || refuse verifier-commit
@@ -951,7 +956,8 @@ function checkScope(admission, profiles) {
   }
 }
 
-function run({ command, options }, git) {
+/** Every region and each file as `generate` would leave it. Writes nothing. */
+function renderRegions(options, git) {
   let identity;
   let admission = null;
   if (Object.hasOwn(options, "candidate")) {
@@ -1003,6 +1009,11 @@ function run({ command, options }, git) {
     changes.push({ path, before, after });
   }
   const drifted = regions.filter((r) => r.body !== rendered[r.name]).map((r) => r.name);
+  return { regions, changes, drifted, held, manifestSha256: identity.manifest_sha256 };
+}
+
+function run({ command, options }, git) {
+  const { regions, changes, drifted, held } = renderRegions(options, git);
   const line = (r, result) => `${r.name}: ${result}${held(r) ? " (held)" : ""}`;
 
   if (command === "check") {
@@ -1022,11 +1033,30 @@ function run({ command, options }, git) {
  */
 export function execute(argv) {
   const args = parseArgs(argv);
+  return withGit((git) => run(args, git));
+}
+
+/**
+ * The text of each file that holds a region, as `generate` would write it for
+ * these options, and the digest of the manifest that it read for them. It
+ * writes nothing.
+ * @param {string[]} argv the options of `check`, without the command
+ * @returns {{ changes: { path: string, before: string, after: string }[], manifestSha256?: string }}
+ */
+export function renderedFiles(argv) {
+  const { options } = parseArgs(["check", ...argv]);
+  return withGit((git) => {
+    const { changes, manifestSha256 } = renderRegions(options, git);
+    return { changes, manifestSha256 };
+  });
+}
+
+function withGit(use) {
   const temp = mkdtempSync(join(TEMP_ROOT, `cli-resolver-${process.pid}-`));
   try {
     const home = join(temp, "home");
     mkdirSync(home);
-    return run(args, gitRunner(home));
+    return use(gitRunner(home));
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { problems } from "../cli/src/harness/custom/schema.mjs";
+import { TIME_PATTERN } from "../cli/src/security/signed-files.mjs";
 import { VERIFIER_FILES } from "./cli-resolver.mjs";
 import { NAME, SET_FILES, TOOL_FILES, VERIFIER_PATHS } from "./release-approval-fixtures.mjs";
 
@@ -140,7 +141,7 @@ test("the five paths of version 1 are the resolver's today, in byte order", () =
   assert.deepEqual(SCHEMA.properties.version, { enum: [1] });
 });
 
-test("the schema asks for every key it knows, allows no other, and holds later work at null", () => {
+test("the schema asks for every key it knows, allows no other, and gives the signed keys a form", () => {
   const objects = [];
   const visit = (schema) => {
     if (schema.type === "object") objects.push(schema);
@@ -153,30 +154,41 @@ test("the schema asks for every key it knows, allows no other, and holds later w
     assert.equal(additionalProperties, false);
     assert.deepEqual([...required].sort(), Object.keys(properties).sort());
   }
-  for (const key of ["signature", "expires", "use"]) {
-    assert.deepEqual(SCHEMA.properties[key], { type: "null" });
-  }
+  const orNull = (pattern) => ({ anyOf: [{ type: "null" }, { type: "string", pattern }] });
+  const { signature, expires, use } = SCHEMA.properties;
+  assert.deepEqual(signature, orNull("^[A-Za-z0-9+/]{265}[AQgw]==(?![^!]|!)"));
+  assert.deepEqual(expires, orNull(TIME_PATTERN));
+  assert.deepEqual(use, { enum: [null, "test", "general"] });
   assert.notDeepEqual(problems(SCHEMA, {}), []);
 });
 
 test("no file of the CLI names a set or this tool, and none is a Kit-owned path", () => {
   const names = /release-approval|approved-release/;
-  // The one module that reads an approval, and what it names of one in its code.
-  const reader = "cli/src/factory/security/trusted-reads.mjs";
-  const code = read(reader)
-    .split("\n")
-    .filter((line) => !line.startsWith("//") && names.test(line));
-  assert.deepEqual(code, [
-    "const TRUSTED_APPROVAL_DIRECTORY = `${TRUSTED_FOLDER}/approved-release`;",
-    '  kind: only("release-approval"),',
-  ]);
+  // The modules that may name an approval, and each line of their code that does.
+  const named = {
+    "cli/src/factory/security/trusted-reads.mjs": [
+      "const TRUSTED_APPROVAL_DIRECTORY = `${TRUSTED_FOLDER}/approved-release`;",
+      '  kind: only("release-approval"),',
+    ],
+    "cli/src/security/signed-files.mjs": ['  kind: { enum: ["release-approval"] },'],
+    "cli/src/security/ssh-signature.mjs": [
+      'export const APPROVAL_NAMESPACE = "agent-kit-release-approval-v1";',
+    ],
+  };
+  for (const [path, lines] of Object.entries(named)) {
+    const code = read(path)
+      .split("\n")
+      .filter((line) => !line.startsWith("//") && names.test(line));
+    assert.deepEqual(code, lines, path);
+  }
   const visit = (folder) => {
     for (const entry of readdirSync(join(REPO, folder), { withFileTypes: true })) {
       const path = `${folder}/${entry.name}`;
       if (entry.name === "node_modules") continue;
       assert.doesNotMatch(path, names);
       if (entry.isDirectory()) visit(path);
-      else if (entry.isFile() && path !== reader) assert.doesNotMatch(read(path), names, path);
+      else if (entry.isFile() && !Object.hasOwn(named, path))
+        assert.doesNotMatch(read(path), names, path);
     }
   };
   visit("cli");
