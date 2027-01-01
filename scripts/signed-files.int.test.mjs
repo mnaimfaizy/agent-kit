@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { after, before, describe, it } from "node:test";
+import { after, before, describe as nodeDescribe, it } from "node:test";
 
 import {
   TIME_PATTERN,
@@ -15,12 +15,15 @@ import {
 } from "../cli/src/security/signed-files.mjs";
 import { APPROVAL_NAMESPACE, SESSION_NAMESPACE } from "../cli/src/security/ssh-signature.mjs";
 import { SET, approval, bytes, session } from "./signed-files-fixtures.mjs";
-import { signer } from "./ssh-signature-fixtures.mjs";
+import { SKIP, signer } from "./ssh-signature-fixtures.mjs";
+
+const describe = (name, fn) => nodeDescribe(name, { skip: SKIP }, fn);
 
 let keys;
 let key;
 let files;
 before(() => {
+  if (SKIP) return;
   keys = signer();
   key = keys.key();
   files = createSignedFiles(key.publicKey);
@@ -74,6 +77,9 @@ for (const [kind, read, namespace, values] of KINDS) {
         const got = files[read](bytes(signed(values(), other)));
         assert.equal(got.status === "signed", other === namespace, other);
       }
+      // Of the same length as the right one, so that the form's length lets it through.
+      const near = files[read](bytes(signed(values(), namespace.replace(/v1$/, "v2"))));
+      assert.deepEqual([near.status, near.check], ["signature", "namespace"]);
     });
 
     it("never passes as the other kind", () => {
@@ -82,12 +88,16 @@ for (const [kind, read, namespace, values] of KINDS) {
       assert.deepEqual(files[other](file), { status: "form", place: "the file" });
     });
 
-    it("is refused for another key, and by the build, which holds none", () => {
+    it("is refused for another key, by a build with none, and by this build", () => {
       const file = signed(values(), namespace);
       const theirs = createSignedFiles(keys.key().publicKey)[read](bytes(file));
       assert.deepEqual([theirs.status, theirs.check], ["signature", "key"]);
       const build = { readSession, readApproval }[read](bytes(file));
-      assert.deepEqual([build.status, build.check], ["signature", "no-key"]);
+      assert.equal(build.status, "signature");
+      // The build holds no key yet, or one that is not the suite's.
+      assert.ok(["no-key", "key"].includes(build.check), build.check);
+      const none = createSignedFiles(null)[read](bytes(file));
+      assert.deepEqual([none.status, none.check], ["signature", "no-key"]);
     });
   });
 }

@@ -41,6 +41,14 @@ import { signer } from "./ssh-signature-fixtures.mjs";
 
 export { CANDIDATE };
 
+/** Puts `publicKey`, or `null`, in the place of whatever the copy's constant holds. */
+export function setKey(repo, publicKey) {
+  const constant = /^const PUBLIC_KEY = (?:null|"[A-Za-z0-9+/=]*");$/gm;
+  const source = read(repo, CHECK);
+  assert.equal(source.match(constant)?.length, 1, "the copy holds one key constant");
+  write(repo, CHECK, source.replace(constant, `const PUBLIC_KEY = ${JSON.stringify(publicKey)};`));
+}
+
 const TOOL_FILES = [
   "scripts/signed-files.mjs",
   "scripts/release-approval.mjs",
@@ -103,7 +111,8 @@ export function copyOfCandidate(world, base, admission) {
   });
 }
 
-function build() {
+/** `prepare` changes the tree before the verifier's commit. */
+function build(prepare = () => {}) {
   const root = mkdtempSync(join(tmpdir(), "signed-tool-"));
   process.on("exit", () => rmSync(root, { recursive: true, force: true }));
   const keys = signer();
@@ -114,17 +123,12 @@ function build() {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
     copyFileSync(join(ROOT, path), join(repo, path));
   }
-  const check = read(repo, CHECK);
-  assert.equal(check.split("const PUBLIC_KEY = null;").length, 2);
-  write(
-    repo,
-    CHECK,
-    check.replace("const PUBLIC_KEY = null;", `const PUBLIC_KEY = "${key.publicKey}";`),
-  );
+  setKey(repo, key.publicKey);
   write(repo, "notes/plain.txt", "a tracked file\n");
   write(repo, "notes/tool.sh", "#!/bin/sh\n");
   chmodSync(join(repo, "notes/tool.sh"), 0o755);
   symlinkSync("plain.txt", join(repo, "notes/link"));
+  prepare(repo);
   const at = { verifier: commit(root, repo, "verifier") };
   write(repo, "history/release.txt", "prepared\n");
   at.prepared = commit(root, repo, "prepared");
@@ -139,6 +143,9 @@ function build() {
 }
 
 let template;
+
+/** A clone of another tree, which no other test shares. */
+export const worldOf = (prepare) => build(prepare);
 
 /** A clone of its own for one test, with the keys and commits of all. */
 export function world() {

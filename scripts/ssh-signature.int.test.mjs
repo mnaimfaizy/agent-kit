@@ -2,7 +2,7 @@
 // while the suite runs. Without ssh-keygen the suite fails.
 
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
+import { after, before, describe as nodeDescribe, it } from "node:test";
 
 import {
   APPROVAL_NAMESPACE,
@@ -11,7 +11,9 @@ import {
   createSignatureCheck,
   keyFingerprint,
 } from "../cli/src/security/ssh-signature.mjs";
-import { compose, parts, signer, uint32, wire } from "./ssh-signature-fixtures.mjs";
+import { SKIP, compose, parts, signer, uint32, wire } from "./ssh-signature-fixtures.mjs";
+
+const describe = (name, fn) => nodeDescribe(name, { skip: SKIP }, fn);
 
 const OK = { ok: true };
 const no = (reason) => ({ ok: false, reason });
@@ -24,6 +26,7 @@ let check;
 const signed = {};
 
 before(() => {
+  if (SKIP) return;
   keys = signer();
   key = keys.key();
   check = createSignatureCheck(key.publicKey).checkSignature;
@@ -212,12 +215,20 @@ describe("the namespace the caller expects", () => {
 });
 
 describe("the key", () => {
-  it("is not in this build, so every signature refuses", () => {
+  it("refuses every signature where there is none", () => {
+    const none = createSignatureCheck(null);
     for (const namespace of NAMESPACES) {
-      assert.deepEqual(checkSignature(namespace, MESSAGE, signed[namespace]), no("no-key"));
+      assert.deepEqual(none.checkSignature(namespace, MESSAGE, signed[namespace]), no("no-key"));
     }
-    assert.equal(keyFingerprint(), null);
-    assert.equal(createSignatureCheck(null).keyFingerprint(), null);
+    assert.equal(none.keyFingerprint(), null);
+  });
+
+  // The build holds no key yet, or one that is not the suite's.
+  it("of the build accepts nothing the suite signed", () => {
+    const reason = keyFingerprint() === null ? "no-key" : "key";
+    for (const namespace of NAMESPACES) {
+      assert.deepEqual(checkSignature(namespace, MESSAGE, signed[namespace]), no(reason));
+    }
   });
 
   it("has the fingerprint OpenSSH prints", () => {

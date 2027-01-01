@@ -7,6 +7,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+/** Why the suites that sign cannot run here, or false. On Linux they run, or fail. */
+export const SKIP =
+  process.platform === "linux" ? false : "the suites that sign run on Linux alone";
+
 /** A folder of keys and signed files; `close` removes it. */
 export function signer() {
   const home = mkdtempSync(join(tmpdir(), "ssh-signature-"));

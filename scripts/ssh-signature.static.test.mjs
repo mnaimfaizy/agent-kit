@@ -90,3 +90,29 @@ test("only the maintainer's tool reads a file to be signed or one unproven", () 
     assert.deepEqual(naming(files, name), [], name);
   }
 });
+
+// The module of the signed files binds the build's check, so no key may come to
+// it from anywhere else either.
+test("the signed files' module reaches no source of a key, and binds the build's check", () => {
+  const source = read(FILES);
+  assert.doesNotMatch(
+    source,
+    /\bimport\s*\(|\brequire\b|\bprocess\b|\bfetch\s*\(|getBuiltinModule/,
+  );
+  assert.deepEqual(
+    source.split("\n").filter((line) => /bind\(checkSignature\)|\} = bind\(/.test(line)),
+    ["export const { readSession, readApproval } = bind(checkSignature);"],
+  );
+});
+
+test("no tool outside a suite runs ssh-keygen", () => {
+  // The two name it in words. One imports no process, and the other's one process is pinned.
+  assert.deepEqual(
+    naming(
+      codeFiles().filter((f) => !SUITE.test(f)),
+      "ssh-keygen",
+    ).sort(),
+    [TOOL],
+  );
+  assert.match(read(MODULE), /ssh-keygen/);
+});

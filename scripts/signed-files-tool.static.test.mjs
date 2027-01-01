@@ -26,6 +26,25 @@ describe("scripts/signed-files.mjs", () => {
     );
   });
 
+  it("uses process only on these lines, and imports child_process by one", () => {
+    const lines = (pattern) =>
+      source
+        .split("\n")
+        .filter((line) => pattern.test(line))
+        .map((line) => line.trim());
+    assert.deepEqual(lines(/\bprocess\b(?!\.mjs)/), [
+      'const run = spawnSync(process.execPath, [RELEASE_TOOL, "check", folder], {',
+      'env: { PATH: process.env.PATH ?? "" },',
+      "// The process read the files for itself: it has to have judged these bytes.",
+      "const folder = resolve(local ? process.cwd() : ROOT, options.candidate);",
+      "const { status, lines } = execute(process.argv.slice(2));",
+      "process.exitCode = status;",
+      'process.exitCode = known && e.reason === "usage" ? 2 : 1;',
+    ]);
+    assert.deepEqual(lines(/child_process/), ['import { spawnSync } from "node:child_process";']);
+    assert.deepEqual(lines(/\bimport\s*\(|\brequire\b|getBuiltinModule/), []);
+  });
+
   it("opens no connection", () => {
     assert.equal(/node:(http|https|net|tls|dgram)|\bfetch\(/.test(source), false);
   });

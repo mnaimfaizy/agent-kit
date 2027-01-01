@@ -1009,7 +1009,7 @@ function renderRegions(options, git) {
     changes.push({ path, before, after });
   }
   const drifted = regions.filter((r) => r.body !== rendered[r.name]).map((r) => r.name);
-  return { regions, changes, drifted, held };
+  return { regions, changes, drifted, held, manifestSha256: identity.manifest_sha256 };
 }
 
 function run({ command, options }, git) {
@@ -1038,13 +1038,17 @@ export function execute(argv) {
 
 /**
  * The text of each file that holds a region, as `generate` would write it for
- * these options. It writes nothing.
+ * these options, and the digest of the manifest that it read for them. It
+ * writes nothing.
  * @param {string[]} argv the options of `check`, without the command
- * @returns {{ path: string, before: string, after: string }[]}
+ * @returns {{ changes: { path: string, before: string, after: string }[], manifestSha256?: string }}
  */
 export function renderedFiles(argv) {
   const { options } = parseArgs(["check", ...argv]);
-  return withGit((git) => renderRegions(options, git).changes);
+  return withGit((git) => {
+    const { changes, manifestSha256 } = renderRegions(options, git);
+    return { changes, manifestSha256 };
+  });
 }
 
 function withGit(use) {

@@ -3,19 +3,23 @@
 // real commits in a made-up clone.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
-import { describe, it } from "node:test";
+import { basename, join } from "node:path";
+import { describe as nodeDescribe, it } from "node:test";
 
-import { read, write } from "./cli-resolver-fixtures.mjs";
+import { serialise } from "./candidate-manifest.mjs";
+import { INVENTORY, read, write } from "./cli-resolver-fixtures.mjs";
+import { SKIP } from "./release-approval-fixtures.mjs";
 import {
   CANDIDATE,
   admissionFor,
@@ -27,16 +31,19 @@ import {
   sha256,
   variant,
   world,
+  worldOf,
   writeCandidate,
 } from "./signed-files-tool-fixtures.mjs";
+
+const describe = (name, fn) => nodeDescribe(name, { skip: SKIP }, fn);
 
 const PLAN = ".github/workflows/agent-plan-reusable.yml";
 const HELD = ".github/workflows/agent-implement-reusable.yml";
 
 const out = (w) => join(w.root, "session.json");
 /** The one line of a refusal, with no file written. */
-function refused(w, args, line) {
-  const run = runTool(w, args);
+function refused(w, args, line, how) {
+  const run = runTool(w, args, how);
   assert.equal(run.stdout, "");
   assert.equal(run.stderr, `refused: ${line}\n`);
   assert.equal(run.status, 1);
@@ -213,6 +220,55 @@ describe("a candidate's manifest and archive", () => {
   });
 });
 
+describe("what the resolver reads", () => {
+  it("is the manifest that the tool read, or the session is refused", () => {
+    const w = world();
+    const value = JSON.parse(w.manifest);
+    value.subject.product.version = "0.0.2";
+    const manifest = join(w.repo, CANDIDATE, "manifest.json");
+    // The folder holds another manifest while the tool reads it, and a git of the
+    // test's own puts back the admitted one before the resolver does.
+    const admitted = join(w.root, "admitted.json");
+    writeFileSync(admitted, w.manifest);
+    writeFileSync(manifest, serialise(value));
+    const bin = join(w.root, "bin");
+    mkdirSync(bin);
+    const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    writeFileSync(
+      join(bin, "git"),
+      `#!/bin/sh\ncp '${admitted}' '${manifest}'\nexec '${real}' "$@"\n`,
+      { mode: 0o755 },
+    );
+    refused(w, makeArgs(w), "manifest: it changed", { path: `${bin}:${process.env.PATH}` });
+  });
+});
+
+describe("a workflow whose name is not ASCII", () => {
+  const OTHER = ".github/workflows/agent-plan-r\u00e9usable.yml";
+  let w;
+  const named = () =>
+    (w ??= worldOf((repo) => {
+      renameSync(join(repo, PLAN), join(repo, OTHER));
+      write(repo, INVENTORY, read(repo, INVENTORY).replaceAll(basename(PLAN), basename(OTHER)));
+    }));
+
+  it("is taken with the resolver's text, and refused without it", () => {
+    const made = named();
+    const run = runTool(made, makeArgs(made));
+    assert.equal(run.stderr, "");
+    assert.equal(run.status, 0);
+    rmSync(out(made));
+    const kept = variant(made, made.at.copy, () =>
+      git(made, "checkout", "-q", made.at.prepared, "--", OTHER),
+    );
+    refused(
+      made,
+      makeArgs(made, { "copy-commit": kept }),
+      `copy: ${OTHER} is not what the resolver writes`,
+    );
+  });
+});
+
 describe("the tool's own clone", () => {
   const notTheCommits = (path) => `clone: ${path} is not the commit's`;
   const edit = (w, path = "notes/plain.txt") => writeFileSync(join(w.repo, path), "edited\n");
@@ -345,27 +401,61 @@ describe("the tool's own clone", () => {
     });
   }
 
-  it("runs no hook, file system monitor or filter of its configuration", () => {
+  it("runs no hook, file system monitor, filter or textconv of its configuration", () => {
     const w = world();
-    const marker = join(w.root, "ran");
-    const program = join(w.root, "program");
-    writeFileSync(program, `#!/bin/sh\necho x >> '${marker}'\nexit 1\n`);
-    chmodSync(program, 0o755);
+    const marks = join(w.root, "marks");
+    mkdirSync(marks);
+    // Each program leaves a file of its own name, so the control sees each one.
+    const planted = (name, body = "") => {
+      const path = join(w.root, name);
+      writeFileSync(path, `#!/bin/sh\n: > '${join(marks, name)}'\n${body}`);
+      chmodSync(path, 0o755);
+      return path;
+    };
     mkdirSync(join(w.root, "hooks"));
-    for (const hook of ["post-index-change", "reference-transaction", "post-checkout"]) {
-      writeFileSync(join(w.root, "hooks", hook), `#!/bin/sh\necho x >> '${marker}'\n`);
-      chmodSync(join(w.root, "hooks", hook), 0o755);
+    for (const hook of ["post-index-change", "post-checkout"]) {
+      planted(`hooks/${hook}`);
     }
-    git(w, "config", "core.hooksPath", join(w.root, "hooks"));
-    git(w, "config", "core.fsmonitor", program);
-    git(w, "config", "filter.mark.smudge", program);
-    git(w, "config", "filter.mark.clean", program);
-    git(w, "config", "diff.mark.textconv", program);
+    mkdirSync(join(marks, "hooks"));
+    git(w, "config", "core.fsmonitor", planted("fsmonitor", "exit 1\n"));
+    git(w, "config", "filter.mark.clean", planted("clean", "exec cat\n"));
+    git(w, "config", "filter.mark.smudge", planted("smudge", "exec cat\n"));
+    git(w, "config", "diff.mark.textconv", planted("textconv", 'exec cat "$1"\n'));
     writeFileSync(join(w.repo, ".git/info/attributes"), "* filter=mark diff=mark\n");
-    rmSync(marker, { force: true });
+    git(w, "config", "core.hooksPath", join(w.root, "hooks"));
+    const ran = () =>
+      readdirSync(marks, { recursive: true })
+        .filter((n) => n !== "hooks")
+        .sort();
+    for (const name of ran()) rmSync(join(marks, name));
+
     const run = runTool(w, makeArgs(w));
     assert.equal(run.stderr, "");
     assert.equal(run.status, 0);
-    assert.equal(existsSync(marker), false);
+    assert.deepEqual(ran(), []);
+
+    // The control: a git with nothing to protect it runs every one of them.
+    const plain = (...args) => {
+      const done = spawnSync("git", args, {
+        cwd: w.repo,
+        env: { PATH: process.env.PATH, HOME: w.root },
+        encoding: "utf8",
+      });
+      assert.equal(done.status, 0, done.stderr);
+    };
+    writeFileSync(join(w.repo, "notes/plain.txt"), "a tracked file\n");
+    plain("status");
+    plain("add", "--renormalize", "notes/plain.txt");
+    plain("diff", w.at.verifier, w.at.copy);
+    rmSync(join(w.repo, "notes/tool.sh"));
+    plain("checkout", "--force", w.at.verifier);
+    assert.deepEqual(ran(), [
+      "clean",
+      "fsmonitor",
+      "hooks/post-checkout",
+      "hooks/post-index-change",
+      "smudge",
+      "textconv",
+    ]);
   });
 });

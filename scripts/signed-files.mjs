@@ -277,8 +277,11 @@ function checkCopy(clone, commit, copy, changes) {
   if (clone.resolved(copy, "commit") !== copy) refuse("copy", "--copy-commit names no commit");
   const release = entriesOf(clone, commit);
   const copied = entriesOf(clone, copy);
+  // The resolver reads paths as UTF-8, and a tree's are held here as their bytes.
   const expected = new Map(
-    changes.filter((c) => c.after !== c.before).map((c) => [c.path, Buffer.from(c.after)]),
+    changes
+      .filter((c) => c.after !== c.before)
+      .map((c) => [Buffer.from(c.path).toString("latin1"), Buffer.from(c.after)]),
   );
   for (const path of new Set([...release.keys(), ...copied.keys()])) {
     const from = release.get(path);
@@ -293,6 +296,9 @@ function checkCopy(clone, commit, copy, changes) {
     } else if (!blobOf(clone, to.oid).equals(text)) {
       refuse("copy", `${name} is not what the resolver writes`);
     }
+  }
+  for (const path of expected.keys()) {
+    if (!release.has(path)) refuse("copy", `${shownPath(path)} is in neither commit`);
   }
 }
 
@@ -330,9 +336,11 @@ function subjectOf(options) {
         refuse("clone", "it does not stand at the manifest's commit");
       }
       checkTracked(clone, commit);
-      const changes = renderedFiles(
+      const { changes, manifestSha256 } = renderedFiles(
         ["candidate", "admission", "admission-sha256"].map((name) => `--${name}=${options[name]}`),
       );
+      // The resolver read the manifest again, and judged that one by the admission.
+      if (manifestSha256 !== digest) refuse("manifest", "it changed");
       checkCopy(clone, commit, options["copy-commit"], changes);
     });
   }
@@ -349,6 +357,18 @@ function subjectOf(options) {
     },
   };
 }
+
+/** Why no approval is to be signed with this end, by today's clock, or null. */
+function endProblem(expires) {
+  const ahead = Date.parse(expires) - Date.now();
+  if (ahead <= 0) return "it has passed";
+  return ahead > MAX_DAYS * DAY ? `it is more than ${MAX_DAYS} days ahead` : null;
+}
+
+const checkEnd = (expires) => {
+  const problem = endProblem(expires);
+  if (problem !== null) refuse("expires", problem);
+};
 
 // Anything but digits becomes a number no form takes.
 const count = (text) => (/^[1-9][0-9]*$/.test(text) ? Number(text) : 0);
@@ -403,9 +423,7 @@ function approvalMake(words) {
   const values = { ...JSON.parse(utf8.decode(bytes)), use, expires, approver, signature: null };
   const read = readApprovalToSign(canonicalBytes(values));
   if (read.status !== "to-sign") refuse(read.status, read.place ?? "the file");
-  const ahead = Date.parse(expires) - Date.now();
-  if (ahead <= 0) refuse("expires", "it has passed");
-  if (ahead > MAX_DAYS * DAY) refuse("expires", `it is more than ${MAX_DAYS} days ahead`);
+  checkEnd(expires);
   return writeToSign("approval", values, options.out);
 }
 
@@ -436,6 +454,8 @@ function attach(words) {
   const { read, toSign } = KINDS[options.kind];
   const unsigned = toSign(readInput(options.file, MAX_INPUT, "--file"));
   if (unsigned.status !== "to-sign") refuse(unsigned.status, unsigned.place ?? "--file");
+  // The file may have changed since `make` judged its end.
+  if (options.kind === "approval") checkEnd(unsigned.values.expires);
   const signature = armored(readInput(options.signature, MAX_SIGNATURE, "--signature"));
   const bytes = canonicalBytes({ ...unsigned.values, signature });
   const signed = read(bytes);
@@ -526,6 +546,8 @@ function shown(kind, path, bytes) {
     `key of this build: ${fingerprint}`,
   ];
   if (!unsigned) return { status: result.status === "signed" ? 0 : 1, lines };
+  const late = kind === "approval" ? endProblem(values.expires) : null;
+  if (late !== null) lines.push(`DO NOT SIGN: the end is refused, ${late}; attach refuses it.`);
   return {
     status: 3,
     lines: [

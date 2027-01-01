@@ -289,6 +289,17 @@ describe("an approval's form", () => {
     }
   });
 
+  it("takes a digest only as 64 lowercase hex characters", () => {
+    for (const bad of ["a".repeat(63), "A".repeat(64), "g".repeat(64)]) {
+      assert.equal(
+        ofApproval(approval({ publication_record_sha256: bad })),
+        "form publication_record_sha256",
+      );
+      const over = withFiles(([first, ...rest]) => [{ ...first, sha256: bad }, ...rest]);
+      assert.equal(ofApproval(approval(over)), "form verifier.files[0].sha256");
+    }
+  });
+
   it("takes only text where text belongs", () => {
     for (const [place, over] of [
       ["release_commit", { release_commit: 5 }],

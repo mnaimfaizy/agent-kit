@@ -16,10 +16,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { describe as nodeDescribe, it } from "node:test";
 
 import { serialise } from "./candidate-manifest.mjs";
-import { ROOT, write } from "./cli-resolver-fixtures.mjs";
+import { write } from "./cli-resolver-fixtures.mjs";
+import { SKIP } from "./release-approval-fixtures.mjs";
 import {
   CANDIDATE,
   DAY,
@@ -29,10 +30,13 @@ import {
   readJson,
   releaseSet,
   runTool,
+  setKey,
   sha256,
   stamp,
   world,
 } from "./signed-files-tool-fixtures.mjs";
+
+const describe = (name, fn) => nodeDescribe(name, { skip: SKIP }, fn);
 
 const SESSION_NS = "agent-kit-qualification-session-v1";
 const APPROVAL_NS = "agent-kit-release-approval-v1";
@@ -52,6 +56,15 @@ function refused(w, args, line, how) {
   assert.equal(run.stderr, `refused: ${line}\n`);
   assert.equal(run.status, line.startsWith("usage: ") ? 2 : 1);
   assert.deepEqual(readdirSync(w.root).sort(), before.concat(), "nothing is left");
+}
+
+/** A PATH whose first `git` runs `first` and then the real one. */
+function gitFirst(w, first) {
+  const bin = join(w.root, "bin");
+  mkdirSync(bin);
+  const git = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(join(bin, "git"), `#!/bin/sh\n${first}\nexec '${git}' "$@"\n`, { mode: 0o755 });
+  return `${bin}:${process.env.PATH}`;
 }
 
 /** Signs `file` with the suite's key and returns the path of OpenSSH's file. */
@@ -113,6 +126,46 @@ const approvalArgs = (w, set, over = {}) => [
     ...over,
   }),
 ];
+
+describe("the command line", () => {
+  it("takes --name=value, and refuses an option with no value", () => {
+    const w = world();
+    const words = makeArgs(w, { path: "local" });
+    const local = words.filter(
+      (_, i) => !/^--(admission|admission-sha256|copy-commit)$/.test(words[i - (i % 2)]),
+    );
+    const joined = local.slice(0, 2);
+    for (let i = 2; i < local.length; i += 2) joined.push(`${local[i]}=${local[i + 1]}`);
+    joined[joined.findIndex((word) => word.startsWith("--shown="))] =
+      "--shown=teardown-first,publisher-isolation,notification-containment";
+    passes(w, joined);
+    refused(w, [...words.slice(0, 2), "--path"], "usage: --path");
+    refused(w, ["approval", "make", "--set"], "usage: --set");
+  });
+
+  it("takes a local candidate relative to the working folder", () => {
+    const w = world();
+    const args = makeArgs(w, {
+      path: "local",
+      candidate: CANDIDATE,
+      shown: "teardown-first,publisher-isolation,notification-containment",
+      admission: undefined,
+      "admission-sha256": undefined,
+      "copy-commit": undefined,
+    });
+    refused(w, args, "unreadable: manifest.json");
+    passes(w, args, { cwd: w.repo });
+  });
+
+  it("prints no message of an error that it does not know", () => {
+    const w = world();
+    const file = toSign(w);
+    // The copy loses the schema, so reading a session throws with the file's path.
+    rmSync(join(w.repo, "cli/qualification-session.schema.json"));
+    const run = runTool(w, ["show", file]);
+    assert.deepEqual([run.status, run.stdout, run.stderr], [1, "", "failed: unexpected error\n"]);
+  });
+});
 
 describe("session make", () => {
   it("writes the canonical bytes to sign, and prints what show does", () => {
@@ -202,28 +255,35 @@ describe("session make", () => {
     });
   }
 
-  it("refuses a set whose approval changes while the check runs", () => {
-    const w = world();
-    const set = releaseSet(w, { sign: {} });
-    const other = releaseSet(w, { sign: {}, approval: (v) => (v.approver = "other-login") });
-    // The check asks git before it reads the set, so a git of the test's own changes it there.
-    const bin = join(w.root, "bin");
-    mkdirSync(bin);
-    const git = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-    writeFileSync(
-      join(bin, "git"),
-      `#!/bin/sh\ncp '${other}/approval.json' '${set}/approval.json'\nexec '${git}' "$@"\n`,
-      { mode: 0o755 },
-    );
-    const args = makeArgs(w, {
-      set,
-      candidate: undefined,
-      admission: undefined,
-      "admission-sha256": undefined,
-      "copy-commit": undefined,
+  // The check asks git before it reads the set, so a git of the test's own changes a file there.
+  const changed = [
+    ["approval", "approval.json"],
+    ["expected identity", "expected.json"],
+  ];
+  for (const [name, file] of changed) {
+    it(`refuses a set whose ${name} changes while the check runs`, () => {
+      const w = world();
+      const set = releaseSet(w, { sign: {} });
+      // What the check reads, kept beside the set that the tool reads first.
+      const judged = join(w.root, "judged");
+      if (file === "approval.json") {
+        const other = releaseSet(w, { sign: {}, approval: (v) => (v.approver = "other-login") });
+        writeFileSync(judged, readFileSync(join(other, file)));
+      } else {
+        writeFileSync(judged, readFileSync(join(set, file)));
+        writeFileSync(join(set, file), "{}");
+      }
+      const path = gitFirst(w, `cp '${judged}' '${join(set, file)}'`);
+      const args = makeArgs(w, {
+        set,
+        candidate: undefined,
+        admission: undefined,
+        "admission-sha256": undefined,
+        "copy-commit": undefined,
+      });
+      refused(w, args, "set: it changed", { path });
     });
-    refused(w, args, "set: it changed", { path: `${bin}:${process.env.PATH}` });
-  });
+  }
 
   it("refuses a withdrawn set, and a set the check refuses", () => {
     const w = world();
@@ -234,12 +294,11 @@ describe("session make", () => {
       "copy-commit": undefined,
     };
     const withdrawn = releaseSet(w, { sign: {}, approval: (v) => (v.state = "withdrawn") });
-    for (const set of [withdrawn, releaseSet(w, { sign: {}, files: { "expected.json": null } })]) {
-      const run = runTool(w, makeArgs(w, { set, ...over }));
-      assert.match(run.stderr, /^refused: (set|unreadable): [^\n]+\n$/);
-      assert.equal(run.status, 1);
-      assert.equal(existsSync(join(w.root, "session.json")), false);
-    }
+    const run = runTool(w, makeArgs(w, { set: withdrawn, ...over }));
+    assert.match(run.stderr, /^refused: set: withdrawn[^\n]*\n$/);
+    assert.equal(run.status, 1);
+    const partial = releaseSet(w, { sign: {}, files: { "expected.json": null } });
+    refused(w, makeArgs(w, { set: partial, ...over }), "unreadable: expected.json");
   });
 
   const forms = [
@@ -386,6 +445,11 @@ describe("attach", () => {
 
   const bad = [
     [
+      "a signature for another purpose of the same length",
+      (w, file) => sign(w, file, "agent-kit-qualification-session-v2"),
+      "signature: the signature was made for another purpose",
+    ],
+    [
       "a signature made for the other purpose",
       (w, file) => sign(w, file, APPROVAL_NS),
       "signature: not a signature for this kind of file",
@@ -405,6 +469,15 @@ describe("attach", () => {
       "signature: the signature does not fit the file",
     ],
     ["a file that is no signature", (w, file) => file, "unreadable: --signature"],
+    [
+      "a signature file without its first line",
+      (w, file) => {
+        const signature = sign(w, file);
+        writeFileSync(signature, readFileSync(signature, "utf8").replace(/^-----BEGIN.*\n/, ""));
+        return signature;
+      },
+      "signature: not a signature file of ssh-keygen",
+    ],
     [
       "a signature file without its last line",
       (w, file) => {
@@ -447,6 +520,46 @@ describe("attach", () => {
       attachArgs(w, "approval", out, signature),
       "signature: not a signature for this kind of file",
     );
+  });
+
+  it("refuses an approval's signature for another purpose of the same length", () => {
+    const w = world();
+    const out = join(w.root, "approval.json");
+    passes(w, approvalArgs(w, releaseSet(w)));
+    const signature = sign(w, out, "agent-kit-release-approval-v2");
+    refused(
+      w,
+      attachArgs(w, "approval", out, signature),
+      "signature: the signature was made for another purpose",
+    );
+  });
+
+  it("judges an approval's end again, and show says so before it is signed", () => {
+    const w = world();
+    const out = join(w.root, "approval.json");
+    passes(w, approvalArgs(w, releaseSet(w)));
+    const made = readJson(out);
+    const cases = [
+      [-MINUTE, "it has passed"],
+      [184 * DAY + MINUTE, "it is more than 184 days ahead"],
+      [184 * DAY - MINUTE, null],
+    ];
+    for (const [ms, problem] of cases) {
+      writeFileSync(out, serialise({ ...made, expires: stamp(Date.now() + ms) }));
+      const signature = sign(w, out, APPROVAL_NS);
+      const shown = show(w, out);
+      assert.equal(shown.status, 3);
+      const warnings = shown.lines.filter((line) => line.startsWith("DO NOT SIGN"));
+      if (problem === null) {
+        assert.deepEqual(warnings, []);
+        passes(w, attachArgs(w, "approval", out, signature));
+      } else {
+        assert.deepEqual(warnings, [
+          `DO NOT SIGN: the end is refused, ${problem}; attach refuses it.`,
+        ]);
+        refused(w, attachArgs(w, "approval", out, signature), `expires: ${problem}`);
+      }
+    }
   });
 
   it("refuses the other kind, and a file that is signed already", () => {
@@ -610,15 +723,8 @@ describe("show", () => {
   it("says that a build with no key can check no signature", () => {
     const w = world();
     const signed = signedSession(w);
-    // The repository's own tool, whose build holds no key yet.
-    const run = spawnSync(
-      process.execPath,
-      [join(ROOT, "scripts/signed-files.mjs"), "show", signed],
-      {
-        env: { PATH: process.env.PATH, HOME: w.root },
-        encoding: "utf8",
-      },
-    );
+    setKey(w.repo, null);
+    const run = runTool(w, ["show", signed]);
     assert.equal(run.status, 1);
     const lines = run.stdout.split("\n");
     assert.equal(lines[0], "NOT SIGNED BY THE KEY OF THIS BUILD: Qualification session");
