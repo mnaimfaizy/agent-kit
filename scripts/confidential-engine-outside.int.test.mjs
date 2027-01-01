@@ -25,14 +25,18 @@ import {
   assertHidden,
   BASE,
   CHILD,
+  accountsOf,
   confidentialOf,
   makeWorld,
   requestOf,
   withHost,
 } from "./confidential-audit-fixtures.mjs";
+import { evidenceHostOf } from "../cli/src/factory/run/command.mjs";
+import { HOST_SETTING } from "../cli/src/factory/run/confidential-handover.mjs";
 import { createStandIn } from "./factory-github-stand-in.mjs";
 import { NAME, SOURCE } from "./reporting-eligibility-fixtures.mjs";
 import { parseClaimBase } from "../cli/src/factory/sweep/security-hold.mjs";
+import { parseClaim } from "../cli/src/factory/sweep/markers.mjs";
 import { policyText } from "./reporting-eligibility-fixtures.mjs";
 import { fileAnswer, POLICY_AT } from "./trusted-reads-fixtures.mjs";
 
@@ -206,8 +210,17 @@ async function whole(world, adjust = () => {}) {
     startStage(given);
   };
   const errors = [];
-  for (let i = 0; i < 3; i += 1) {
+  // The sweeps read this computer's own evidence, as `factory run` wires it.
+  const host = evidenceHostOf({
+    engine,
+    stateDir: run.stateDir,
+    env: { [HOST_SETTING]: world.at("host.json") },
+    accounts: accountsOf(world.at()),
+  });
+  const sweepAt = (clock) =>
     runFromEnvironment({
+      host,
+      ...(clock ? { clock } : {}),
       gh,
       env: { AGENT_KIT_FACTORY_ENABLED: "true", AGENT_KIT_FACTORY_DAILY_TOKENS: "" },
       repo: NAME,
@@ -217,6 +230,8 @@ async function whole(world, adjust = () => {}) {
       out: log,
       err: (line) => errors.push(line),
     });
+  for (let i = 0; i < 3; i += 1) {
+    sweepAt();
     await engine.idle();
   }
   assert.deepEqual([errors, standIn.unknown], [[], []]);
@@ -226,16 +241,30 @@ async function whole(world, adjust = () => {}) {
     .map((entry) => join(entry.parentPath, entry.name).slice(runsDir.length + 1))
     .sort();
   const [issue] = standIn.issues;
-  return {
+  const got = {
     asked,
     lines,
-    starts,
+    starts: [...starts],
     records,
     files,
     statuses: statuses(),
-    labels: issue.labels,
+    labels: [...issue.labels],
     comments: issue.comments.map(({ body }) => body),
   };
+  /** One more sweep, three hours on: past the end of the wait for a receipt. */
+  const past = async () => {
+    sweepAt(() => Date.now() + 3 * 3600_000);
+    await engine.idle();
+    assert.deepEqual([errors, standIn.unknown], [[], []]);
+    return {
+      starts,
+      statuses: statuses(),
+      labels: issue.labels,
+      comments: issue.comments.map(({ body }) => body),
+    };
+  };
+  // Not one of the fields that the ends are compared by.
+  return Object.defineProperty(got, "past", { value: past });
 }
 
 const TEXT = `text-${randomBytes(6).toString("hex")}`;
@@ -251,22 +280,26 @@ const ENDS = {
   undelivered: { report: FINDINGS, broken: true },
 };
 
+const NO_RECEIPT = "security evidence: issue #7: no-receipt";
+const NOT_JUDGED = "notice #7: the security evidence could not be judged: the task waits";
+
 describe("an admitted audit, from the sweep that starts it to the sweeps after it", () => {
   const ran = {};
+  const endOf = async ({ broken, ...given }) => {
+    const world = withHost(makeWorld(given));
+    const got = await whole(world, (confidential) => {
+      if (!broken) return;
+      const { finish } = confidential;
+      // The spool goes once the audit has run, as on a host that loses its mount.
+      confidential.finish = (claim) => {
+        fs.rmSync(world.at("spool"), { recursive: true });
+        return finish(claim);
+      };
+    });
+    return { world, got };
+  };
   before(async () => {
-    for (const [name, { broken, ...given }] of Object.entries(ENDS)) {
-      const world = withHost(makeWorld(given));
-      const got = await whole(world, (confidential) => {
-        if (!broken) return;
-        const { finish } = confidential;
-        // The spool goes once the audit has run, as on a host that loses its mount.
-        confidential.finish = (claim) => {
-          fs.rmSync(world.at("spool"), { recursive: true });
-          return finish(claim);
-        };
-      });
-      ran[name] = { world, got };
-    }
+    for (const [name, end] of Object.entries(ENDS)) ran[name] = await endOf(end);
   });
 
   /** What it shows, with the run's own names replaced, and the tokens and times of the run. */
@@ -304,26 +337,51 @@ describe("an admitted audit, from the sweep that starts it to the sweeps after i
         own,
         name,
       );
+      // That host's evidence cannot be read at all, which says nothing of the audit.
+      const expected =
+        name === "undelivered"
+          ? cleanLines.map((line) => (line === NO_RECEIPT ? NOT_JUDGED : line))
+          : cleanLines;
       assert.deepEqual(
         lines.filter((line) => line !== settingsLine("spool")),
-        cleanLines,
+        expected,
         name,
       );
     }
   });
 
-  it("is held by a check without a result, with no Attempt used and nothing started again", () => {
-    const { statuses, starts, labels, comments, asked } = ran.clean.got;
+  it("says the same for a broken spool whatever the audit found", async () => {
+    const clean = await endOf({ ...ENDS.clean, broken: true });
+    assert.deepEqual(shown(clean), shown(ran.undelivered));
+  });
+
+  it("is held by a check without a result, with no Attempt used and nothing started again", async () => {
+    const { statuses, starts, labels, comments, asked, past } = ran.clean.got;
     const [check] = statuses;
     assert.deepEqual(
       [check.context, check.state, check.description],
       ["factory/security", "failure", "no audit result"],
     );
+    // The audit has no receipt yet, so it is waited for.
     assert.deepEqual(starts, [["security", 1]]);
-    assert.deepEqual(labels, ["factory:checking", "factory:paused"]);
-    assert.equal(comments.length, 4);
+    assert.deepEqual(labels, ["factory:checking"]);
+    assert.equal(comments.length, 3);
+    assert.equal(parseClaim(comments[1]).released, undefined);
     assert.equal(comments.map(parseClaimBase).filter(Boolean).join(), BASE);
-    assert.match(comments[3], /kind=technical .*\n.* No Attempt was used, and nothing was retried/);
+
+    const held = await past();
+    assert.deepEqual(held.statuses, statuses);
+    assert.deepEqual(held.starts, [["security", 1]]);
+    assert.deepEqual(held.labels, ["factory:checking", "factory:paused"]);
+    assert.equal(held.comments.length, 5);
+    assert.equal(parseClaim(held.comments[1]).released, "done");
+    assert.equal(held.comments[2], comments[2]);
+    for (const [at, kind] of ["delivery", "unattributed"].entries()) {
+      assert.match(
+        held.comments[3 + at],
+        new RegExp(`kind=${kind} .*\\n.* No Attempt was used, and nothing was retried`),
+      );
+    }
     assert.ok(!asked.some(([call]) => call.includes("security-advisories")));
   });
 

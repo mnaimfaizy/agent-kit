@@ -1884,9 +1884,24 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     ) {
       actions.push({ type: "comment", issue: issue.number, body: renderUnreadNote(answer.claim) });
     }
+    // A refused audit of the current head, still to be paused for: `checking` does that.
+    const toPause = (claim) =>
+      state === "checking" &&
+      !paused &&
+      isLiveClaim(claim, nowMs) &&
+      evidenceInForce(issue, claim) &&
+      (refusalSaid(issue, claim) ||
+        (claimHeadOf(claim) === buildPullOf(issue, claimsRead)?.head &&
+          refusalCounts(
+            issue,
+            claim,
+            newestSecurityStatus(read.statuses?.[claimHeadOf(claim)], isEngine),
+            answer,
+          )));
     // A release that waited is asked again in every open state, before the state's own rules.
-    for (const claim of open ? live.filter(endingOf) : []) {
-      const out = releaseOf(claim, endingOf(claim));
+    for (const claim of open ? live.filter((c) => endingOf(c) && !toPause(c)) : []) {
+      const today = evidenceInForce(issue, claim) && refusalSaid(issue, claim);
+      const out = releaseOf(claim, today ? "paused" : endingOf(claim));
       actions.push(...out);
       const released = out.find((a) => a.type === "release");
       if (released) {
@@ -2437,6 +2452,20 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       const refusal = liveStage ? releaseRefusal(issue, liveStage, isEngine) : null;
       if (refusal) {
         actions.push(...refusalPauseActions({ issue, claim: liveStage, value: refusal, isEngine }));
+        running -= 1;
+        continue;
+      }
+    }
+
+    // The engine's refusal comment for a live audit: a sweep stopped between it and the
+    // release, and the status may since be gone. The pause is finished on the comment.
+    if (state === "checking") {
+      const said = unexpired.find(
+        (c) => c.stage === "security" && evidenceInForce(issue, c) && refusalSaid(issue, c),
+      );
+      if (said) {
+        const value = refusalSaidValue(issue, said);
+        actions.push(...refusalPauseActions({ issue, claim: said, value, isEngine }));
         running -= 1;
         continue;
       }
@@ -3979,7 +4008,15 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           }
           const liveStage = unexpired.filter((c) => c.stage === stage && !replaced.has(c)).at(-1);
           // A refusal before the Launcher started (#687): the same pause as the review Stage's.
-          const refusal = stage === "qa" ? null : checkRefusal(checkOf[stage], liveStage);
+          const audit = stage === "security" && liveStage && evidenceInForce(issue, liveStage);
+          // In force, a refusal is never said for a Claim released already, and counts
+          // only by the evidence.
+          const refusal =
+            stage === "qa" ||
+            (audit &&
+              (handled.has(liveStage) || !refusalCounts(issue, liveStage, checkOf[stage], answer)))
+              ? null
+              : checkRefusal(checkOf[stage], liveStage);
           if (refusal) {
             actions.push(
               ...refusalPauseActions({ issue, claim: liveStage, value: refusal, isEngine }),
@@ -3990,6 +4027,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           if (
             checkOf[stage]?.state === "error" &&
             liveStage &&
+            !(audit && handled.has(liveStage)) &&
             Date.parse(checkOf[stage].createdAt) >= Date.parse(liveStage.createdAt)
           ) {
             erroredNow.add(liveStage);
@@ -4785,6 +4823,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     };
   }
 
+  /** The refusal that the engine's comment for `claim` names. */
+  function refusalSaidValue(issue, claim) {
+    const reason = refusalReason("security", claim.claim);
+    const said = (issue.comments ?? []).find((c) => isEngine(c.author) && hasNote(c.body, reason));
+    return /refused before it started \(`([^`]+)`\)/.exec(said.body)?.[1] ?? null;
+  }
+
   /** Whether the engine's own comment says that `claim`'s Stage was refused. */
   function refusalSaid(issue, claim) {
     const reason = refusalReason("security", claim.claim);
@@ -4796,8 +4841,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
    * where the audit was not executed; the comment is written after that was seen.
    */
   function refusalCounts(issue, claim, status, answer) {
+    if (claim && evidenceInForce(issue, claim) && refusalSaid(issue, claim)) return true;
     if (!checkRefusal(status, claim)) return false;
-    if (!evidenceInForce(issue, claim) || refusalSaid(issue, claim)) return true;
+    if (!evidenceInForce(issue, claim)) return true;
     const evidence = answer?.claim === claim.claim ? answer.evidence : undefined;
     return (
       evidence?.state === "not-in-force" ||

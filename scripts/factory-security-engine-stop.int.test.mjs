@@ -9,15 +9,20 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import { main } from "../cli/src/cli.mjs";
+import { STARTER_VAR } from "../cli/src/host-starter.mjs";
 import { createLocalEngine } from "../cli/src/factory/engine/local-engine.mjs";
 import { stateDirOf } from "../cli/src/factory/engine/lockfile.mjs";
 import { runFolder } from "../cli/src/factory/run/confidential-record.mjs";
+import { DEFAULT_DRAIN_MS } from "../cli/src/factory/run/command.mjs";
 import { noteStoppedRun, releaseOwnClaims } from "../cli/src/factory/run/restart.mjs";
 import {
   renderSecurityClaimComment,
   withClaimBase,
 } from "../cli/src/factory/sweep/security-hold.mjs";
 import { noteMarker, parseClaim, renderClaimComment } from "../cli/src/factory/sweep/markers.mjs";
+import { refusalDescription } from "../cli/src/factory/checks/refusal.mjs";
+import { HOST_SETTING } from "../cli/src/factory/run/confidential-handover.mjs";
+import { accountsOf, withHost } from "./confidential-audit-fixtures.mjs";
 import { createStandIn, stateOfFixture } from "./factory-github-stand-in.mjs";
 import { ENGINE_ENV } from "./factory-run-record-fixtures.mjs";
 import { policyText, PRIVATE_TEXT } from "./reporting-eligibility-fixtures.mjs";
@@ -27,6 +32,7 @@ const DEV = "dev-user";
 const HEAD = "a".repeat(40);
 const BASE = "b2".repeat(20);
 const ENGINE = { name: "orchestrate", identity: DEV };
+const DRAIN_MS = DEFAULT_DRAIN_MS;
 const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 
 const claimData = (claim, stage = "security") => ({
@@ -292,26 +298,27 @@ describe("`factory run` with an audit in force", () => {
       for (const c of [...standIn.commentsOf(1), ...standIn.commentsOf(7)]) c.author = DEV;
       return got;
     };
-    return { runner, standIn };
+    return { runner, standIn, state };
   }
 
-  async function runOnce({ runner }, { pipelines, signals, home }) {
+  async function runOnce({ runner }, { pipelines, signals, home, env, accounts, alive, sleep }) {
     const out = [];
     const code = await main(["factory", "run", "--once", "--repo", "o/r"], {
       cwd: process.cwd(),
       stdout: (line) => out.push(line),
       stderr: (line) => out.push(line),
       runner,
-      env: ENGINE_ENV,
+      env: { ...ENGINE_ENV, ...env },
       clock: () => Date.parse(fixture.now),
       signals,
       engineHost: {
         host: "alpha",
         home,
         pid: 4242,
-        sleep: async () => {},
+        sleep: sleep ?? (async () => {}),
         uuid: () => "me",
-        alive: () => true,
+        alive: alive ?? (() => true),
+        ...(accounts ? { accounts } : {}),
         platform: "linux",
         pipelines,
       },
@@ -395,21 +402,28 @@ describe("`factory run` with an audit in force", () => {
       on: (name, fn) => handlers.set(name, fn),
       off: (name) => handlers.delete(name),
     };
+    // A run that ends only a while after its abort, so the drain still finds it.
     const untilCancelled = ({ signal, stage }) =>
       new Promise((resolve) => {
-        if (stage === "security") {
-          setImmediate(() => {
-            handlers.get("SIGINT")();
-            handlers.get("SIGINT")();
-          });
-        }
-        signal.addEventListener("abort", () => resolve({ outcome: "cancelled" }));
+        if (stage === "security") setImmediate(() => handlers.get("SIGINT")());
+        signal.addEventListener("abort", () =>
+          setTimeout(() => resolve({ outcome: "cancelled" }), 50),
+        );
       });
+    let second = false;
+    // The second signal comes while the drain waits, and its wait ends at once.
+    const sleep = async (ms) => {
+      if (ms !== DRAIN_MS || second) return;
+      second = true;
+      handlers.get("SIGINT")();
+    };
     const got = await runOnce(github, {
       pipelines: { qa: untilCancelled, security: untilCancelled },
       signals,
       home,
+      sleep,
     });
+    assert.equal(second, true, got.out);
     assert.equal(got.code, 130, got.out);
     const comments = github.standIn.commentsOf(7).map((c) => c.body);
     assert.ok(!comments.some((body) => body.includes("security-ending-")));
@@ -444,4 +458,121 @@ describe("`factory run` with an audit in force", () => {
     const bodies = github.standIn.commentsOf(7).map((c) => c.body);
     assert.ok(bodies.some((body) => body.includes("reason=security-ending-stopped-")));
   });
+
+  /**
+   * The audit is refused before its Launcher starts and the engine stops before a
+   * sweep sees it: by a drain, or dead, so that nothing it sends arrives. Each
+   * later start may die after one of the pause's writes.
+   */
+  async function overARestart(t, { ending, settings, cut }) {
+    const home = mkdtempSync(join(tmpdir(), "engine-stop-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    const github = world(policyText("orchestrate"));
+    const host = {};
+    if (settings) {
+      withHost({ at: (name) => (name ? join(home, name) : home) });
+      host.env = { [HOST_SETTING]: join(home, "host.json"), [STARTER_VAR]: String(process.ppid) };
+      host.accounts = accountsOf(home);
+    }
+    const issue = () => github.standIn.issues.find((i) => i.number === 7);
+    const bodies = () => github.standIn.commentsOf(7).map((c) => c.body);
+    const claimsBy = (stage) =>
+      bodies()
+        .map(parseClaim)
+        .filter((c) => c?.stage === stage);
+    let dead = false;
+    let diesWhen = () => false;
+    const dying = {
+      ...github,
+      runner: (cmd, args, opts) => {
+        if (dead) return { status: 1, stdout: "", stderr: "gh: made-up: the process is gone" };
+        const got = github.runner(cmd, args, opts);
+        dead ||= diesWhen();
+        return got;
+      },
+    };
+    const handlers = new Map();
+    const signals = {
+      on: (name, fn) => handlers.set(name, fn),
+      off: (name) => handlers.delete(name),
+    };
+    let audits = 0;
+    const untilCancelled = ({ signal }) =>
+      new Promise((resolve) => {
+        signal.addEventListener("abort", () => resolve({ outcome: "cancelled" }));
+      });
+    const refusing = (given) => {
+      audits += 1;
+      if (audits > 1) return untilCancelled(given);
+      (github.state.statuses[HEAD] ??= []).push({
+        id: 990001,
+        context: "factory/security",
+        state: "error",
+        description: refusalDescription("advisories-token"),
+        creator: DEV,
+        createdAt: fixture.now,
+      });
+      setImmediate(() => {
+        dead = ending === "crash";
+        handlers.get("SIGINT")();
+      });
+      return untilCancelled(given);
+    };
+    // A process that died says nothing: its run may end in any error.
+    const start = async (pipelines) => {
+      const given = { pipelines, signals, home, alive: () => false, ...host };
+      try {
+        return await runOnce(dying, given);
+      } catch (error) {
+        if (!dead) throw error;
+        return { out: error.message };
+      }
+    };
+    const qa = (given) => untilCancelled(given);
+
+    await start({ qa, security: refusing });
+    assert.equal(claimsBy("security").at(-1).released, undefined);
+
+    const done = {
+      comment: () => bodies().some((b) => b.includes("reason=refused-security-")),
+      label: () => issue().labels.includes("factory:paused"),
+      release: () => Boolean(claimsBy("security").at(-1).released),
+    };
+    const outs = [];
+    if (cut) {
+      dead = false;
+      diesWhen = done[cut];
+      outs.push((await start({})).out);
+      assert.ok(done[cut](), outs.join());
+      diesWhen = () => false;
+    }
+    dead = false;
+    outs.push((await start({})).out);
+    const out = outs.join("\n----\n");
+    assert.ok(done.comment(), out);
+    assert.ok(done.label(), out);
+    assert.equal(claimsBy("security").at(-1).released, "paused", out);
+    assert.ok(!bodies().some((b) => b.startsWith("<!-- factory:hold ")), out);
+
+    // A person takes the label off: one new audit, which the drain ends.
+    issue().labels = issue().labels.filter((l) => l !== "factory:paused");
+    const again = (given) => {
+      audits += 1;
+      setImmediate(() => handlers.get("SIGINT")());
+      return untilCancelled(given);
+    };
+    const last = await start({ qa, security: again });
+    assert.equal(audits, 2, last.out);
+    assert.equal(claimsBy("security").length, 2, last.out);
+  }
+
+  for (const ending of ["drain", "crash"]) {
+    for (const settings of [false, true]) {
+      for (const cut of [null, "comment", "label", "release"]) {
+        const name = `${ending}, ${settings ? "with" : "without"} host settings, cut after ${cut}`;
+        it(`pauses for a refusal over a restart: ${name}`, (t) =>
+          overARestart(t, { ending, settings, cut }));
+      }
+    }
+  }
 });

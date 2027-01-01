@@ -14,6 +14,7 @@ import {
 } from "../cli/src/factory/sweep/security-hold.mjs";
 import { noteMarker, releaseClaimBody } from "../cli/src/factory/sweep/markers.mjs";
 import { renderReleaseComment } from "../cli/src/factory/claims/release.mjs";
+import { renderRefusalComment } from "../cli/src/factory/sweep/refusal-pause.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const BOT = "github-actions[bot]";
@@ -306,6 +307,92 @@ for (const engine of ["workflow", "orchestrate"]) {
     });
   });
 }
+
+const saidFor = (id, value = "advisories-token", engine = "workflow") => ({
+  id: 60 + id,
+  author: BOT,
+  createdAt: "2026-12-02T09:40:00Z",
+  body: renderRefusalComment({ stage: "security", claim: `s${id}`, value, engine }),
+});
+
+/** The paused label as the engine's own, not one that a person set. */
+const ownLabel = (read) => {
+  const [issue] = read.issues;
+  issue.timeline = issue.timeline.map((e) =>
+    e.label === "factory:paused" ? { ...e, actor: BOT } : e,
+  );
+};
+
+describe("a refusal status for a live Claim on another head", () => {
+  for (const engine of ["workflow", "orchestrate"]) {
+    it(`pauses nothing and releases it once, the ${engine} engine`, () => {
+      // The refused audit of this head, then a live one of a head that the branch left again.
+      const comments = [
+        claimOf(engine, { released: "paused" }),
+        saidFor(2, "advisories-token", engine),
+        claimOf(engine, { id: 5, head: OTHER_HEAD }),
+      ];
+      const read = tracker(engine, { ...refused(engine), comments });
+      const got = writes(run(read, { engine, evidence: NEVER_RAN }));
+      assert.ok(!paused(got), JSON.stringify(typesOf(got)));
+      assert.deepEqual(
+        got.filter((x) => x.type === "release").map((x) => [x.commentId, x.reason]),
+        [[5, "stopped"]],
+      );
+    });
+  }
+});
+
+describe("the engine's refusal comment for a live Claim, without its status", () => {
+  const pending = check(SECURITY_CONTEXT, "pending", "running", {
+    createdAt: "2026-12-02T09:45:00Z",
+  });
+  const moves = {
+    "after a push": { head: OTHER_HEAD, statuses: [] },
+    "under a newer pending status": { head: HEAD, statuses: [pending] },
+  };
+  for (const engine of ["workflow", "orchestrate"]) {
+    for (const [move, { head, statuses }] of Object.entries(moves)) {
+      for (const labels of [["factory:paused"], []]) {
+        const label = labels.length ? "with the label on" : "with the label off";
+        it(`finishes the pause ${move}, ${label}, the ${engine} engine`, () => {
+          const comments = [claimOf(engine), saidFor(2, "advisories-token", engine)];
+          const read = tracker(engine, { comments, labels, statuses, timeline: true });
+          ownLabel(read);
+          read.issues[0].pulls[0].head = head;
+          read.statuses[head] = [...statuses, ...read.statuses[HEAD].slice(statuses.length)];
+          const got = writes(run(read, { engine, evidence: IDLE }));
+          assert.deepEqual(holdsOf(got), [], JSON.stringify(typesOf(got)));
+          assert.equal(paused(got), labels.length === 0, JSON.stringify(typesOf(got)));
+          assert.ok(!got.some((x) => x.type === "start-stage" || x.type === "claim"));
+          apply(read, got);
+          assert.ok(read.issues[0].labels.includes("factory:paused"));
+          assert.match(read.issues[0].comments[1].body, /released=paused/);
+        });
+      }
+    }
+  }
+});
+
+describe("the engine's pause for a refusal", () => {
+  for (const engine of ["workflow", "orchestrate"]) {
+    it(`stays over a new head: only a person takes it off, the ${engine} engine`, () => {
+      const comments = [
+        claimOf(engine, { released: "paused" }),
+        saidFor(2, "advisories-token", engine),
+      ];
+      const labels = ["factory:paused"];
+      const read = tracker(engine, { comments, labels, timeline: true });
+      read.issues[0].pulls[0].head = OTHER_HEAD;
+      read.statuses[OTHER_HEAD] = [QA];
+      ownLabel(read);
+      const got = writes(run(read, { engine, evidence: null }));
+      apply(read, got);
+      assert.ok(read.issues[0].labels.includes("factory:paused"), JSON.stringify(typesOf(got)));
+      assert.ok(!got.some((x) => x.type === "start-stage" || x.type === "claim"));
+    });
+  }
+});
 
 describe("a genuine refusal beside a Usage hold", () => {
   for (const engine of ["workflow", "orchestrate"]) {
