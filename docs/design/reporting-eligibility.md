@@ -10,7 +10,7 @@
 | `guarded(input, start)`                                | Computes the result and calls `start(result)` only when `outcome` is `not-in-force` or `admitted`. It gives back `{ result, started }`.          |
 | `createReportingEligibility({ stage, verifier, now })` | Test only: the same two calls with another stage, verifier or clock. A static test fails if any file outside `scripts/` and the module calls it. |
 
-The module supplies everything else itself: the build's stage (`{ kind: "dormant" }` in this build; later `{ kind: "preview", version }`, and no `general` kind: general use will open only by a signed Release approval, [ADR 0075 point 5](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md#5-off-by-default), which is not built), a verifier that answers `none` to every question, its own clock, and the running Kit's version, read from `cli/package.json` as `CLI_VERSION` is. The test factory throws on a stage outside those two forms.
+The module supplies everything else itself: the build's stage (`{ kind: "dormant" }` in this build; later `{ kind: "preview", version }`, and no `general` kind: general use will open only by a signed Release approval, [ADR 0075 point 5](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md#5-off-by-default); its [signed file](signed-files.md) is built, and nothing here reads it), a verifier that answers `none` to every question, its own clock, and the running Kit's version, read from `cli/package.json` as `CLI_VERSION` is. The test factory throws on a stage outside those two forms.
 
 ## The reporting policy
 
@@ -60,7 +60,7 @@ The required facts, from ADR 0075 points 2 and 3:
 
 ## What the check asks the verifier
 
-How a release is shown to be qualified is decided in [#1133](https://github.com/mnaimfaizy/agent-kit/issues/1133); how a Qualification session is authorised and bounded is decided in [ADR 0075 point 5](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md#5-off-by-default) and not built. This module decides neither. It asks its verifier three questions, in this order, each with the frozen `{ version }` of the running Kit, and only once rows 1 to 14 have passed, so a `dormant` build never asks. Each answer is `{ status: "none" }`, `{ status: "unverified" }` or `{ status: "verified", record }`.
+How a release is shown to be qualified is decided in [#1133](https://github.com/mnaimfaizy/agent-kit/issues/1133); how a Qualification session is authorised and bounded is decided in [ADR 0075 point 5](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md#5-off-by-default); the session's [signed file](signed-files.md) is built, and admitting a run with it is not. This module decides neither. It asks its verifier three questions, in this order, each with the frozen `{ version }` of the running Kit, and only once rows 1 to 14 have passed, so a `dormant` build never asks. Each answer is `{ status: "none" }`, `{ status: "unverified" }` or `{ status: "verified", record }`.
 
 | Question        | What the check reads from `record`                                                                                                                                                               |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -49,7 +49,7 @@ The two install sites of `security-confidential-reusable.yml` have a text that i
 
 1. names the pin, `name@version`, the one line that a release bump moves, and makes the empty prefix and the folders `package-check` and `package-archive` under `$RUNNER_TEMP`;
 2. reads the seven files of the approval set from the Git objects of `$TRUSTED_SHA`, folder `.github/agent-kit/approved-release/`, with replacement objects off. The folder must hold exactly these seven, each a regular file;
-3. judges `approval.json` with `jq`. It takes the values that may differ, checks the form of each, writes the whole approval again from them with every fixed value, and compares the bytes. So an unknown key, a key given twice, a later field and any other byte are refused at once. Then it refuses a state that is not `approved`, and a verifier commit that is the release's;
+3. judges `approval.json` with `jq`. It takes the values that may differ, checks the form of each, writes the whole approval again from them with every fixed value, and compares the bytes. `signature`, `expires` and `use` must be all `null`, or all set in [their form](release-approval.md#the-form); the step judges neither the signature nor whether the end has passed. So an unknown key, a key given twice, a mixture of the three and any other byte are refused at once. Then it refuses a state that is not `approved`, and a verifier commit that is the release's;
 4. compares the digest of `expected.json` with the approval, and that file's kind, commit, product and tag;
 5. compares the digest of each verifier file, where it will run. **Nothing of the set has run before this;**
 6. compares the approved product and version with the pin;

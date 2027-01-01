@@ -2,7 +2,7 @@
 // Maintainer tooling: writes a Qualification session or a Release approval to
 // be signed, puts a signature into it, and shows what a file allows. It reads
 // no private key and runs no ssh-keygen. It starts only git and, for an approval
-// set, release-approval.mjs.
+// set, release-approval.mjs. See docs/design/signed-files.md.
 // See ADR 0075
 
 import { spawnSync } from "node:child_process";
