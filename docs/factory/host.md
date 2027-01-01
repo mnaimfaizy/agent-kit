@@ -382,6 +382,8 @@ A new version needs a new approval, a clone at its verifier commit and a new ins
    git fetch https://github.com/mnaimfaizy/agent-kit.git OLD_COMMIT NEW_COMMIT
    ```
 
+   Go on only when this fetch succeeded: without the new commit, the next command would remove every folder that the old version listed.
+
    Remove the folders that only the old version listed:
 
    ```bash
