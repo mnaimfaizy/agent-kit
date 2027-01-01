@@ -8,8 +8,12 @@ import { STATES } from "../cli/src/factory/sweep/states.mjs";
 const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 const NOT_FOUND = { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
 export const REPOSITORY_ID = 515151;
-/** The writes of the engine's sweep that need no answer of their own. */
-const KNOWN_WRITES = /(?:-X|--method) (?:POST|PATCH|PUT|DELETE)\b| -[fF] /;
+/**
+ * The writes of the engine's sweep that need no answer of their own, by endpoint: a comment
+ * edited, a comment written and a label added.
+ */
+const KNOWN_WRITES =
+  /^api repos\/o\/r\/issues\/(?:comments\/\d+ -X PATCH -f body=|\d+\/comments -X POST -f body=|\d+\/labels -X POST -f labels\[\]=)/;
 
 /** A runner that plays GitHub for one task in `checking` with the given Claim comment. */
 export function githubWith(body, { contents = () => NOT_FOUND, id = REPOSITORY_ID } = {}) {

@@ -7,7 +7,7 @@ import { parseReleaseComment } from "../claims/release.mjs";
 import { parseGateComment } from "../gate/comment.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { restartsOf } from "../labels/revert.mjs";
-import { hasNote, noteMarker, parseClaim } from "./markers.mjs";
+import { hasNote, noteMarker, parseClaim, ENGINE_REPORT_TITLE } from "./markers.mjs";
 import { VERSION_PATTERN } from "./marker-version.mjs";
 import { checkRefusal, refusalReason } from "./refusal-pause.mjs";
 import {
@@ -172,6 +172,11 @@ export function carrySources({ task, comments, claims, isEngine }) {
   });
 }
 
+/** Whether a comment of the engine's still shows a form of its own that is not the gate's. */
+const showsAnotherForm = (body) =>
+  String(body ?? "").startsWith(ENGINE_REPORT_TITLE) ||
+  /^<!-- factory:(?!gate\b)[a-z][a-z-]* /.test(String(body ?? ""));
+
 /**
  * The head that the engine's gate comment shows `head` as carried from, or null. Throws when
  * someone else edited the comment, or a newer one of the engine's that may have been it.
@@ -179,9 +184,12 @@ export function carrySources({ task, comments, claims, isEngine }) {
 export function carriedHead(comments, isEngine, head) {
   const edited = (c) => Boolean(c.editor) && evidenceLogin(c.editor) !== evidenceLogin(c.author);
   const mine = (comments ?? []).findLast(
-    (c) => isEngine(c.author) && (parseGateComment(c.body) || edited(c)),
+    (c) =>
+      isEngine(c.author) && (parseGateComment(c.body) || (edited(c) && !showsAnotherForm(c.body))),
   );
-  if (mine && edited(mine)) throw new Error("the gate comment was edited");
+  if (mine && edited(mine)) {
+    throw Object.assign(new Error("the gate comment was edited"), { edited: true });
+  }
   const marker = mine ? parseGateComment(mine.body) : null;
   return marker?.head === head ? marker.carriedFrom : null;
 }

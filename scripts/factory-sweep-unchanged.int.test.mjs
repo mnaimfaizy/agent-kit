@@ -22,6 +22,8 @@ const RECORDED = JSON.parse(
   ),
 );
 
+const STARTS_AN_AUDIT = "checking-with-no-checks-starts-qa-and-security.json";
+
 /** What every route prints when it reads the policy as one that cannot be read. */
 const UNREADABLE_LINE = /reporting policy[^"]{0,80}could not be read/;
 
@@ -45,10 +47,20 @@ describe("without a confidential reporting policy nothing differs", () => {
         ["absent", "private"].map((policy) => JSON.stringify(sweepOf(label, route, policy).log)),
       ),
     );
-    for (const policy of ["absent", "private"]) {
-      logs.push(JSON.stringify((await engineRunOf(policy)).log));
-    }
     assert.equal(logs.filter((log) => UNREADABLE_LINE.test(log)).length, 0);
+    // The line is looked for where it would be printed: a sweep that wants to start an audit.
+    for (const route of ROUTES) {
+      const broken = sweepOf(STARTS_AN_AUDIT, route, "unreadable");
+      assert.match(JSON.stringify(broken.log), UNREADABLE_LINE, route);
+    }
+    // `factory run` prints no such line here. Its Claim is released only under a policy that
+    // was read: one that cannot be read leaves it live.
+    const released = async (policy) =>
+      JSON.stringify((await engineRunOf(policy)).log).includes("done: release #7");
+    assert.deepEqual(
+      [await released("absent"), await released("private"), await released("unreadable")],
+      [true, true, false],
+    );
   });
 
   it("through `factory run`, where the engine wires its host", async () => {

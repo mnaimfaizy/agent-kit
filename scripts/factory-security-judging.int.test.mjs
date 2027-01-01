@@ -8,9 +8,10 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { refusalDescription } from "../cli/src/factory/checks/refusal.mjs";
-import { SECURITY_CONTEXT } from "../cli/src/factory/checks/security.mjs";
+import { SECURITY_CONTEXT, securityFixMarker } from "../cli/src/factory/checks/security.mjs";
 import { renderReleaseComment } from "../cli/src/factory/claims/release.mjs";
 import { evidenceReadsOf } from "../cli/src/factory/sweep/evidence-reads.mjs";
+import { carriedHead } from "../cli/src/factory/sweep/security-evidence.mjs";
 import { renderResolvedNote } from "../cli/src/factory/sweep/resolve-notes.mjs";
 import {
   renderSecurityClaimComment,
@@ -96,8 +97,8 @@ function run(given) {
   read.issues[0].comments.push(...comments);
   Object.assign(read.issues[0], given.issue);
   read.writers = ["owner"];
-  read.statuses = { [HEAD]: [...statuses, ...(qa ? [QA] : [])] };
-  const answer = { looked, ...(evidence ? { claim, evidence } : {}) };
+  read.statuses = { [HEAD]: [...statuses, ...(qa ? [QA] : [])], ...given.statusesAt };
+  const answer = { looked, ...(evidence ? { claim, evidence } : {}), ...given.answer };
   const actions = sweep({
     read,
     config: {},
@@ -121,6 +122,7 @@ function run(given) {
     notes: of("comment").filter((a) => a.body.includes("factory:check-failed")),
     requests: of("post-decision-request"),
     passes: of("write-security-pass"),
+    releases: of("release"),
   };
 }
 
@@ -466,6 +468,10 @@ describe("a head that the gate's comment shows as carried", () => {
       const got = reads({ tracker: { readIssueComments: () => [edited] } });
       assert.deepEqual([got.answer.failed, got.answer.carried], [true, undefined]);
       assert.deepEqual([got.inputs.length, got.lines.length], [0, 1]);
+      assert.match(
+        got.lines[0],
+        /edited by someone else.*Delete that comment, or restart the task/,
+      );
     });
   }
 
@@ -807,5 +813,183 @@ describe("the pass, written through the tracker", () => {
       sweepOnce().filter((c) => c.method === "POST"),
       [],
     );
+  });
+});
+
+describe("a status alone fails nothing", () => {
+  const claim = (given) => claimOf("workflow", given);
+  const refused = {
+    id: 3,
+    author: BOT,
+    body: noteMarker(refusalReason("security", "s2")),
+  };
+
+  it("starts a new audit on a head that comes back after its refusal, whatever it says", () => {
+    const got = run({
+      comments: [claim({ released: "paused" }), refused, claim({ id: 4, head: OTHER_HEAD })],
+      statuses: [says("failure", "no audit result")],
+      evidence: undefined,
+    });
+    assert.deepEqual([got.notes, got.moves, got.starts], [[], [], ["security"]]);
+  });
+});
+
+describe("a refusal beside a Usage hold", () => {
+  const release = {
+    id: 3,
+    author: BOT,
+    body: renderReleaseComment({
+      claim: "s2",
+      stage: "security",
+      attempt: 1,
+      outcome: "failed",
+      tokens: "unknown",
+    }),
+  };
+
+  it("stays a refusal while its Claim is live and unexpired", () => {
+    const got = run({
+      comments: [claimOf("workflow"), release],
+      statuses: [says("error", refusalDescription("advisories-token"))],
+      evidence: judged({ ...LOST, ...FOREIGN }),
+    });
+    assert.deepEqual(got.holds, ["usage"]);
+  });
+});
+
+describe("a fix on a head whose Claim is in force", () => {
+  const failed = [3, 4].map((id) => ({
+    id,
+    author: BOT,
+    createdAt: "2026-12-02T08:00:00Z",
+    body: renderClaimComment({
+      engine: "workflow",
+      claim: `b${id}`,
+      stage: "build",
+      attempt: 1,
+      run: "900",
+      expires: "2026-12-02T08:30:00Z",
+    }).replace(" -->", " released=failed -->"),
+  }));
+  const fix = { id: 6, author: BOT, body: securityFixMarker(OTHER_HEAD, HEAD) };
+  const given = (claimed) => ({
+    comments: [claimOf("workflow", { ...claimed, id: 5, head: OTHER_HEAD }), ...failed, fix],
+    statusesAt: { [OTHER_HEAD]: [says("failure", "fixed on next head", "s5")] },
+    evidence: undefined,
+  });
+
+  it("counts no Attempt from its status and note", () => {
+    const got = run(given({ released: "done" }));
+    assert.deepEqual([got.moves, got.requests], [[], []]);
+    assert.ok(got.starts.includes("security"));
+  });
+
+  it("counts one where no evidence is needed", () => {
+    const got = run({ ...given({ released: "done", third: false }), policy: "private" });
+    assert.deepEqual(got.moves, ["needs-decision"]);
+  });
+});
+
+describe("a carried head whose source Claim is still live", () => {
+  const release = {
+    id: 3,
+    author: BOT,
+    body: renderReleaseComment({
+      claim: "s2",
+      stage: "security",
+      attempt: 1,
+      outcome: "done",
+      tokens: 5,
+    }),
+  };
+
+  for (const [what, expires, evidence] of [
+    ["held", "2026-12-02T11:00:00Z", judged(LOST)],
+    ["expired", "2026-12-02T09:30:00Z", WAIT],
+  ]) {
+    it(`releases it once, ${what}`, () => {
+      const got = run({
+        comments: [claimOf("workflow", { head: OTHER_HEAD, expires }), release],
+        evidence,
+        answer: { carried: "s2" },
+      });
+      assert.deepEqual(
+        got.releases.map((a) => a.reason),
+        ["stopped"],
+      );
+    });
+  }
+
+  it("holds it also where the engine said it was refused", () => {
+    const got = run({
+      comments: [
+        claimOf("workflow", { head: OTHER_HEAD, released: "paused" }),
+        { id: 3, author: BOT, body: noteMarker(refusalReason("security", "s2")) },
+      ],
+      statuses: [says("error", refusalDescription("advisories-token"))],
+      evidence: judged({ ...LOST, ...FOREIGN }),
+      answer: { carried: "s2" },
+    });
+    assert.deepEqual([got.holds, got.starts, got.moves], [["delivery", "unattributed"], [], []]);
+  });
+});
+
+describe("a pending check after its Claim's expiry", () => {
+  it("is overdue", () => {
+    const read = structuredClone(FIXTURE.read);
+    read.issues[0].comments.push(claimOf("workflow", { expires: "2026-12-02T09:30:00Z" }));
+    read.statuses = {
+      [HEAD]: [{ ...says("pending", "running"), createdAt: "2026-12-02T09:00:00Z" }],
+    };
+    const live = liveClaimsOf({
+      read,
+      config: {},
+      now: NOW,
+      engine: { name: "workflow", identity: BOT },
+    });
+    assert.equal(live.checks[0].overdue, true);
+  });
+});
+
+describe("an own pass among the older comments on the Orchestrate engine", () => {
+  it("moves the task on beside an overdue Claim of the other engine", () => {
+    const other = claimOf("workflow", { id: 50, expires: "2026-12-02T07:00:00Z" });
+    const own = claimOf("orchestrate", { released: "done" });
+    const build = structuredClone(FIXTURE.read.issues[0].comments[0]);
+    build.body = build.body.replace("engine=workflow", "engine=orchestrate");
+    const got = run({
+      engine: "orchestrate",
+      comments: [other],
+      issue: { commentsTruncated: true },
+      statuses: [PASSED],
+      evidence: judged({ result: "pass" }),
+      answer: { comments: [build, own, other] },
+    });
+    assert.deepEqual([got.holds, got.moves], [[], ["ready-to-merge"]]);
+  });
+});
+
+describe("an edited comment of the engine's on the pull request", () => {
+  const gate = {
+    id: 90,
+    author: BOT,
+    body: `<!-- factory:gate v=1 head=${HEAD} carried-from=${OTHER_HEAD} -->`,
+  };
+  const isEngine = (login) => login === BOT;
+  const edited = (body) => ({ id: 91, author: BOT, editor: "stranger", body });
+
+  it("is passed over where it still shows another form of the engine's", () => {
+    for (const body of [
+      "**Agent-kit review report**\nmade up",
+      "<!-- factory:review-held v=1 -->\nmade up",
+    ]) {
+      assert.equal(carriedHead([gate, edited(body)], isEngine, HEAD), OTHER_HEAD);
+    }
+  });
+
+  it("stops where it may have been the gate's", () => {
+    for (const body of ["made up", `${gate.body}\nmade up`, "<!-- factory:gate broken"]) {
+      assert.throws(() => carriedHead([gate, edited(body)], isEngine, HEAD), { edited: true });
+    }
   });
 });

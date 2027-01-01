@@ -31,6 +31,8 @@ const READ_LINES = Object.freeze({
   evidence: "the security evidence could not be judged: the task waits",
   gate: "the merge gate's comment could not be read: no security Stage starts",
   comparison: "the carried head could not be compared: the task waits",
+  edited:
+    "a comment of the engine's on the pull request, which may be the merge gate's, was edited by someone else: no security Stage starts. Delete that comment, or restart the task, to go on",
 });
 
 const evidenceName = (login) =>
@@ -202,8 +204,8 @@ export function evidenceReadsOf({ policy, gh, wait, slug, tracker, engine, evide
         try {
           const onPull = tracker.readIssueComments(task.pull, "pullRequest");
           from = carriedHead(onPull, isEngine, task.head);
-        } catch {
-          log(`notice #${issue}: ${READ_LINES.gate}`);
+        } catch (error) {
+          log(`notice #${issue}: ${error?.edited ? READ_LINES.edited : READ_LINES.gate}`);
           answer.failed = true;
           return;
         }

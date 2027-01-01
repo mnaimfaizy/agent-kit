@@ -19,6 +19,8 @@ import { fileAnswer, POLICY_AT } from "./trusted-reads-fixtures.mjs";
 
 export const ROUTES = Object.freeze(["dispatcher", "hand", "engine"]);
 const POLICIES = Object.freeze({ absent: undefined, private: PRIVATE_TEXT });
+// Not recorded: it shows that a policy that cannot be read would be seen.
+const textOf = (policy) => (policy === "unreadable" ? "{" : POLICIES[policy]);
 const CHECKING = "checking-with-no-checks-starts-qa-and-security.json";
 
 const isPolicyTarget = (target) =>
@@ -71,8 +73,8 @@ export const HOST_WITHOUT_RECORDS = Object.freeze({
  */
 export async function engineRunOf(policy) {
   const home = mkdtempSync(join(tmpdir(), "unchanged-run-"));
-  const plain = (value) =>
-    JSON.parse(JSON.stringify(value).replaceAll(new RegExp(`${tmpdir()}/[^" ]+`, "g"), "<temp>"));
+  const temporary = new RegExp(`${tmpdir().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/[^" ]+`, "g");
+  const plain = (value) => JSON.parse(JSON.stringify(value).replaceAll(temporary, "<temp>"));
   const log = [];
   const runner = githubWith(
     renderSecurityClaimComment(
@@ -88,7 +90,7 @@ export async function engineRunOf(policy) {
     ),
     {
       contents: (target) =>
-        fileAnswer({ main: POLICIES[policy] ? { [POLICY_AT]: POLICIES[policy] } : {} }, target),
+        fileAnswer({ main: textOf(policy) ? { [POLICY_AT]: textOf(policy) } : {} }, target),
     },
   );
   const unknown = [];
@@ -143,7 +145,7 @@ export const ENGINE_RUN = "the local engine through factory run";
 /** The sweep of one case, with everything a digest is made of. */
 export function sweepOf(label, route, policy) {
   const { name = label, edit } = EXTRA[label] ?? {};
-  const text = POLICIES[policy];
+  const text = textOf(policy);
   const log = [];
   const got = sweepBy(route, name, {
     policy: text,

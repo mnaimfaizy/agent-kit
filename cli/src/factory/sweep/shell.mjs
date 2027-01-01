@@ -20,7 +20,7 @@ import { conflictEvent, renderRunEvent } from "../records/event.mjs";
 import { attachGateFacts } from "../gate/reads.mjs";
 import { attachTrip } from "../gate/trip-reads.mjs";
 import { moverLogins } from "../labels/timeline.mjs";
-import { renderVoidedClaim } from "./markers.mjs";
+import { ENGINE_REPORT_TITLE, renderVoidedClaim } from "./markers.mjs";
 import {
   isTendedSpec,
   needsSpecParent,
@@ -523,8 +523,6 @@ function attachPullComments(read, tracker, log) {
     }
   }
 }
-
-const ENGINE_REPORT_TITLE = "**Agent-kit review report**";
 
 /**
  * Whether the declined Blocking threads are all that fails a review: for each open pull request

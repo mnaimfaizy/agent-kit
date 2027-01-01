@@ -1890,10 +1890,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // In order: the held run's Claim released `held`, each hold's record unless this Claim's is
     // on the issue, then the label, so a sweep that stops part way is finished by the next.
     // While the label is on, every other live Claim is released `paused`, as by any pause.
-    const holdActions = (holds, pull) => {
+    // `released` holds the Claims that this sweep has released already.
+    const holdActions = (holds, pull, released = new Set()) => {
       const out = [];
       const named = new Set(holds.map((h) => h.claim));
-      for (const claim of live) {
+      for (const claim of live.filter((c) => !released.has(c))) {
         if (claim.stage === "security" && named.has(claim.claim)) {
           out.push(...releaseOf(claim, "held"));
         } else if (paused) {
@@ -1946,6 +1947,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       const ofEvidence = (claim, head, spending) => {
         if (!evidenceInForce(issue, claim)) return null;
         const status = newestSecurityStatus(read.statuses?.[head], isEngine);
+        // A refusal of a Claim that is live and unexpired stays a refusal, and names no hold.
+        if (isLiveClaim(claim, nowMs) && checkRefusal(status, claim)) return [];
         const run = securityExecution({ claim, status, nowMs });
         const facts = evidenceFacts(issue, claim, answer, run.check);
         if (!facts) return null;
@@ -3519,8 +3522,18 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       const answered = (stage) =>
         checkOf[stage]?.state === "success" || checkOf[stage]?.state === "failure";
       // The heads a fix replaced: noted by the publish step, held as such by the engine.
+      const inForceOn = (head) =>
+        claims.some(
+          (c) =>
+            c.stage === "security" &&
+            Number(c.commentId) > restartFloor &&
+            (claimHeadOf(c) ?? holdRecords.find((r) => r.claim === c.claim)?.head) === head &&
+            evidenceInForce(issue, c),
+        );
       const fixedHeads = notes.fixes
         .filter(afterRequest)
+        // In force, a status and a note alone count no Attempt.
+        .filter((fix) => !inForceOn(fix.head))
         .filter((fix) =>
           securityFixed(engineStageCheck(read.statuses?.[fix.head], SECURITY_CONTEXT, isEngine)),
         )
@@ -3675,6 +3688,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             ...holdActions(
               outcome.holds.map((kind) => ({ kind, claim: judged.claim, head: pull.head })),
               pull,
+              handled,
             ),
           );
           running -= 1;
@@ -3703,6 +3717,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             ...holdActions(
               outcome.holds.map((kind) => ({ kind, claim: ownJudged.claim, head: pull.head })),
               pull,
+              handled,
             ),
           );
           running -= 1;
@@ -3765,8 +3780,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           checkOf.security = null;
         }
       }
-      // In force, a status alone passes nothing, whatever path led here.
-      if (inForce && !(evidence && passedByEvidence) && securityPassed(checkOf.security)) {
+      // In force, a status alone passes nothing and fails nothing, whatever path led here. The
+      // `error` of a live refusal stays.
+      if (
+        inForce &&
+        !(evidence && passedByEvidence) &&
+        (securityPassed(checkOf.security) || checkOf.security?.state === "failure")
+      ) {
         checkOf.security = null;
       }
       // A `no audit result` with no run of its own to judge (one held before a restart) is no
@@ -3796,7 +3816,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         const unseen = unread && asking.policy === "confidential";
         if (waited.overdue && !ownStands && !unseen && asking.policy !== "unreadable") {
           const hold = { kind: "unattributed", claim: waited.claim.claim, head: pull.head };
-          actions.push(...holdActions([hold], pull));
+          actions.push(...holdActions([hold], pull, handled));
           running -= 1;
           continue;
         }
@@ -3930,6 +3950,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             });
           }
           for (const claim of expiredNow.filter((c) => c.stage === stage && !replaced.has(c))) {
+            if (handled.has(claim)) continue;
             const out = releaseOf(claim, "expired");
             // One left live is still released as today by a move out of `checking`.
             if (out.some((a) => a.type === "release")) handled.add(claim);
