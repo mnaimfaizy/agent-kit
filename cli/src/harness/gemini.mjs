@@ -13,7 +13,7 @@ const VERSION = "0.71.1";
  * (`node docker/harness-images/image.mjs record gemini`).
  */
 const IMAGE = "ghcr.io/mnaimfaizy/agent-kit-sandbox-gemini";
-const IMAGE_DIGEST = "sha256:7fb81b5c43de8b620508936a2e77de209aa590c888a5bd0fd4c4a7133e674945"; // inputs-d7c637b35a9dafe844c8fb3316b5589d
+const IMAGE_DIGEST = "sha256:98aa8b41bfdf93b83eed628ac57a7743d2bb40a85af102b8bfc251e9a6c49527"; // inputs-c6b9f22de4a497299e0149fded1b61c6
 
 /**
  * The pinned CLI has no effort setting. `defaultModel` is that pin's own

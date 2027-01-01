@@ -11,7 +11,7 @@ const VERSION = "1.5.20";
  * (`node docker/harness-images/image.mjs record antigravity`).
  */
 const IMAGE = "ghcr.io/mnaimfaizy/agent-kit-sandbox-antigravity";
-const IMAGE_DIGEST = "sha256:db9e91a505fb28977a0d1a13af747060eba9facdf16385c0461a5a08726c06be"; // inputs-7f6aaef296738b4eb2ed3d0e2588a7b3
+const IMAGE_DIGEST = "sha256:8abc5ec1df96fa03cf6474ec946efe06e0585b5f484e4c4efc9d5c01d5b7cfa0"; // inputs-1cb949074bf95a16150c07db98a577ea
 
 /**
  * Effort values are what `--effort` takes on the pinned CLI (a model may

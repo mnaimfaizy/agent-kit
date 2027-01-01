@@ -21,7 +21,7 @@ export const GROK_VERSION = /^(grok[^ ]* +)?v?2\.[0-9]/i;
  * (`node docker/harness-images/image.mjs record cursor`).
  */
 const IMAGE = "ghcr.io/mnaimfaizy/agent-kit-sandbox-cursor";
-const IMAGE_DIGEST = "sha256:557d45d4952ad836b3df9005a2f7768ca16861f2d9a104c54da17bcbab206aa8"; // inputs-e5fe4cda6fcdda6920a56a7acdb51e73
+const IMAGE_DIGEST = "sha256:f2376846998f082135e56201bdfc9a75300eb52b1ec786bbff6fa51bddbf10d0"; // inputs-16e0e95d43478e5a914441c08cb579a5
 
 /**
  * The pinned CLI has no effort setting, so `effortValues` is empty.
