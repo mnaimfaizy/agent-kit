@@ -147,7 +147,7 @@ Optional telemetry stays independent: the publisher writes no Run Record and imp
 
 ## Waiting for a person
 
-What a call leaves behind, and what a later call can still do. The publisher builds none of what a person decides: how that decision is recorded, recovery and its window, and the authorisation of a retry are later work.
+What a call leaves behind, and what a later call can still do. The publisher builds none of what a person decides: how that decision is recorded, and recovery and its window, are decided in [ADR 0075 point 4](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md#4-recovery-is-the-operators-and-it-never-reruns-the-audit) and not built; the authorisation of a retry is later work.
 
 | What lasts                                                                | Line and exit                                             | What follows                                                                                                                                                                                                                                                                                                                |
 | ------------------------------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -302,6 +302,26 @@ _Avoid_: checkpoint store, state folder
 The minimal result of a Confidential delivery, issued only after every record was read back from the Reporting destination and a destination check after that read-back passed, and only for a valid result or an opened incomplete run. An execution with no valid result has its Execution entry and no receipt. It holds the Delivery identity, the Execution identity, the destination id and the time, and nothing from the report.
 _Avoid_: receipt of an API call, acknowledgement
 
+**Delivery recovery**:
+Sending an undelivered report again from its original sealed bytes, inside its Recovery window, with no model call and no new audit. A person starts it for one execution. It is decided and not built yet ([ADR 0075 point 4](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md#4-recovery-is-the-operators-and-it-never-reruns-the-audit)).
+_Avoid_: recovery alone (CI recovery uses the word too), retry, rerun, redelivery
+
+**Recovery window**:
+The time after the seal in which a Delivery recovery may open a sealed report: 72 hours, or what the reporting policy sets, from 1 to 96 hours. It is decided and not built yet ([ADR 0075 point 4](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md#4-recovery-is-the-operators-and-it-never-reruns-the-audit)).
+_Avoid_: retention, grace period
+
+**Recovery run**:
+On the Workflow engine, the run that a person starts on the default branch for one Delivery recovery or one Closing decision. A repeated attempt of the audit's run is never one. It is decided and not built yet ([ADR 0075 point 4](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md#4-recovery-is-the-operators-and-it-never-reruns-the-audit)).
+_Avoid_: re-run, retry, second run
+
+**Hand-over values**:
+The few values that the audit's job keeps beside the sealed report on the Workflow engine, so that a Recovery run can write the Execution facts when the publication job left none. None tells how the audit ended. They are decided and not built yet ([ADR 0075 point 2](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md#2-delivery-is-mandatory-and-a-receipt-needs-read-back)).
+_Avoid_: Execution facts (what the publisher reads), hand-over (the file inside the sandbox)
+
+**Closing decision**:
+A person's recorded decision to give up the delivery of one execution. The publisher writes it to the Reporting destination and names an Approved operator account. It gives no receipt and no pass, and it ends no Delivery hold. It is decided and not built yet ([ADR 0075 point 4](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md#4-recovery-is-the-operators-and-it-never-reruns-the-audit)).
+_Avoid_: Response decision (a decision about a finding), withdrawal, cancel
+
 **Execution entry**:
 The minimal record of one audit execution that a Confidential delivery writes to a GitHub Reporting destination, clean, incomplete, with findings or with no valid result alike: a file named by the Delivery identity, holding the run's source id, mode and revisions, the run, harness, Kit version and usage from the Execution facts, and its result: clean, a Report issue expected, or no valid result with its reason; and the completion, except where nothing was handed over or the transfer was refused. It holds no finding text, count or severity.
 _Avoid_: execution record (a QA Plan's last section), audit log
@@ -382,7 +402,7 @@ A person's formal decision about a finding delivered by Confidential delivery: i
 _Avoid_: triage outcome, approval, Verdict
 
 **Approved operator account**:
-A GitHub account the Consumer approves in trusted settings to author Response decisions. It names an account, not the person using it ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)).
+A GitHub account the Consumer approves in trusted settings to author Response decisions and to give a Closing decision. It names an account, not the person using it ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)).
 _Avoid_: operator, approver, maintainer account
 
 **Occurrence**:
@@ -662,7 +682,7 @@ A hold on a Factory task whose security Stage run left no valid result: it crash
 _Avoid_: error retry, failed audit, held for a maintainer
 
 **Delivery hold**:
-A hold, decided but not yet built (the sweep models it only as an input nothing produces yet), on a Factory task whose security result's **Confidential delivery** is missing, failed or uncertain; the engine pauses the task for it. It shows nothing of the withheld result, counts no **Attempt**, and only recovery, a person's decision, or a person's restart or withdrawal of the task ends it ([ADR 0035, point 5](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#5-how-a-delivery-hold-is-shown-and-lifted)).
+A hold, decided but not yet built (the sweep models it only as an input nothing produces yet), on a Factory task whose security result's **Confidential delivery** is missing, failed or uncertain; the engine pauses the task for it. It shows nothing of the withheld result, counts no **Attempt**, and only recovery, a person's restart or withdrawal of the task, or, once built, a new audit that a person authorises, ends it; a Closing decision does not ([ADR 0035, point 5](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#5-how-a-delivery-hold-is-shown-and-lifted)).
 _Avoid_: delivery failure, undelivered result
 
 **Snapshot**:
