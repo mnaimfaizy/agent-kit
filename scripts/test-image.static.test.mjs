@@ -71,8 +71,9 @@ describe("docker/test.Dockerfile", () => {
     assert.match(IMAGE, /grep -vq 'snapshot\\\.ubuntu\\\.com\/ubuntu\/'; then/);
   });
 
-  it("installs bash, git and jq, and runs the suites as a user that is not root", () => {
-    for (const tool of ["bash", "git", "jq"]) assert.match(IMAGE, new RegExp(`\\s${tool}\\s`));
+  it("installs bash, git, jq and ssh-keygen, and runs the suites as a user that is not root", () => {
+    for (const tool of ["bash", "git", "jq", "openssh-client"])
+      assert.match(IMAGE, new RegExp(`\\s${tool}\\s`));
     assert.match(IMAGE, /^USER ubuntu$/m);
   });
 });

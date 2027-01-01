@@ -36,7 +36,7 @@ RUN apt-get update \
     && apt-get update \
     && apt-get dist-upgrade -y --allow-downgrades \
     && apt-get install -y --no-install-recommends --allow-downgrades \
-        bash ca-certificates git jq python3 python3-venv tar xz-utils \
+        bash ca-certificates git jq openssh-client python3 python3-venv tar xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
