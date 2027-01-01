@@ -14,7 +14,7 @@
 # copies that one directory. The pinned CLI is a native binary, so nothing runs
 # that Node today: ADR 0029 puts it there so the harness never leans on the
 # project's, and the last check below holds the CLI to that.
-FROM node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS harness
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS harness
 ARG CLI_VERSION
 RUN set -eu; \
   test -n "$CLI_VERSION"; \
@@ -26,9 +26,9 @@ RUN set -eu; \
 # The kit's base: Debian slim with the tools a Stage and an ordinary Node or
 # Python project need, from Debian's own packages, and Node 24 LTS from the
 # pinned node image above (ADR 0029: Debian's Node is past its end of life).
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 ARG CLI_VERSION
-ARG REFRESHED=2026-11
+ARG REFRESHED=2027-01-01
 RUN set -eu; \
   echo "packages as of $REFRESHED"; \
   apt-get update; \
