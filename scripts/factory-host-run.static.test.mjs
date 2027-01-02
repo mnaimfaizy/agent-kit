@@ -1,4 +1,4 @@
-// The host reader stays dormant and reads only: nothing outside its own suites
+// The host reader reads only: outside its own suites the engine host alone
 // imports it, it takes its checks from the modules that hold them, and it holds
 // no write, process or network. Static: it reads tracked files and starts nothing.
 
@@ -28,13 +28,14 @@ function codeFiles(dir = ROOT) {
   return found;
 }
 
-test("only its suites and their fixtures name the module or its reader, so it stays dormant", () => {
+test("only the engine host, its suites and their fixtures name the module or its reader", () => {
   const users = codeFiles().filter((f) => {
     if (f === MODULE) return false;
     const text = read(f);
     return /[/"'`]host-run\.mjs/.test(text) || text.includes("readHostRun");
   });
   assert.deepEqual(users.sort(), [
+    "cli/src/factory/run/command.mjs",
     "scripts/factory-host-run-adverse.int.test.mjs",
     "scripts/factory-host-run-positive.int.test.mjs",
     "scripts/factory-host-run.static.test.mjs",

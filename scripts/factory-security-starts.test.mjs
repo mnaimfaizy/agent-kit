@@ -3,12 +3,14 @@
 // keeps. Whole sweeps over the GitHub stand-in, with the policy's kind, the
 // Caller's text and the output file given as plain functions.
 
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createWorkflowEngine } from "../cli/src/factory/engine/workflow-engine.mjs";
 import { parseClaim, renderClaimComment } from "../cli/src/factory/sweep/markers.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
+import { liveClaimsOf } from "../cli/src/factory/sweep/sweep-core.mjs";
 import {
   SECURITY_START_NOTICES as NOTICES,
   securityStartsOf,
@@ -232,6 +234,48 @@ test("a confidential start reads the pull request, writes the Claim, sends both 
     "inputs[claim]",
   ]);
   assert.equal(qa.fields.ref, "main");
+});
+
+test("a security Claim under a confidential policy lasts long enough for every job", () => {
+  const minutes = (claim) => (Date.parse(claim.expires) - NOW) / 60_000;
+  const confidential = sweep();
+  assert.equal(minutes(confidential.claims(7, "security")[0]), 180);
+  assert.equal(minutes(confidential.claims(7, "qa")[0]), 60);
+  assert.equal(minutes(sweep({ delivery: "private" }).claims(7, "security")[0]), 60);
+
+  const workflow = readFileSync(
+    new URL("../.github/workflows/security-confidential-reusable.yml", import.meta.url),
+    "utf8",
+  );
+  const limit = (job) =>
+    Number(
+      new RegExp(`^  ${job}:\\n(?:(?:    .*)?\\n)*?    timeout-minutes: (\\d+)$`, "m").exec(
+        workflow,
+      )[1],
+    );
+  const jobs =
+    limit("start") +
+    limit("audit") +
+    limit("publish") +
+    Math.max(limit("receipt"), limit("result"));
+  // 80 is what is left for a Caller's own jobs and the wait for machines.
+  assert.ok(jobs + 80 <= 180, `the jobs may take ${jobs} minutes`);
+});
+
+test("a Claim with the third line is overdue by its own expiry, not by the Stage's minutes", () => {
+  const first = renderClaimComment(claimOf("security", 7, { expires: "2026-12-02T12:00:00Z" }));
+  const third = `<!-- factory:claim-delivery v=1 confidential base=${BASE} -->`;
+  const overdue = (body) => {
+    const comments = [{ id: 1, author: BOT, body, createdAt: "2026-12-02T08:30:00Z" }];
+    return liveClaimsOf({
+      read: { issues: [{ number: 7, labels: ["factory:checking"], comments }] },
+      config: {},
+      now: NOW,
+      engine: { name: "workflow", identity: BOT },
+    }).claims[0].overdue;
+  };
+  assert.equal(overdue(first), true);
+  assert.equal(overdue(`${first.split("\n")[0]}\nhead\n${third}`), false);
 });
 
 test("each start is in the list before the next request goes out, and the last line holds them all", () => {
@@ -566,10 +610,56 @@ test("a Claim that expires under a confidential policy ends as any other", () =>
   issue.comments[0].body = renderClaimComment(claimOf("security", 7));
   const asPrivate = sweep({ delivery: "private", issues: [issue] });
   assert.notEqual(asPrivate.claims(7, "security")[0].released, undefined);
-  for (const delivery of ["confidential", "unreadable"]) {
+  const records = (r) =>
+    r.standIn.issues
+      .flatMap((i) => i.comments)
+      .flatMap((c) => /^<!-- factory:hold v=1 kind=(\w+)/.exec(c.body)?.[1] ?? []);
+  const others = (r) =>
+    r.standIn.issues.map((i) => ({
+      ...i,
+      comments: i.comments.filter((c) => !c.body.startsWith("<!-- factory:hold ")),
+    }));
+  assert.deepEqual(records(asPrivate), ["technical", "usage"]);
+  // In force, the evidence says how the run ended, and the status and `expires` no longer do.
+  // Nothing shows that the audit did not complete, so its Claim is released `done`, not `held`,
+  // and its run is cancelled: nothing shows that it ended either. Under an unreadable policy the
+  // release waits with the evidence.
+  for (const [delivery, holds, released] of [
+    ["confidential", ["delivery", "unattributed", "usage"], "done"],
+    // Nothing is read under a policy that cannot be read, so the evidence is waited for.
+    ["unreadable", ["usage"], undefined],
+  ]) {
     const r = sweep({ delivery, issues: [issue] });
-    assert.deepEqual(r.standIn.issues, asPrivate.standIn.issues);
-    assert.deepEqual(r.lines, asPrivate.lines);
+    assert.deepEqual(records(r), holds, delivery);
+    assert.equal(r.claims(7, "security")[0].released, released, delivery);
+    // The printed lines differ by the evidence's line, the release and one comment for each hold.
+    const comment = "done: comment #7";
+    const after = asPrivate.lines.slice(asPrivate.lines.lastIndexOf(comment) + 1, -1);
+    const releases = released
+      ? ["done: cancel-stage #7 security claim security7", "done: release #7"]
+      : [];
+    assert.deepEqual(
+      r.lines,
+      [
+        ...(delivery === "confidential" ? ["security evidence: issue #7: claim-lines"] : []),
+        ...releases,
+        ...holds.map(() => comment),
+        ...after,
+        `factory sweep: ${releases.length + holds.length + after.length} actions, 0 failed`,
+      ],
+      delivery,
+    );
+    // Everything else on the tracker is as under a private policy, that Claim's release aside.
+    const unreleased = (r) =>
+      others(r).map((i) => ({
+        ...i,
+        comments: i.comments.map((c) =>
+          c.id === issue.comments[0].id
+            ? { ...c, body: c.body.replace(/ released=[a-z]+/, "") }
+            : c,
+        ),
+      }));
+    assert.deepEqual(unreleased(r), unreleased(asPrivate), delivery);
   }
 });
 

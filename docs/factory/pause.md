@@ -26,6 +26,8 @@ Nothing else is done for the issue while the label stays: no Claim, no start, no
 
 A late result from the cancelled run is ignored: its nonce no longer matches a live Claim.
 
+Where [the security evidence is needed](#under-confidential-delivery), the run is still cancelled at once, but its Claim may stay live for a while: only the release waits. The sweep first writes a `security-ending-paused-<claim>` [note](markers.md), so that the later release says why the run ended.
+
 **Resume.** Removing the label resumes the task from its evidence:
 
 | State               | After the label comes off                                                                                                                                                                                                                                |
@@ -83,20 +85,57 @@ For a task in `factory:repairing-ci`, the Claim is the repair Claim that a defer
 
 **Resume.** Add the secret (or set the variable) the comment names, then remove `factory:paused`. The same Stage runs again and no Attempt was used: a review or security Stage on the same head; a plan Stage from `factory:queued`; a build Stage from `factory:planned`, under a new Claim on a new `factory/<issue>/attempt-<n>` branch; a review-respond or resolve Stage from its own state, on the same head; a repair refused from `factory:repairing-ci` goes back to `factory:planned` and the build Stage runs again on a new branch (the repair is not retried on the old head). A refusal that is still there pauses it again, with a new comment for the new Claim. The refusal check on the head is older than the new Claim, so it never pauses the new run.
 
+### A refusal under Confidential delivery
+
+Where the security evidence is needed, a refusal status alone moves no label. It counts only when the evidence shows that no audit was executed: on the Workflow engine the run's `publish` job was skipped, on the Orchestrate engine the Stage for the Claim has ended with no Host run record. A refusal that counts pauses the task as above, also over a restart of the engine. Once the engine's refusal comment is on the issue it is the proof: a sweep that stopped part way is finished also when the status is gone. The engine's pause stays over a new head; only a person takes the label off, also before the Claim's release was written.
+
 ## A security hold
 
 A security run that leaves no valid result, or whose token total is unknown, pauses the task for a person ([ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#4-a-technical-hold-costs-nothing-and-starts-nothing), [#1148](https://github.com/mnaimfaizy/agent-kit/issues/1148)). It counts no Attempt and starts no retry, rebuild or model call.
+
+The table says when each hold is taken from the Claim and its status; [under Confidential delivery](#under-confidential-delivery) the evidence decides instead.
 
 | Hold      | Taken when                                                                                                                                                                                                                                      | Ends on                                                                                                  |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Technical | the judged security Claim's own check is `no audit result`, or an `error` not on the refusal list; no answered check by the Claim's original expiry; a limit stop; a voided Claim; a check newer than the Claim naming another Claim, at expiry | a new head on the pull request, read once the label is off; a person's restart or withdrawal of the task |
 | Usage     | a security Claim since the latest restart ended with `tokens=unknown`, a release comment someone else edited, a voided Claim, or no release comment by its original expiry (not one released `lost-race`, which never ran)                      | a person's restart or withdrawal; the full cap stays charged                                             |
 
-The Delivery and Unattributed holds are decided; the sweep models them only as inputs that nothing produces yet. The free retry on trusted no-provider evidence and the Confidential-delivery Decision Request are reached only from the outcome function's tests.
-
-**What the sweep does**, in this order, so a sweep that stops part way is finished by the next: the security Claim is released `held` if still live (its run cancelled by its nonce), one record per hold is written unless one for that Claim and kind is on the issue, then `factory:paused` is added. A record is a fixed comment ([markers](markers.md)); a record from anyone else is no evidence, and one someone else edited is written again. With the label on, every other live Claim is released `paused` as by any pause. While a hold stands, a removed label is added back by the next sweep, and the record counts the re-adds; a re-add starts, counts and spends nothing. Nothing else ends a hold: not a later check, record, release comment or Claim, nor a Decision Request answered or re-queued. Once every hold has ended, removing the label resumes the task as today.
+**What the sweep does**, in this order, so a sweep that stops part way is finished by the next: the security Claim is released `held` if still live (its run cancelled by its nonce; [under Confidential delivery](#under-confidential-delivery) it may be `done`), one record per hold is written unless one for that Claim and kind is on the issue, then `factory:paused` is added. A record is a fixed comment ([markers](markers.md)); a record from anyone else is no evidence, and one someone else edited is written again. With the label on, every other live Claim is released `paused` as by any pause. While a hold stands, a removed label is added back by the next sweep, and the record counts the re-adds; a re-add starts, counts and spends nothing. The one exception is the [look at a Delivery or an Unattributed hold](#looking-at-a-hold-again). Nothing else ends a hold: not a later check, record, release comment or Claim, nor a Decision Request answered or re-queued. Once every hold has ended, removing the label resumes the task as today. A `/agent stop` on a held task is answered once the hold has ended.
 
 A run released `paused`, `stopped` or `question` ended on purpose: no hold, no Attempt, and the Stage runs again when the task next may. When QA failed on the same head, QA's failed check moves the task as before and the security run adds no note; a Usage hold is still taken.
+
+### Under Confidential delivery
+
+In the sweep, a security status alone passes and fails nothing where the evidence is needed (the merge gate still decides from the status): under a `confidential` reporting policy, or one that cannot be read, for a Claim that was started for a confidential audit, and on the Orchestrate engine for a Claim with a Host run record. The sweep then reads the [security evidence](../design/security-evidence.md) of the run. A new commit, a person's restart or withdrawal and every other move out of `factory:checking` release the Claim as always.
+
+A live Claim is released `done` when the audit completed, or when nothing shows whether it did and it was not ended on purpose. Otherwise, also while its run is known to be still going on, it is released `held`, `expired`, `paused` or `stopped` as above. While the answer may still come and the run is not known to be going on, the Claim stays live.
+
+| Hold         | Taken when                                                                   | Ends on                                                                      |
+| ------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Delivery     | the audit completed, or nothing shows whether it did, with no receipt for it | [a look](#looking-at-a-hold-again) that confirms it, a restart or withdrawal |
+| Unattributed | the result is not shown to be the engine's own                               | the same                                                                     |
+
+A run that is found and did not complete takes a Technical and an Unattributed hold, and a Delivery hold when there is no receipt. An audit that was delivered and attributed takes a Technical hold when its result is neither a pass nor held for a person; a result held for a person moves the task to `factory:needs-decision` with a [Decision Request of the kind `security`](decisions.md): the failed check counts an Attempt, and the request then starts the count anew.
+
+**Waiting.** An answer can come late and be good: the run has not ended, it cannot be read, its records are not finished, or the audit completed and has no receipt yet. The sweep waits until two hours after the audit's end, or after the Claim's `expires` when no end is known. A run that cannot be read then gets one `security-unread-<claim>` note, and a later sweep that still cannot read it takes the hold. A `factory/security` check is no pass and no failed check while the sweep waits. A security Claim of the other engine on the head is waited for too and starts nothing; two hours after its `expires` the task gets an Unattributed hold.
+
+**No second audit by itself.** While a Claim on a head, written since the latest restart, stands released in any way other than for a [refusal](#a-refusal-under-confidential-delivery), on purpose or as the loser of a race, no new audit starts on that head.
+
+### Looking at a hold again
+
+When a person removes `factory:paused`, a Delivery and an Unattributed hold of the pull request's current head are looked at before the label goes back, for a task in `factory:checking`:
+
+- What the hold waited for is confirmed: its record is marked `ended=1`. When no hold is left, the original result applies to the same head in the same sweep, with no model call.
+- The answer is still a wait: the label stays off, the hold stands, and the next sweep asks again.
+- The answer is final and does not confirm it: the label goes back.
+
+A hold of a carried head, or of the other engine's Claim, is not looked at: it ends on a restart or a withdrawal. On the Workflow engine no receipt can be added to a run that has ended, so only a receipt that was there and could not be read can still end a Delivery hold.
+
+Three limits:
+
+- On an issue with more than 100 comments no look may happen. A restart is then needed.
+- Where a comment that may be the merge gate's was edited by someone else, no security Stage starts, and only a line in the sweep's log says so. Delete that comment, or restart the task, to go on.
+- On an Orchestrate host whose settings are not in order the task waits without the label until they are.
 
 ## Quieting CI incident notices
 
@@ -131,7 +170,7 @@ agent-kit factory stop [--repo <owner/name>]
 
 Stops at once, as `gh run cancel` would: it lists the queued and running runs of the Dispatcher, each Stage's Caller (`factory-<stage>.yml`, `factory-review-respond.yml` included) and the merge gate's, and cancels each, Dispatcher first so that it cannot start another. A workflow the repository does not have is skipped. A run that ended meanwhile is not an error. It prints each run it cancelled.
 
-- It does not release Claims and moves no label, as `gh run cancel` does not. The cancelled Stages' Claims expire on their own, and an expiry is a failed Attempt; a cancelled security run is a [Technical hold](#a-security-hold) instead. To stop without that, add `factory:paused` to the tasks, or switch the Kill switch off and let running Stages finish.
+- It does not release Claims and moves no label, as `gh run cancel` does not. The cancelled Stages' Claims expire on their own, and an expiry is a failed Attempt; a cancelled security run is a [Technical hold](#a-security-hold) instead. Where [the security evidence is needed](#under-confidential-delivery), the evidence decides which holds it takes. To stop without that, add `factory:paused` to the tasks, or switch the Kill switch off and let running Stages finish.
 - It does not set the Kill switch. When the variable is still exactly `true`, it says so: the next sweep (every 15 minutes, or on a label event) would start new Stages. Switch the Kill switch off to keep the Factory stopped.
 - `--repo` defaults to `gh`'s choice for the current directory. It needs a `gh` login that may cancel Actions runs (`actions: write`).
 
@@ -150,4 +189,4 @@ Exit codes: 0 stopped (including nothing to stop), 1 a cancel failed, 2 usage er
 
 ## On the Orchestrate engine
 
-`factory run` ([the engine](engine.md)) drains on its first Ctrl-C and on `factory stop` on the same machine: no new Claims, running Stages finish for up to `--drain`, the rest are cancelled and their Claims released `stopped` (no Attempt), their tasks moved back (`planning` to `queued`). A second signal stops at once and writes nothing to the tracker.
+`factory run` ([the engine](engine.md)) drains on its first Ctrl-C and on `factory stop` on the same machine: no new Claims, running Stages finish for up to `--drain`, the rest are cancelled and their Claims released `stopped` (no Attempt), their tasks moved back (`planning` to `queued`). A security Claim [for which the evidence is needed](#under-confidential-delivery) is not released: the engine writes a `security-ending-stopped-<claim>` note before it cancels, and its next sweep releases the Claim. A second signal stops at once and writes nothing to the tracker.

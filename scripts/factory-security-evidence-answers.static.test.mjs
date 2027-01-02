@@ -129,13 +129,18 @@ function judgement({
   return { answer, asked, calls: standIn.calls.length, logs };
 }
 
-const wait = (running, reached = true) => ({ state: "wait", running, reached });
-const final = (reason, completed = null) => ({
+const wait = (running, reached = true, overdue = false) => ({
+  state: "wait",
+  running,
+  reached,
+  overdue,
+});
+const final = (reason, completed = null, executed = null) => ({
   state: "judged",
   authority: "unattributed",
   delivery: "unconfirmed",
   completed,
-  executed: null,
+  executed,
   result: "no-pass",
   reason,
 });
@@ -144,7 +149,7 @@ const PASS = {
   authority: "attributed",
   delivery: "confirmed",
   completed: true,
-  executed: null,
+  executed: true,
   result: "pass",
   reason: "progress",
 };
@@ -251,10 +256,29 @@ test("row 5: a Claim the reader's form refuses is final, and no reader is called
 });
 
 test("row 7: a reader's unread waits without an end", () => {
-  for (const now of [ENDED, EXPIRES + TWO_HOURS * 100]) {
-    assert.deepEqual(judgement({ onCall: down, now }).answer, wait(false));
+  for (const [now, overdue] of [
+    [ENDED, false],
+    // Without a known end, the two hours run from the Claim's expiry.
+    [EXPIRES + TWO_HOURS - 1, false],
+    [EXPIRES + TWO_HOURS, true],
+    [EXPIRES + TWO_HOURS * 100, true],
+  ]) {
+    assert.deepEqual(judgement({ onCall: down, now }).answer, wait(false, true, overdue));
     const state = stateAfter((s) => (s.approvals[MIDDLE] = "unread"));
-    assert.deepEqual(judgement({ state, now }).answer, wait(false));
+    assert.deepEqual(judgement({ state, now }).answer, wait(false, true, overdue));
+  }
+});
+
+test("row 11: an unread after the run's end is overdue two hours past that end", () => {
+  for (const [now, overdue] of [
+    [ENDED + TWO_HOURS - 1, false],
+    [ENDED + TWO_HOURS, true],
+  ]) {
+    assert.ok(now < EXPIRES + TWO_HOURS);
+    // The reader takes the approval and reads the run through, and only then is it unread.
+    let asked = 0;
+    const approvals = { [MIDDLE]: () => (asked++ === 0 ? WORKFLOW_AT : "unread") };
+    assert.deepEqual(judgement({ approvals, now }).answer, wait(false, true, overdue));
   }
 });
 
@@ -280,7 +304,7 @@ test("row 10: any other held answer is final", () => {
 test("row 11: an unread approval or policy waits without an end", () => {
   const now = EXPIRES + TWO_HOURS * 100;
   for (const reads of [{ approved: "unread" }, { policy: { state: "unread" } }]) {
-    assert.deepEqual(judgement({ reads, now }).answer, wait(false));
+    assert.deepEqual(judgement({ reads, now }).answer, wait(false, true, true));
   }
 });
 
@@ -288,7 +312,7 @@ test("row 12: a run's commit whose policy is not confidential is final", () => {
   for (const state of ["absent", "private", "unreadable"]) {
     assert.deepEqual(
       judgement({ reads: { policy: { state } } }).answer,
-      final("not-confidential", true),
+      final("not-confidential", true, true),
     );
   }
 });
@@ -303,6 +327,14 @@ test("row 13: a completed audit without a receipt waits two hours after it ended
     result: "no-pass",
     reason: "delivery-unconfirmed",
   });
+});
+
+test("a run whose `publish` was skipped executed nothing, final or judged", () => {
+  const skipped = stateAfter((s) => (auditJob(s, "publish").conclusion = "skipped"));
+  const held = judgement({ state: skipped, reads: { policy: { state: "private" } } }).answer;
+  assert.deepEqual([held.reason, held.executed], ["not-confidential", false]);
+  const judged = judgement({ state: skipped }).answer;
+  assert.deepEqual([judged.state, judged.executed, judged.result], ["judged", false, "no-pass"]);
 });
 
 test("row 14: what is left is judged, with no pass but of `progress` and `pass` together", () => {
@@ -393,11 +425,15 @@ test("of two causes the earlier row answers", () => {
     ["9 before 14", { state: stateAfter(noStart), reads: { approved: null } }, wait(false)],
     ["10 before 11", { state: stateAfter(foreignChain), reads: unread, now: long }, final("chain")],
     ["11 before 12", { reads: { approved: "unread", policy: { state: "private" } } }, wait(false)],
-    ["11 before 13", { state: stateAfter(noReceipt), reads: unread, now: long }, wait(false)],
+    [
+      "11 before 13",
+      { state: stateAfter(noReceipt), reads: unread, now: long },
+      wait(false, true, true),
+    ],
     [
       "12 before 13",
       { state: stateAfter(noReceipt), reads: { policy: { state: "private" } }, now: ENDED },
-      final("not-confidential", true),
+      final("not-confidential", true, true),
     ],
     [
       "13 before 14",
@@ -496,7 +532,7 @@ test("the Orchestrate engine reads its own computer, and nothing of the reposito
 
 test("a Host run record alone puts the rule in force", () => {
   const over = { policy: { state: "absent" }, body: `x\n${HEAD_LINE}\ny` };
-  assert.deepEqual(onHost(host(), { over }).answer, final("claim-lines"));
+  assert.deepEqual(onHost(host(), { over }).answer, final("claim-lines", null, true));
   assert.deepEqual(onHost(host(foundOf(), { recorded: () => false }), { over }).answer, {
     state: "not-in-force",
   });
@@ -506,7 +542,7 @@ test("row 6: an audit the engine still runs is waited for, and no reader is call
   const until = EXPIRES + TWO_HOURS;
   const engine = host(foundOf(), { running: () => true });
   assert.deepEqual(onHost(engine, { now: until - 1 }).answer, wait(true));
-  assert.deepEqual(onHost(engine, { now: until }).answer, final("running"));
+  assert.deepEqual(onHost(engine, { now: until }).answer, final("running", null, true));
   assert.deepEqual(engine.given, []);
 });
 
@@ -515,9 +551,9 @@ test("the host's held answers: teardown waits, another is final", () => {
   assert.deepEqual(onHost(held("teardown")).answer, wait(false));
   assert.deepEqual(
     onHost(held("teardown"), { now: EXPIRES + TWO_HOURS }).answer,
-    final("teardown"),
+    final("teardown", null, true),
   );
-  assert.deepEqual(onHost(held("record-missing")).answer, final("record-missing"));
+  assert.deepEqual(onHost(held("record-missing")).answer, final("record-missing", null, true));
 });
 
 test("an item without a digest is asked for as `none`, completed or not, and never progresses", () => {

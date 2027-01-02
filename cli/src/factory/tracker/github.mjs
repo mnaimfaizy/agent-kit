@@ -164,6 +164,50 @@ export function createGithubTracker({ gh, repo }) {
   const api = (path, ...rest) => run(["api", path, ...rest]);
   const issuePath = (n) => `repos/${repo}/issues/${Number(n)}`;
 
+  /** Every comment of an issue by cursor, 100 a page, up to `most` pages; anything less throws. */
+  const everyComment = (number, what, most, on = "issue") => {
+    const nodes = [];
+    let after = null;
+    for (let page = 0; ; page += 1) {
+      if (page >= most) {
+        throw new Error(
+          `${what} has more than ${most * TRACKER_PAGE} comments: its comments could not be read in full`,
+        );
+      }
+      const data = json([
+        "api",
+        "graphql",
+        "-f",
+        `query=query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { ${on}(number: $number) { comments(first: ${TRACKER_PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { databaseId author { login } editor { login } body createdAt } } } } }`,
+        "-f",
+        `owner=${owner}`,
+        "-f",
+        `name=${name}`,
+        "-F",
+        `number=${Number(number)}`,
+        ...(after === null ? [] : ["-f", `after=${after}`]),
+      ]);
+      const comments = data?.data?.repository?.[on]?.comments;
+      if (!Array.isArray(comments?.nodes)) throw new Error(`${what}'s comments could not be read`);
+      nodes.push(...comments.nodes);
+      if (typeof comments.pageInfo?.hasNextPage !== "boolean") {
+        throw new Error(`${what}'s comments could not be read in full`);
+      }
+      if (!comments.pageInfo.hasNextPage) break;
+      after = comments.pageInfo.endCursor;
+      if (typeof after !== "string" || !after) {
+        throw new Error(`${what}'s comments could not be read in full`);
+      }
+    }
+    return nodes.map((c) => ({
+      id: c.databaseId,
+      author: c.author?.login ?? "",
+      editor: c.editor?.login ?? null,
+      body: c.body ?? "",
+      createdAt: c.createdAt,
+    }));
+  };
+
   const tracker = {
     repo,
     operations: OPERATIONS,
@@ -412,54 +456,20 @@ export function createGithubTracker({ gh, repo }) {
         : new Set();
       const control = candidates.find((i) => writers.has(i.user?.login));
       if (!control) return null;
-      // Every comment is read, oldest first, by cursor: the trip marker, a live lease and the
-      // day's budget notice can each sit anywhere. A page that fails, or an issue past the cap,
-      // throws: a truncated list is never returned, so the trip reads as unreadable (shadow).
-      const nodes = [];
-      let after = null;
-      for (let page = 0; ; page += 1) {
-        if (page >= CONTROL_MAX_PAGES) {
-          throw new Error(
-            `the control issue has more than ${CONTROL_MAX_PAGES * TRACKER_PAGE} comments: its comments could not be read in full`,
-          );
-        }
-        const data = json([
-          "api",
-          "graphql",
-          "-f",
-          `query=query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { issue(number: $number) { comments(first: ${TRACKER_PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { databaseId author { login } editor { login } body createdAt } } } } }`,
-          "-f",
-          `owner=${owner}`,
-          "-f",
-          `name=${name}`,
-          "-F",
-          `number=${Number(control.number)}`,
-          ...(after === null ? [] : ["-f", `after=${after}`]),
-        ]);
-        const comments = data?.data?.repository?.issue?.comments;
-        if (!Array.isArray(comments?.nodes)) {
-          throw new Error("the control issue's comments could not be read");
-        }
-        nodes.push(...comments.nodes);
-        if (typeof comments.pageInfo?.hasNextPage !== "boolean") {
-          throw new Error("the control issue's comments could not be read in full");
-        }
-        if (!comments.pageInfo.hasNextPage) break;
-        after = comments.pageInfo.endCursor;
-        if (typeof after !== "string" || !after) {
-          throw new Error("the control issue's comments could not be read in full");
-        }
-      }
+      // The trip marker, a live lease and the day's budget notice can each sit anywhere, so a
+      // truncated list is never returned: the trip then reads as unreadable (shadow).
       return {
         number: control.number,
-        comments: nodes.map((c) => ({
-          id: c.databaseId,
-          author: c.author?.login ?? "",
-          editor: c.editor?.login ?? null,
-          body: c.body ?? "",
-          createdAt: c.createdAt,
-        })),
+        comments: everyComment(control.number, "the control issue", CONTROL_MAX_PAGES),
       };
+    },
+
+    /**
+     * All comments of one issue, oldest first, each with who last edited it:
+     * `[{ id, author, editor, body, createdAt }]`. A failed or truncated read throws.
+     */
+    readIssueComments(issue, on = "issue") {
+      return everyComment(Number(issue), `${on} #${Number(issue)}`, CONTROL_MAX_PAGES, on);
     },
 
     /**
@@ -546,8 +556,8 @@ export function createGithubTracker({ gh, repo }) {
     },
 
     /** Writes one Stage check on a commit (the gate's carry-over). */
-    writeStageCheck(sha, check) {
-      writeStageCheck({ gh: (args) => gh(args), repo, sha, check });
+    writeStageCheck(sha, check, targetUrl) {
+      writeStageCheck({ gh: (args) => gh(args), repo, sha, check, targetUrl });
     },
 
     /** Moves the state label; with no `from` (a Spec plan's first state) it only adds `to`. */

@@ -123,6 +123,12 @@ export const OPERATIONS = Object.freeze({
     does: "Take one label off an issue (a Trigger label on a Factory issue).",
     github: "REST `DELETE repos/{r}/issues/{n}/labels/{name}`; a label already gone is done.",
   },
+  "read-issue-comments": {
+    implemented: true,
+    does: "All comments of one issue with who last edited each, for an issue with more comments than the read of the state holds.",
+    github:
+      "A GraphQL `issue.comments(first: 100, after: cursor)`, paged in full; a page that fails or an issue past the cap throws.",
+  },
   "read-control": {
     implemented: true,
     does: "The Factory control issue and its comments with who last edited each (the merge gate's trip marker).",

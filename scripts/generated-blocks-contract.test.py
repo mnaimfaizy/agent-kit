@@ -24,11 +24,13 @@ GENERATOR = ROOT / "scripts" / "gen_doc_blocks.py"
 # cli/src/tags.mjs, imported by init.mjs, reads cli/package.json when it loads.
 # cli/src holds the factory dashboard facts too (command.mjs, analytics-panel.mjs, sweep/feed.mjs and
 # what they import), and the deep-scan facts' sources too: limits.mjs and recipe.mjs.
+# The sweep imports the security evidence, which reads cli/delivery-receipt.schema.json when it loads.
 HARNESSES_FILE = Path("cli/harnesses.json")
 FACT_SOURCES = [
     ".github/agent-review-response",
     ".github/workflows",
     "cli/src",
+    "cli/delivery-receipt.schema.json",
     "cli/transfer-key-set.schema.json",
     "cli/reporting-policy.schema.json",
     "cli/package.json",

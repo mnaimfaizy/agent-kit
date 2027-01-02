@@ -79,13 +79,19 @@ export const RECORDED_CASES = Object.freeze({
  *   branch?: string, edit?: (fixture: object) => void }} [given]
  *   `policy` is the reporting policy's text, or none. `onCall` may answer a request first.
  *   `branch` is the default branch's name, and `edit` changes the fixture before the sweep.
+ *   `host` is what the Orchestrate engine reads of its computer, and `log` takes each request,
+ *   engine call and printed line as it happens.
  */
-export function sweepBy(route, name, { policy, onCall, dryRun = false, branch, edit } = {}) {
+export function sweepBy(
+  route,
+  name,
+  { policy, onCall, dryRun = false, branch, edit, host, log } = {},
+) {
   const fixture = fixtureOf(name, route);
   if (branch) fixture.branch = branch;
   edit?.(fixture);
   if (route === "dispatcher") {
-    const got = sweepFixture(bundle(), fixture, { git: gitHolding(policy), onCall });
+    const got = sweepFixture(bundle(), fixture, { git: gitHolding(policy), onCall, log });
     return {
       requests: got.calls,
       out: got.out,
@@ -110,19 +116,22 @@ export function sweepBy(route, name, { policy, onCall, dryRun = false, branch, e
     env,
     clock: () => now,
     nonce: (issue, attempt) => `${issue}-${attempt}-${++nonces}`,
-    out: (line) => out.push(line),
-    err: (line) => out.push(`stderr: ${line}`),
+    out: (line) => (log?.(["line", line]), out.push(line)),
+    err: (line) => (log?.(["error", line]), out.push(`stderr: ${line}`)),
   };
+  const gh = (args, input) => (log?.(["request", args, input ?? null]), standIn.gh(args, input));
   const noted = (what) => (given) => {
+    log?.([what, given]);
     stages.push([what, given]);
   };
   const exit =
     route === "hand"
-      ? runFactorySweep({ ...common, dryRun, runner: (_, args) => standIn.gh(args) })
+      ? runFactorySweep({ ...common, dryRun, runner: (_, args) => gh(args) })
       : runFromEnvironment({
           ...common,
-          gh: standIn.gh,
+          gh,
           dryRun,
+          ...(host ? { host } : {}),
           repo: "o/r",
           identity: IDENTITY,
           engine: {

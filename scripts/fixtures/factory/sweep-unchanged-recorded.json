@@ -1,0 +1,3508 @@
+{
+  "a-paused-building-task-is-frozen.json": {
+    "dispatcher": ["36def057d97430d8", "36def057d97430d8"],
+    "hand": ["2e02120bf542e459", "31ff4614b425b8b5"],
+    "engine": ["6e1751274f30aacb", "18234067313ff4c5"]
+  },
+  "a-paused-cancel-is-never-an-attempt-the-next-build-is-not-exhausted.json": {
+    "dispatcher": ["d31ffb5200fe9808", "d31ffb5200fe9808"],
+    "hand": ["55473a4ded30ada7", "93bcba617aaa5a8f"],
+    "engine": ["5920411fe3661a74", "2efb2e3389bb8354"]
+  },
+  "a-stop-command-cancels-a-running-stage-and-asks.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "attempts-exhausted-goes-to-needs-decision.json": {
+    "dispatcher": ["1e1c806be143ac62", "1e1c806be143ac62"],
+    "hand": ["1cc3d047c27e01fe", "850cb14cbea1de2a"],
+    "engine": ["1cc3d047c27e01fe", "850cb14cbea1de2a"]
+  },
+  "blockers-a-blocked-task-does-not-hold-up-the-next-one.json": {
+    "dispatcher": ["75b93ea078a7a4d2", "75b93ea078a7a4d2"],
+    "hand": ["6d9d2e4d883aa55f", "54658d0b6a483550"],
+    "engine": ["3aa923df6691b4ec", "59a71d17853ad4ae"]
+  },
+  "blockers-a-list-that-was-not-read-whole-blocks.json": {
+    "dispatcher": ["fa46d654aa96f9c4", "fa46d654aa96f9c4"],
+    "hand": ["80cbef92797b5e17", "d60f9c206a4337ff"],
+    "engine": ["80cbef92797b5e17", "d60f9c206a4337ff"]
+  },
+  "blockers-a-queued-task-whose-blocker-closed-is-planned.json": {
+    "dispatcher": ["09254ce7afec2483", "09254ce7afec2483"],
+    "hand": ["25d67f4cb6c8b957", "e993152a4fccf063"],
+    "engine": ["11dccb98aeea4768", "a65c5f2180ed4339"]
+  },
+  "blockers-a-queued-task-with-an-open-blocker-is-not-planned.json": {
+    "dispatcher": ["d1bfa6e3cfb02676", "d1bfa6e3cfb02676"],
+    "hand": ["a46371ed02361549", "796c32b6b162899f"],
+    "engine": ["a46371ed02361549", "796c32b6b162899f"]
+  },
+  "blockers-one-open-blocker-among-closed-ones-still-blocks.json": {
+    "dispatcher": ["3d1ea4421ff15e5f", "3d1ea4421ff15e5f"],
+    "hand": ["035fd6ce88106d0a", "369ef7fe92aa7f98"],
+    "engine": ["035fd6ce88106d0a", "369ef7fe92aa7f98"]
+  },
+  "budget-a-build-is-reserved-at-the-size-a-persons-answer-raised.json": {
+    "dispatcher": ["49a1e669b84b5d9b", "49a1e669b84b5d9b"],
+    "hand": ["06f0079bd2f4a72b", "7f9affcc205f9de0"],
+    "engine": ["06f0079bd2f4a72b", "7f9affcc205f9de0"]
+  },
+  "budget-a-cap-and-a-task-already-claimed-does-not-claim-twice.json": {
+    "dispatcher": ["e942f0ed4dcc85e2", "e942f0ed4dcc85e2"],
+    "hand": ["ca039c6dbb6cff5b", "09defcf1e3359718"],
+    "engine": ["23508c00194d27ef", "92ddd085f1617e92"]
+  },
+  "budget-a-check-failing-in-checking-keeps-the-other-checks-reservation.json": {
+    "dispatcher": ["9618d689b47591b1", "9618d689b47591b1"],
+    "hand": ["ae830541071846b4", "abd9527c1e9eb6cd"],
+    "engine": ["ae830541071846b4", "abd9527c1e9eb6cd"]
+  },
+  "budget-a-checking-task-with-no-pull-request-reserves-nothing.json": {
+    "dispatcher": ["6447b9bcf400187b", "6447b9bcf400187b"],
+    "hand": ["0a0aaeb7655849fb", "36298eb3dc66a430"],
+    "engine": ["f00cd8dfd3340f5f", "841411c1d74901b9"]
+  },
+  "budget-a-claim-with-no-release-on-a-closed-issue-counts-at-the-full-cap.json": {
+    "dispatcher": ["f8c487688623b3d2", "f8c487688623b3d2"],
+    "hand": ["62d76c3185729f57", "9050ab7df65a0113"],
+    "engine": ["62d76c3185729f57", "9050ab7df65a0113"]
+  },
+  "budget-a-claim-with-no-release-on-a-split-parent-counts-at-the-full-cap.json": {
+    "dispatcher": ["f8c487688623b3d2", "f8c487688623b3d2"],
+    "hand": ["62d76c3185729f57", "9050ab7df65a0113"],
+    "engine": ["62d76c3185729f57", "9050ab7df65a0113"]
+  },
+  "budget-a-conflicted-head-in-checking-reserves-nothing.json": {
+    "dispatcher": ["ad3b5aea7f97b3ae", "ad3b5aea7f97b3ae"],
+    "hand": ["133976825fc0d976", "a4e64818b1424d9f"],
+    "engine": ["1a00c2401568a80c", "9e4691fd508adb79"]
+  },
+  "budget-a-failed-review-waits-for-room-before-anything-is-released.json": {
+    "dispatcher": ["4045ac1a4b567aa4", "4045ac1a4b567aa4"],
+    "hand": ["af1db30a3a5e1116", "bbb5449ebe5887c3"],
+    "engine": ["af1db30a3a5e1116", "bbb5449ebe5887c3"]
+  },
+  "budget-a-limit-in-the-config-sets-the-reserved-cap.json": {
+    "dispatcher": ["97111ca6cd296fa8", "97111ca6cd296fa8"],
+    "hand": ["53a50d0311e69375", "27a7fc60b18c577a"],
+    "engine": ["66d4a225be81ed6a", "2cbba53ce8037c65"]
+  },
+  "budget-a-live-qa-claim-reserves-nothing.json": {
+    "dispatcher": ["05371d3a89a7a045", "05371d3a89a7a045"],
+    "hand": ["1f574f64013cdcfa", "682dd0841424140a"],
+    "engine": ["47fb6ce18c10664a", "063fc17cb0d2fd3c"]
+  },
+  "budget-a-live-security-claim-with-its-check-missing-reserves-one-cap.json": {
+    "dispatcher": ["05371d3a89a7a045", "05371d3a89a7a045"],
+    "hand": ["1f574f64013cdcfa", "682dd0841424140a"],
+    "engine": ["47fb6ce18c10664a", "063fc17cb0d2fd3c"]
+  },
+  "budget-a-live-security-claim-with-its-check-pending-reserves-one-cap.json": {
+    "dispatcher": ["05371d3a89a7a045", "05371d3a89a7a045"],
+    "hand": ["1f574f64013cdcfa", "682dd0841424140a"],
+    "engine": ["47fb6ce18c10664a", "063fc17cb0d2fd3c"]
+  },
+  "budget-a-lost-race-claim-is-not-a-run.json": {
+    "dispatcher": ["97111ca6cd296fa8", "97111ca6cd296fa8"],
+    "hand": ["53a50d0311e69375", "27a7fc60b18c577a"],
+    "engine": ["66d4a225be81ed6a", "2cbba53ce8037c65"]
+  },
+  "budget-a-lost-race-or-yesterdays-claim-on-a-closed-issue-counts-nothing.json": {
+    "dispatcher": ["ca3ff8a1006f064a", "ca3ff8a1006f064a"],
+    "hand": ["2a108169edb99d0a", "c11c30196472daad"],
+    "engine": ["20d6db12a15ac98e", "325fedc9942b2f2e"]
+  },
+  "budget-a-notice-the-engine-wrote-and-someone-edited-is-not-evidence.json": {
+    "dispatcher": ["ac96f9acddd432e7", "ac96f9acddd432e7"],
+    "hand": ["5de56c20236ae403", "a0f3b574b60e722f"],
+    "engine": ["8697acd2799cafef", "98607a3f99beab79"]
+  },
+  "budget-a-notice-typed-by-someone-else-is-not-the-engines.json": {
+    "dispatcher": ["ac96f9acddd432e7", "ac96f9acddd432e7"],
+    "hand": ["5de56c20236ae403", "a0f3b574b60e722f"],
+    "engine": ["8697acd2799cafef", "98607a3f99beab79"]
+  },
+  "budget-a-qa-and-security-stage-awaiting-checks-are-reserved.json": {
+    "dispatcher": ["27dbcdefe1a3f274", "27dbcdefe1a3f274"],
+    "hand": ["97fef118abc810fd", "f11bd64c68f46982"],
+    "engine": ["5b6a1ead5ef6c287", "f6aa19d6a1729818"]
+  },
+  "budget-a-qa-and-security-stage-that-does-not-fit-waits.json": {
+    "dispatcher": ["c5179c23e2bb710d", "c5179c23e2bb710d"],
+    "hand": ["b76696291353bd5f", "fdcfc27b2fa1ccd8"],
+    "engine": ["5a89c429913600d1", "aebdbcfb581d799b"]
+  },
+  "budget-a-qa-run-that-left-no-release-counts-nothing.json": {
+    "dispatcher": ["62f516666b3daf75", "62f516666b3daf75"],
+    "hand": ["8452cc94931577d0", "be42b22e4a064a11"],
+    "engine": ["3283dbfddfd9dd25", "35062cabc7d8df4f"]
+  },
+  "budget-a-refused-release-from-the-engine-spends-0.json": {
+    "dispatcher": ["92776d35206ebfc1", "92776d35206ebfc1"],
+    "hand": ["a7479df7d6ece576", "9529345f3e95f61b"],
+    "engine": ["066f2fbe9b610786", "0ab76b7264d5088a"]
+  },
+  "budget-a-refused-release-typed-by-someone-else-is-not-a-total.json": {
+    "dispatcher": ["1fa8951fff7f5dd4", "1fa8951fff7f5dd4"],
+    "hand": ["28437b30cb22107a", "8191b7a2290d5297"],
+    "engine": ["28437b30cb22107a", "8191b7a2290d5297"]
+  },
+  "budget-a-release-typed-by-someone-else-is-not-a-total.json": {
+    "dispatcher": ["1fa8951fff7f5dd4", "1fa8951fff7f5dd4"],
+    "hand": ["28437b30cb22107a", "8191b7a2290d5297"],
+    "engine": ["28437b30cb22107a", "8191b7a2290d5297"]
+  },
+  "budget-a-run-that-left-no-release-counts-at-the-full-cap.json": {
+    "dispatcher": ["cb50ef1abe64e951", "cb50ef1abe64e951"],
+    "hand": ["7860caa418e413d9", "97fe6645ff0e2856"],
+    "engine": ["7860caa418e413d9", "97fe6645ff0e2856"]
+  },
+  "budget-a-smaller-task-skips-ahead-of-one-that-does-not-fit.json": {
+    "dispatcher": ["4a405c455939713f", "4a405c455939713f"],
+    "hand": ["a125e0b948e33dd8", "123dcf1bf97701e5"],
+    "engine": ["2312fb199837b4e4", "8c953cee6d591fc2"]
+  },
+  "budget-a-stage-that-does-not-fit-waits-and-the-task-stays-queued.json": {
+    "dispatcher": ["aa57731339590da4", "aa57731339590da4"],
+    "hand": ["3b12360148fadf1f", "c345f0aa07476da9"],
+    "engine": ["3b12360148fadf1f", "c345f0aa07476da9"]
+  },
+  "budget-a-stage-that-fits-the-cap-is-claimed.json": {
+    "dispatcher": ["97111ca6cd296fa8", "97111ca6cd296fa8"],
+    "hand": ["53a50d0311e69375", "27a7fc60b18c577a"],
+    "engine": ["66d4a225be81ed6a", "2cbba53ce8037c65"]
+  },
+  "budget-a-stage-the-engine-does-not-run-reserves-nothing.json": {
+    "dispatcher": ["3ca70c28dba85f99", "3ca70c28dba85f99"],
+    "hand": ["35f298bc55836d99", "4d5aaaea3ae6f1f1"],
+    "engine": ["73f01c07e2254a36", "b0af08969c7efaec"]
+  },
+  "budget-a-stage-the-engine-does-not-run-still-counts-an-unknown-total-in-spent.json": {
+    "dispatcher": ["0a72739208a28db2", "0a72739208a28db2"],
+    "hand": ["e937a769f9231880", "6a7776a54739bb39"],
+    "engine": ["e80a98b703c7f778", "40cfee8e40488c8d"]
+  },
+  "budget-a-total-that-is-unknown-counts-at-the-full-cap.json": {
+    "dispatcher": ["9ca5f13c2cbb8833", "9ca5f13c2cbb8833"],
+    "hand": ["4e530c6f4dbfc53d", "6ea3b4b6c4a870a7"],
+    "engine": ["4e530c6f4dbfc53d", "6ea3b4b6c4a870a7"]
+  },
+  "budget-a-total-that-was-edited-counts-at-the-full-cap.json": {
+    "dispatcher": ["9ca5f13c2cbb8833", "9ca5f13c2cbb8833"],
+    "hand": ["4e530c6f4dbfc53d", "6ea3b4b6c4a870a7"],
+    "engine": ["4e530c6f4dbfc53d", "6ea3b4b6c4a870a7"]
+  },
+  "budget-a-total-with-a-named-editor-counts-at-the-full-cap.json": {
+    "dispatcher": ["97111ca6cd296fa8", "97111ca6cd296fa8"],
+    "hand": ["53a50d0311e69375", "27a7fc60b18c577a"],
+    "engine": ["66d4a225be81ed6a", "2cbba53ce8037c65"]
+  },
+  "budget-admitting-qa-keeps-the-security-claims-cap-and-puts-back-no-second-one.json": {
+    "dispatcher": ["dfdab7d9255b262e", "dfdab7d9255b262e"],
+    "hand": ["d9a6572e2b59e3ff", "5958d010b25e21b3"],
+    "engine": ["cac7446196c02b8c", "c774f9b41c3405ab"]
+  },
+  "budget-an-edited-build-total-on-a-closed-issue-counts-the-largest-build-cap.json": {
+    "dispatcher": ["b82c13c41a004a55", "b82c13c41a004a55"],
+    "hand": ["9b17528b8bfae1f9", "308fab22f76cea70"],
+    "engine": ["eb6749fef306a9b0", "4e2b54f5b8ca06a7"]
+  },
+  "budget-an-edited-claim-on-a-closed-issue-counts-the-largest-cap-whatever-its-stage-says.json": {
+    "dispatcher": ["29a08622be21ea11", "29a08622be21ea11"],
+    "hand": ["f02e334489030ec9", "803075acecd85353"],
+    "engine": ["d5a5f467f188bcc8", "861d7ffec5a4981b"]
+  },
+  "budget-an-edited-claim-on-an-open-issue-counts-the-largest-cap-whatever-its-stage-says.json": {
+    "dispatcher": ["3f66cb6dee884148", "3f66cb6dee884148"],
+    "hand": ["77c72d4c5eac0248", "4aaf3d8e61f78597"],
+    "engine": ["d6611cda7c1f2eb8", "57c60806c04e4da7"]
+  },
+  "budget-an-edited-claim-pointed-at-a-released-run-on-a-closed-issue-still-counts.json": {
+    "dispatcher": ["29a08622be21ea11", "29a08622be21ea11"],
+    "hand": ["f02e334489030ec9", "803075acecd85353"],
+    "engine": ["d5a5f467f188bcc8", "861d7ffec5a4981b"]
+  },
+  "budget-an-edited-lost-race-claim-on-a-closed-issue-still-counts.json": {
+    "dispatcher": ["9060c4e2a395ffdd", "9060c4e2a395ffdd"],
+    "hand": ["9c9cf0e54fcebcdc", "345ebac56df0a056"],
+    "engine": ["6aaa743563eed589", "c2ab1b07fbdda880"]
+  },
+  "budget-an-engine-with-no-stage-list-reserves-every-stage.json": {
+    "dispatcher": ["eb3b86ac2514a68d", "eb3b86ac2514a68d"],
+    "hand": ["200f9b01cf1a7e2b", "adac634f4f821f97"],
+    "engine": ["d4d6797075ea82a3", "43c6ce8dea454d6e"]
+  },
+  "budget-an-invalid-budget-in-the-config-stops-new-claims.json": {
+    "dispatcher": ["09254ce7afec2483", "09254ce7afec2483"],
+    "hand": ["25d67f4cb6c8b957", "e993152a4fccf063"],
+    "engine": ["11dccb98aeea4768", "a65c5f2180ed4339"]
+  },
+  "budget-an-override-that-is-not-a-number-stops-new-claims.json": {
+    "dispatcher": ["7eb2722a8d53b8ff", "7eb2722a8d53b8ff"],
+    "hand": ["a75928aab2ea15e0", "fc001510c1d0c77a"],
+    "engine": ["a75928aab2ea15e0", "fc001510c1d0c77a"]
+  },
+  "budget-an-unexpired-claim-on-an-issue-the-sweep-did-not-read-is-reserved.json": {
+    "dispatcher": ["b0819324c69bed55", "b0819324c69bed55"],
+    "hand": ["871d67fea51f21e5", "c18d806b8f01f1e5"],
+    "engine": ["871d67fea51f21e5", "c18d806b8f01f1e5"]
+  },
+  "budget-an-unknown-mergeability-in-checking-reserves-nothing.json": {
+    "dispatcher": ["86e87e37b7c1b755", "86e87e37b7c1b755"],
+    "hand": ["8a60b227776d7c8a", "45c58eea485c769f"],
+    "engine": ["4eb5379f89d68ef8", "8bca3a90bce55cd5"]
+  },
+  "budget-at-100-percent-no-new-claim-and-the-notice-is-posted.json": {
+    "dispatcher": ["51d0cd57b9ea0c06", "51d0cd57b9ea0c06"],
+    "hand": ["9b17528b8bfae1f9", "308fab22f76cea70"],
+    "engine": ["257894f2da775961", "f4873af33da57b4d"]
+  },
+  "budget-at-80-percent-one-notice-names-the-cap-and-its-source.json": {
+    "dispatcher": ["c9a98dfeed273526", "c9a98dfeed273526"],
+    "hand": ["e9cbc0df5729b537", "7b9864e03ab27e76"],
+    "engine": ["56f3b189f6fbbbcc", "a57e4e44b66861e6"]
+  },
+  "budget-at-midnight-yesterdays-spend-is-gone-and-the-oldest-goes-first.json": {
+    "dispatcher": ["78b793ac7d37a82a", "78b793ac7d37a82a"],
+    "hand": ["1090f68ba326427b", "51e64ab5e6256e75"],
+    "engine": ["a84601c8dd990f03", "e07a80c4d5b25b29"]
+  },
+  "budget-one-token-over-the-reservation-waits.json": {
+    "dispatcher": ["d564bb66cc7a4875", "d564bb66cc7a4875"],
+    "hand": ["7f4b844d5976f4b8", "c15aec5bbd91c94f"],
+    "engine": ["7f4b844d5976f4b8", "c15aec5bbd91c94f"]
+  },
+  "budget-running-stages-are-reserved-at-their-full-cap.json": {
+    "dispatcher": ["97111ca6cd296fa8", "97111ca6cd296fa8"],
+    "hand": ["53a50d0311e69375", "27a7fc60b18c577a"],
+    "engine": ["66d4a225be81ed6a", "2cbba53ce8037c65"]
+  },
+  "budget-the-100-percent-notice-follows-an-80-percent-one-the-same-day.json": {
+    "dispatcher": ["0fa64fa13d13fc4e", "0fa64fa13d13fc4e"],
+    "hand": ["30af27b2b68208e2", "c474e9d5497c9ead"],
+    "engine": ["cc72dd572ab27bb8", "c373dc2cb01d2d6c"]
+  },
+  "budget-the-80-percent-notice-is-not-posted-after-the-100-percent-one.json": {
+    "dispatcher": ["94e0a92bef6c638a", "94e0a92bef6c638a"],
+    "hand": ["36671a6ecdf97c73", "d36538f6028bce81"],
+    "engine": ["36671a6ecdf97c73", "d36538f6028bce81"]
+  },
+  "budget-the-80-percent-notice-is-not-posted-twice-in-a-day.json": {
+    "dispatcher": ["94e0a92bef6c638a", "94e0a92bef6c638a"],
+    "hand": ["36671a6ecdf97c73", "d36538f6028bce81"],
+    "engine": ["36671a6ecdf97c73", "d36538f6028bce81"]
+  },
+  "budget-the-kill-switch-off-posts-no-notice.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "budget-the-override-beats-the-config-and-the-notice-names-it.json": {
+    "dispatcher": ["6a474a00af8b9bc9", "6a474a00af8b9bc9"],
+    "hand": ["fe9e1a3bf0000250", "7b00b6d35fa66cef"],
+    "engine": ["fe9e1a3bf0000250", "7b00b6d35fa66cef"]
+  },
+  "budget-the-override-can-raise-the-cap.json": {
+    "dispatcher": ["97111ca6cd296fa8", "97111ca6cd296fa8"],
+    "hand": ["53a50d0311e69375", "27a7fc60b18c577a"],
+    "engine": ["66d4a225be81ed6a", "2cbba53ce8037c65"]
+  },
+  "budget-tokens-spent-that-cannot-be-read-stop-new-claims.json": {
+    "dispatcher": ["97111ca6cd296fa8", "97111ca6cd296fa8"],
+    "hand": ["53a50d0311e69375", "27a7fc60b18c577a"],
+    "engine": ["66d4a225be81ed6a", "2cbba53ce8037c65"]
+  },
+  "budget-without-a-control-issue-says-so-and-posts-nothing.json": {
+    "dispatcher": ["84116648c45be251", "84116648c45be251"],
+    "hand": ["6ddf7f48729e3077", "235219b0189e20a9"],
+    "engine": ["6ddf7f48729e3077", "235219b0189e20a9"]
+  },
+  "budget-yesterdays-notice-does-not-count-today.json": {
+    "dispatcher": ["ac96f9acddd432e7", "ac96f9acddd432e7"],
+    "hand": ["5de56c20236ae403", "a0f3b574b60e722f"],
+    "engine": ["8697acd2799cafef", "98607a3f99beab79"]
+  },
+  "building-with-a-failure-note-for-an-older-claim-keeps-waiting.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "building-with-a-failure-note-is-a-failed-attempt.json": {
+    "dispatcher": ["5f240aaadc3fba3b", "5f240aaadc3fba3b"],
+    "hand": ["0f5289d115d9b607", "6e222e4d6a3f4a88"],
+    "engine": ["e3e7a970fc3772ac", "a10d11554d083bbb"]
+  },
+  "building-with-a-failure-note-typed-by-someone-else-is-ignored.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "building-with-a-forged-claim-from-another-writer-is-left-alone.json": {
+    "dispatcher": ["81f05505c4afce3a", "81f05505c4afce3a"],
+    "hand": ["e92f6292757be261", "f6b13ce8df2f6a03"],
+    "engine": ["e92f6292757be261", "f6b13ce8df2f6a03"]
+  },
+  "building-with-a-green-pr-on-another-branch-is-not-a-verified-head.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "building-with-a-merged-or-closed-pr-is-not-a-verified-head.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "building-with-a-pending-ci-waits.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "building-with-a-pr-from-an-earlier-attempt-is-not-this-claims.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "building-with-a-questions-request-goes-to-needs-decision-and-is-not-an-attempt.json": {
+    "dispatcher": ["07b761832a32788a", "07b761832a32788a"],
+    "hand": ["d1f0a342176b89a9", "42ea27dea1a2a39a"],
+    "engine": ["5b7efa5110230487", "b51d379310e323b0"]
+  },
+  "building-with-a-questions-request-typed-by-someone-else-is-ignored.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "building-with-a-rebuild-after-a-failed-check-closes-the-earlier-pr.json": {
+    "dispatcher": ["e7e5a8412e78c912", "e7e5a8412e78c912"],
+    "hand": ["b086123dbf492b13", "c447fbe88d6c79a9"],
+    "engine": ["6f8d6a25e947af61", "0c16dba52d8d3c9d"]
+  },
+  "building-with-a-rebuild-after-a-failed-review-closes-the-earlier-pr.json": {
+    "dispatcher": ["e7e5a8412e78c912", "e7e5a8412e78c912"],
+    "hand": ["b086123dbf492b13", "c447fbe88d6c79a9"],
+    "engine": ["6f8d6a25e947af61", "0c16dba52d8d3c9d"]
+  },
+  "building-with-a-rebuild-after-red-ci-closes-the-earlier-pr.json": {
+    "dispatcher": ["e7e5a8412e78c912", "e7e5a8412e78c912"],
+    "hand": ["b086123dbf492b13", "c447fbe88d6c79a9"],
+    "engine": ["6f8d6a25e947af61", "0c16dba52d8d3c9d"]
+  },
+  "building-with-a-rebuild-whose-ci-is-pending-closes-nothing.json": {
+    "dispatcher": ["80eefa6545ad8037", "80eefa6545ad8037"],
+    "hand": ["1b33f2ea8e9fcffa", "f27a5bde58277468"],
+    "engine": ["1b33f2ea8e9fcffa", "f27a5bde58277468"]
+  },
+  "building-with-a-refusal-for-another-claim-is-ignored.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "building-with-a-refused-release-comment-from-someone-else-is-ignored.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "building-with-a-refused-release-comment-pauses-the-task-with-one-comment.json": {
+    "dispatcher": ["7d2c56548b59235e", "7d2c56548b59235e"],
+    "hand": ["7449485a54fd503d", "8cf0e742d8df3e23"],
+    "engine": ["74c236d9b1f17168", "c260e9e14187ba61"]
+  },
+  "building-with-a-release-comment-outside-the-list-is-not-a-refusal.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "building-with-a-single-attempt-closes-nothing.json": {
+    "dispatcher": ["aa7642c792e2248e", "aa7642c792e2248e"],
+    "hand": ["77dd5f4dd86a51ed", "30d4510b78066250"],
+    "engine": ["65ef621a82dd2060", "507da40dae135b88"]
+  },
+  "building-with-a-verified-rebuild-closes-a-pr-the-engine-noted-for-an-older-replacement.json": {
+    "dispatcher": ["e7e5a8412e78c912", "e7e5a8412e78c912"],
+    "hand": ["b086123dbf492b13", "c447fbe88d6c79a9"],
+    "engine": ["6f8d6a25e947af61", "0c16dba52d8d3c9d"]
+  },
+  "building-with-a-verified-rebuild-closes-only-the-factorys-own-pr.json": {
+    "dispatcher": ["f976013be4f1486a", "f976013be4f1486a"],
+    "hand": ["e76232755d864499", "072d82291492bd4a"],
+    "engine": ["4c6f375d876c3da3", "1ec4d387f24f8aac"]
+  },
+  "building-with-a-verified-rebuild-closes-the-earlier-attempts-pr.json": {
+    "dispatcher": ["e7e5a8412e78c912", "e7e5a8412e78c912"],
+    "hand": ["b086123dbf492b13", "c447fbe88d6c79a9"],
+    "engine": ["6f8d6a25e947af61", "0c16dba52d8d3c9d"]
+  },
+  "building-with-a-verified-rebuild-does-not-close-a-pr-a-person-reopened.json": {
+    "dispatcher": ["e7e5a8412e78c912", "e7e5a8412e78c912"],
+    "hand": ["b086123dbf492b13", "c447fbe88d6c79a9"],
+    "engine": ["6f8d6a25e947af61", "0c16dba52d8d3c9d"]
+  },
+  "building-with-a-verified-rebuild-from-a-fork-closes-nothing.json": {
+    "dispatcher": ["c2bab2af0999a83c", "c2bab2af0999a83c"],
+    "hand": ["3a4d649efa10a70a", "b42e3c21114c7877"],
+    "engine": ["bed3c2641b01a61d", "99f8a882b4aaf7d5"]
+  },
+  "building-with-a-verified-rebuild-ignores-a-note-typed-by-someone-else.json": {
+    "dispatcher": ["e7e5a8412e78c912", "e7e5a8412e78c912"],
+    "hand": ["b086123dbf492b13", "c447fbe88d6c79a9"],
+    "engine": ["6f8d6a25e947af61", "0c16dba52d8d3c9d"]
+  },
+  "building-with-a-wider-paths-request-goes-to-needs-decision.json": {
+    "dispatcher": ["07b761832a32788a", "07b761832a32788a"],
+    "hand": ["d1f0a342176b89a9", "42ea27dea1a2a39a"],
+    "engine": ["5b7efa5110230487", "b51d379310e323b0"]
+  },
+  "building-with-a-wider-paths-request-typed-by-someone-else-is-ignored.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "building-with-an-expired-claim-and-a-green-pr-is-still-expired.json": {
+    "dispatcher": ["7850a1239947be98", "7850a1239947be98"],
+    "hand": ["13447ce9ffda2073", "9939dff00259295b"],
+    "engine": ["0bc4a89d3469e8bb", "bd7a785f69ae7a9c"]
+  },
+  "building-with-an-expired-claim-goes-back-to-planned.json": {
+    "dispatcher": ["bdb42c908c4c5e75", "bdb42c908c4c5e75"],
+    "hand": ["8f9c8112e6e3e3f9", "40381561acf97a31"],
+    "engine": ["578bb106976ae102", "6ac32992b1fc1057"]
+  },
+  "building-with-an-open-green-pr-moves-to-reviewing.json": {
+    "dispatcher": ["aa7642c792e2248e", "aa7642c792e2248e"],
+    "hand": ["77dd5f4dd86a51ed", "30d4510b78066250"],
+    "engine": ["65ef621a82dd2060", "507da40dae135b88"]
+  },
+  "building-with-an-open-pr-and-no-ci-yet-waits.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "building-with-red-ci-already-noted-for-its-head-posts-no-second-note.json": {
+    "dispatcher": ["e9cfb9e26a1624ee", "e9cfb9e26a1624ee"],
+    "hand": ["2ee060a08ca861aa", "d494d2bc09886b4b"],
+    "engine": ["6cde974ed5753cc0", "f8726627be73b2ab"]
+  },
+  "building-with-red-ci-is-a-failed-attempt.json": {
+    "dispatcher": ["8958e0cf30aab446", "8958e0cf30aab446"],
+    "hand": ["2604abde7f276927", "aae500e99c45b3c5"],
+    "engine": ["75a44391a49e217a", "a73294a0c73d48c3"]
+  },
+  "building-with-red-ci-noted-by-someone-else-still-posts-the-engines-note.json": {
+    "dispatcher": ["8958e0cf30aab446", "8958e0cf30aab446"],
+    "hand": ["2604abde7f276927", "aae500e99c45b3c5"],
+    "engine": ["75a44391a49e217a", "a73294a0c73d48c3"]
+  },
+  "building-with-red-ci-whose-failed-checks-cannot-be-read-still-posts-the-note.json": {
+    "dispatcher": ["8958e0cf30aab446", "8958e0cf30aab446"],
+    "hand": ["2604abde7f276927", "aae500e99c45b3c5"],
+    "engine": ["75a44391a49e217a", "a73294a0c73d48c3"]
+  },
+  "building-without-a-claim-is-left-alone.json": {
+    "dispatcher": ["81f05505c4afce3a", "81f05505c4afce3a"],
+    "hand": ["e92f6292757be261", "f6b13ce8df2f6a03"],
+    "engine": ["e92f6292757be261", "f6b13ce8df2f6a03"]
+  },
+  "checking-a-failed-check-after-two-security-fixes-reaches-max-attempts.json": {
+    "dispatcher": ["d6d5aafcfe2f70f6", "d6d5aafcfe2f70f6"],
+    "hand": ["53687556d6d3a092", "37852cced5bafe53"],
+    "engine": ["53687556d6d3a092", "37852cced5bafe53"]
+  },
+  "checking-a-failed-review-on-a-security-fix-goes-back-to-building.json": {
+    "dispatcher": ["d60d477cf7442b3b", "d60d477cf7442b3b"],
+    "hand": ["c9044c616eacb615", "159b1eefe2d78daf"],
+    "engine": ["d83328598e287497", "20d8daa4d8d5ffc0"]
+  },
+  "checking-a-fixed-head-then-a-clean-head-moves-to-ready-to-merge.json": {
+    "dispatcher": ["67cc7c6b7f2964a1", "67cc7c6b7f2964a1"],
+    "hand": ["430d9c4e0dc740bf", "805b012a71559e33"],
+    "engine": ["430d9c4e0dc740bf", "805b012a71559e33"]
+  },
+  "checking-a-fixed-head-without-its-newer-head-waits.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "checking-a-push-on-top-of-a-security-fix-is-reviewed.json": {
+    "dispatcher": ["695807260b8cd096", "695807260b8cd096"],
+    "hand": ["1e5af745f9774ed6", "133aa7463310fd26"],
+    "engine": ["962651a28f2d4b65", "cb49f14789cc6ae0"]
+  },
+  "checking-a-security-fix-after-an-answered-request-counts-from-zero.json": {
+    "dispatcher": ["58c76998cb571d22", "58c76998cb571d22"],
+    "hand": ["e01f33e3d9365b2f", "77e6cf6f2620b1a8"],
+    "engine": ["f35fad1b3893ab3e", "47d07e9561bb4f69"]
+  },
+  "checking-a-security-fix-runs-every-stage-again-on-the-new-head.json": {
+    "dispatcher": ["a7c2795190251787", "a7c2795190251787"],
+    "hand": ["0ed59367d413718f", "f0fe69df7b1dd98e"],
+    "engine": ["2c9fa8dbd07bb366", "28726d7d8b018e83"]
+  },
+  "checking-a-security-suggestion-goes-to-needs-decision.json": {
+    "dispatcher": ["6353d163febfd2cb", "6353d163febfd2cb"],
+    "hand": ["48c907e8bf6906a5", "29ffa2d940697cf1"],
+    "engine": ["f6893174808f5e6d", "dc7facf5ce117f68"]
+  },
+  "checking-a-security-suggestion-note-typed-by-someone-else-is-ignored.json": {
+    "dispatcher": ["cf23bf9f05dbfebf", "cf23bf9f05dbfebf"],
+    "hand": ["b6bdc1b0297f359f", "16d7d99b59393c29"],
+    "engine": ["2b9e89d0ca6988b4", "5a6946bab5e9242b"]
+  },
+  "checking-paused-is-frozen.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "checking-repeated-security-fixes-at-max-attempts-go-to-needs-decision.json": {
+    "dispatcher": ["ed4b69a50e4cab22", "ed4b69a50e4cab22"],
+    "hand": ["30f2e140fc7d187a", "2fbd93b89760f105"],
+    "engine": ["30f2e140fc7d187a", "2fbd93b89760f105"]
+  },
+  "checking-retries-the-close-of-an-earlier-attempts-pr.json": {
+    "dispatcher": ["cc10540b647b57f9", "cc10540b647b57f9"],
+    "hand": ["5dadfac7b033d8ae", "ea260ed024e4d8ca"],
+    "engine": ["786be985f67c747a", "0a3f988257e1866c"]
+  },
+  "checking-with-a-failure-at-the-limit-goes-to-needs-decision.json": {
+    "dispatcher": ["9d6906e108d0c403", "9d6906e108d0c403"],
+    "hand": ["f7117895c3b37b77", "2f2fe2029fd80920"],
+    "engine": ["f7117895c3b37b77", "2f2fe2029fd80920"]
+  },
+  "checking-with-a-failure-note-typed-by-someone-else-is-not-the-engines.json": {
+    "dispatcher": ["ae745d68e9c6a5d8", "ae745d68e9c6a5d8"],
+    "hand": ["f6f64c63dfb70d11", "1083ce85d608d722"],
+    "engine": ["e1cea8758feaf4bb", "d74ac419a12c8ad8"]
+  },
+  "checking-with-a-first-qa-error-retries-at-no-cost.json": {
+    "dispatcher": ["bbd925aeaac729da", "bbd925aeaac729da"],
+    "hand": ["be9b9e0d22a98e18", "92b84f12ec4afaac"],
+    "engine": ["8598f6fdacaf0e43", "0150a1e737660c4e"]
+  },
+  "checking-with-a-live-qa-claim-starts-only-security.json": {
+    "dispatcher": ["939ca8d51cef9e85", "939ca8d51cef9e85"],
+    "hand": ["668f7d0ba0b8a4e6", "5aeafe869c0ecb71"],
+    "engine": ["6c6aded66980e05c", "0f5fc6b30ef0bd2d"]
+  },
+  "checking-with-a-merged-pull-request-is-left-alone.json": {
+    "dispatcher": ["77105ffbf20aa54e", "77105ffbf20aa54e"],
+    "hand": ["2202db7953205ae9", "78f50184510514d9"],
+    "engine": ["2202db7953205ae9", "78f50184510514d9"]
+  },
+  "checking-with-a-new-head-starts-both-stages-again.json": {
+    "dispatcher": ["3472bcc19d7d8b30", "3472bcc19d7d8b30"],
+    "hand": ["d8b0722b41fcd5a9", "fcaa757103ddd8cb"],
+    "engine": ["ad6cc85b5160f975", "794dcf7c395cb550"]
+  },
+  "checking-with-a-pending-qa-check-and-no-claim-starts-qa.json": {
+    "dispatcher": ["5085364ffeccf0e2", "5085364ffeccf0e2"],
+    "hand": ["950501a07622396b", "08f8c23007e04001"],
+    "engine": ["e58a56b647bc97f0", "dcfaac4b6ed998c7"]
+  },
+  "checking-with-a-pending-security-check-and-no-claim-starts-security.json": {
+    "dispatcher": ["939ca8d51cef9e85", "939ca8d51cef9e85"],
+    "hand": ["668f7d0ba0b8a4e6", "5aeafe869c0ecb71"],
+    "engine": ["6c6aded66980e05c", "0f5fc6b30ef0bd2d"]
+  },
+  "checking-with-a-qa-error-and-no-claim-starts-qa-again.json": {
+    "dispatcher": ["5085364ffeccf0e2", "5085364ffeccf0e2"],
+    "hand": ["950501a07622396b", "08f8c23007e04001"],
+    "engine": ["e58a56b647bc97f0", "dcfaac4b6ed998c7"]
+  },
+  "checking-with-a-qa-error-older-than-the-claim-is-not-its-result.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "checking-with-a-qa-failure-and-a-live-security-claim-cancels-security.json": {
+    "dispatcher": ["9ab650708e14ecc9", "9ab650708e14ecc9"],
+    "hand": ["3bf3d35879a4599d", "4820e07c30c1079e"],
+    "engine": ["252c9d60f3200f6a", "700e803ad08e76de"]
+  },
+  "checking-with-a-qa-failure-from-someone-else-is-ignored.json": {
+    "dispatcher": ["af8977654737fd99", "af8977654737fd99"],
+    "hand": ["c8d3c0caada794d9", "6de0748401df1c97"],
+    "engine": ["c8d3c0caada794d9", "6de0748401df1c97"]
+  },
+  "checking-with-a-qa-failure-goes-back-to-building.json": {
+    "dispatcher": ["992ad0c771cac4e9", "992ad0c771cac4e9"],
+    "hand": ["9dfa8b96247496cf", "c10e0f79df546208"],
+    "engine": ["ab04a3f0e699c10d", "01babbc71efd61b0"]
+  },
+  "checking-with-a-qa-pass-from-someone-else-starts-qa.json": {
+    "dispatcher": ["5085364ffeccf0e2", "5085364ffeccf0e2"],
+    "hand": ["950501a07622396b", "08f8c23007e04001"],
+    "engine": ["e58a56b647bc97f0", "dcfaac4b6ed998c7"]
+  },
+  "checking-with-a-qa-pass-on-an-older-head-starts-qa.json": {
+    "dispatcher": ["5085364ffeccf0e2", "5085364ffeccf0e2"],
+    "hand": ["950501a07622396b", "08f8c23007e04001"],
+    "engine": ["e58a56b647bc97f0", "dcfaac4b6ed998c7"]
+  },
+  "checking-with-a-second-qa-error-in-a-row-counts-one-attempt.json": {
+    "dispatcher": ["e4171ada8f92a7fe", "e4171ada8f92a7fe"],
+    "hand": ["0b83f1bbf8170890", "06e8450135df50f2"],
+    "engine": ["1fdcb0fec0067150", "2e70af18f2041c63"]
+  },
+  "checking-with-a-security-hold-and-no-qa-yet-goes-back-to-building.json": {
+    "dispatcher": ["ae745d68e9c6a5d8", "ae745d68e9c6a5d8"],
+    "hand": ["f6f64c63dfb70d11", "1083ce85d608d722"],
+    "engine": ["e1cea8758feaf4bb", "d74ac419a12c8ad8"]
+  },
+  "checking-with-a-security-hold-goes-back-to-building.json": {
+    "dispatcher": ["ae745d68e9c6a5d8", "ae745d68e9c6a5d8"],
+    "hand": ["f6f64c63dfb70d11", "1083ce85d608d722"],
+    "engine": ["e1cea8758feaf4bb", "d74ac419a12c8ad8"]
+  },
+  "checking-with-a-security-pass-carried-from-an-earlier-head-moves-on.json": {
+    "dispatcher": ["af8977654737fd99", "af8977654737fd99"],
+    "hand": ["c8d3c0caada794d9", "6de0748401df1c97"],
+    "engine": ["c8d3c0caada794d9", "6de0748401df1c97"]
+  },
+  "checking-with-a-security-pass-from-someone-else-after-the-engines-hold-is-ignored.json": {
+    "dispatcher": ["ae745d68e9c6a5d8", "ae745d68e9c6a5d8"],
+    "hand": ["f6f64c63dfb70d11", "1083ce85d608d722"],
+    "engine": ["e1cea8758feaf4bb", "d74ac419a12c8ad8"]
+  },
+  "checking-with-a-security-pass-from-someone-else-starts-security.json": {
+    "dispatcher": ["939ca8d51cef9e85", "939ca8d51cef9e85"],
+    "hand": ["668f7d0ba0b8a4e6", "5aeafe869c0ecb71"],
+    "engine": ["6c6aded66980e05c", "0f5fc6b30ef0bd2d"]
+  },
+  "checking-with-a-security-pass-that-is-not-exactly-passed-waits.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "checking-with-a-security-refusal-after-the-pause-does-nothing-more.json": {
+    "dispatcher": ["eae021fae032d2d3", "eae021fae032d2d3"],
+    "hand": ["c7df518811b6e483", "96f53c97211c5e56"],
+    "engine": ["c7df518811b6e483", "96f53c97211c5e56"]
+  },
+  "checking-with-a-security-refusal-check-pauses-the-task-with-one-comment.json": {
+    "dispatcher": ["ff099703c54f9ee6", "ff099703c54f9ee6"],
+    "hand": ["915bd82026b1c464", "1d5d3889d6b80c82"],
+    "engine": ["fd10ee09b1e2a98f", "2e2c9911db90f225"]
+  },
+  "checking-with-a-security-refusal-for-the-threat-pack-pauses-the-task-with-one-comment.json": {
+    "dispatcher": ["9eefae062ee23de1", "9eefae062ee23de1"],
+    "hand": ["f846dd7ca6504323", "7d7b2785d82f6398"],
+    "engine": ["6ab9def2c64f1f5a", "ca3eedd3fad90e38"]
+  },
+  "checking-with-a-security-refusal-from-someone-else-is-ignored.json": {
+    "dispatcher": ["5085364ffeccf0e2", "5085364ffeccf0e2"],
+    "hand": ["950501a07622396b", "08f8c23007e04001"],
+    "engine": ["e58a56b647bc97f0", "dcfaac4b6ed998c7"]
+  },
+  "checking-with-an-answered-qa-and-an-expired-security-claim-holds-the-task.json": {
+    "dispatcher": ["385086f489c22f55", "385086f489c22f55"],
+    "hand": ["79e7e48bcccb0728", "c0ffc6ac17aed980"],
+    "engine": ["8d0a284143a31906", "40a485e1457ef06d"]
+  },
+  "checking-with-an-expired-qa-claim-starts-another.json": {
+    "dispatcher": ["f71836d97fad54be", "f71836d97fad54be"],
+    "hand": ["27e16f1c5c9f2e76", "454e0e5565454619"],
+    "engine": ["82d20b531d245b9b", "f0fb1b904da8cdde"]
+  },
+  "checking-with-an-expired-security-claim-and-no-release-is-a-technical-and-a-usage-hold.json": {
+    "dispatcher": ["385086f489c22f55", "385086f489c22f55"],
+    "hand": ["79e7e48bcccb0728", "c0ffc6ac17aed980"],
+    "engine": ["8d0a284143a31906", "40a485e1457ef06d"]
+  },
+  "checking-with-both-checks-failing-names-both.json": {
+    "dispatcher": ["bdab958b33328948", "bdab958b33328948"],
+    "hand": ["0739896af2681546", "02bb36c3c4569b1a"],
+    "engine": ["2ebfe6aed10270d1", "f0ac80f71fd289af"]
+  },
+  "checking-with-both-checks-passing-releases-the-live-claims.json": {
+    "dispatcher": ["c431ae8de82cb7e2", "c431ae8de82cb7e2"],
+    "hand": ["0bb5b956d4461553", "a9b93a89468f6f79"],
+    "engine": ["2e9232343ed42ccc", "b9c6370e6e7880ca"]
+  },
+  "checking-with-checks-on-a-pull-request-of-an-earlier-attempt-is-not-this-builds.json": {
+    "dispatcher": ["685f502c7363509d", "685f502c7363509d"],
+    "hand": ["03eed1a2a37c57e2", "da95619ba2a2789d"],
+    "engine": ["03eed1a2a37c57e2", "da95619ba2a2789d"]
+  },
+  "checking-with-checks-on-an-older-head-starts-both-stages.json": {
+    "dispatcher": ["3472bcc19d7d8b30", "3472bcc19d7d8b30"],
+    "hand": ["d8b0722b41fcd5a9", "fcaa757103ddd8cb"],
+    "engine": ["ad6cc85b5160f975", "794dcf7c395cb550"]
+  },
+  "checking-with-earlier-failed-checks-counts-them-against-the-limit.json": {
+    "dispatcher": ["aea813bf4877988a", "aea813bf4877988a"],
+    "hand": ["7c14f5fbb607f6d6", "c75b65d2911c2ab1"],
+    "engine": ["7c14f5fbb607f6d6", "c75b65d2911c2ab1"]
+  },
+  "checking-with-live-qa-and-security-claims-and-no-checks-waits.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "checking-with-no-checks-starts-qa-and-security.json": {
+    "dispatcher": ["3472bcc19d7d8b30", "3472bcc19d7d8b30"],
+    "hand": ["d8b0722b41fcd5a9", "fcaa757103ddd8cb"],
+    "engine": ["ad6cc85b5160f975", "794dcf7c395cb550"]
+  },
+  "checking-with-only-qa-passing-starts-security.json": {
+    "dispatcher": ["939ca8d51cef9e85", "939ca8d51cef9e85"],
+    "hand": ["668f7d0ba0b8a4e6", "5aeafe869c0ecb71"],
+    "engine": ["6c6aded66980e05c", "0f5fc6b30ef0bd2d"]
+  },
+  "checking-with-only-security-passing-starts-qa.json": {
+    "dispatcher": ["5085364ffeccf0e2", "5085364ffeccf0e2"],
+    "hand": ["950501a07622396b", "08f8c23007e04001"],
+    "engine": ["e58a56b647bc97f0", "dcfaac4b6ed998c7"]
+  },
+  "checking-with-qa-and-security-passing-moves-to-ready-to-merge.json": {
+    "dispatcher": ["af8977654737fd99", "af8977654737fd99"],
+    "hand": ["c8d3c0caada794d9", "6de0748401df1c97"],
+    "engine": ["c8d3c0caada794d9", "6de0748401df1c97"]
+  },
+  "checking-with-qa-held-for-a-person-and-security-passing-moves-to-ready-to-merge.json": {
+    "dispatcher": ["af8977654737fd99", "af8977654737fd99"],
+    "hand": ["c8d3c0caada794d9", "6de0748401df1c97"],
+    "engine": ["c8d3c0caada794d9", "6de0748401df1c97"]
+  },
+  "checking-with-the-failure-note-already-posted-does-not-comment-twice.json": {
+    "dispatcher": ["b3d8ccb1aecd3f3b", "b3d8ccb1aecd3f3b"],
+    "hand": ["0e157bba025532fe", "a1c2f8da40772149"],
+    "engine": ["42bf8480a6de57df", "525b0f07daa8b72b"]
+  },
+  "checking-with-three-expired-qa-claims-goes-to-needs-decision.json": {
+    "dispatcher": ["91d7aca1d5b83a2f", "91d7aca1d5b83a2f"],
+    "hand": ["5c148a46c2502b9d", "dbb8f51e8d550980"],
+    "engine": ["0693c41056776737", "d184f834a71325f9"]
+  },
+  "checking-without-a-pull-request-is-left-alone.json": {
+    "dispatcher": ["77105ffbf20aa54e", "77105ffbf20aa54e"],
+    "hand": ["2202db7953205ae9", "78f50184510514d9"],
+    "engine": ["2202db7953205ae9", "78f50184510514d9"]
+  },
+  "claim-of-an-unknown-version-is-ignored.json": {
+    "dispatcher": ["df413babfd948174", "df413babfd948174"],
+    "hand": ["c1acb0022693d545", "549f838278c38337"],
+    "engine": ["c1acb0022693d545", "549f838278c38337"]
+  },
+  "claim-of-another-engine-is-ignored.json": {
+    "dispatcher": ["df413babfd948174", "df413babfd948174"],
+    "hand": ["c1acb0022693d545", "549f838278c38337"],
+    "engine": ["140c5fb5382f4127", "0e1b5c75317791cf"]
+  },
+  "claim-of-the-previous-unversioned-form-is-read.json": {
+    "dispatcher": ["f55d106796db23f8", "f55d106796db23f8"],
+    "hand": ["06fe1e3604b0c6f0", "a403e3e7f3bbbe26"],
+    "engine": ["f62abf863c8f8fc5", "229519c6e9370936"]
+  },
+  "conflict-a-new-head-that-conflicts-gets-its-own-note.json": {
+    "dispatcher": ["ffc3c1043cd74ce9", "ffc3c1043cd74ce9"],
+    "hand": ["7640e48ea973ead0", "aad03086c3dae0e9"],
+    "engine": ["db5af7de82cbd4b2", "8ca8d3937a98df7b"]
+  },
+  "conflict-a-note-typed-by-someone-else-is-not-the-engines.json": {
+    "dispatcher": ["ffc3c1043cd74ce9", "ffc3c1043cd74ce9"],
+    "hand": ["7640e48ea973ead0", "aad03086c3dae0e9"],
+    "engine": ["db5af7de82cbd4b2", "8ca8d3937a98df7b"]
+  },
+  "conflict-found-at-the-gate-is-noted-and-the-gate-holds.json": {
+    "dispatcher": ["69946e405d195322", "69946e405d195322"],
+    "hand": ["1ee0c8a9ca73f85e", "3f496a625ba41bdb"],
+    "engine": ["f1f41d97e3610b1b", "4d6ef8a381252e90"]
+  },
+  "conflict-found-in-checking-posts-the-note-and-starts-no-stage.json": {
+    "dispatcher": ["45dea299a73ee44f", "45dea299a73ee44f"],
+    "hand": ["d5022418ef3aab52", "f8e1142522635fc7"],
+    "engine": ["05a5af52fb469726", "2f3c107260c14624"]
+  },
+  "conflict-found-in-reviewing-posts-the-note-and-starts-no-review.json": {
+    "dispatcher": ["ffc3c1043cd74ce9", "ffc3c1043cd74ce9"],
+    "hand": ["7640e48ea973ead0", "aad03086c3dae0e9"],
+    "engine": ["db5af7de82cbd4b2", "8ca8d3937a98df7b"]
+  },
+  "conflict-found-while-a-review-runs-is-noted-and-the-run-is-left-alone.json": {
+    "dispatcher": ["83a642099b2879c8", "83a642099b2879c8"],
+    "hand": ["365bed94d87da23a", "cd9cd624933987c4"],
+    "engine": ["3b8182a7d728463e", "866c375b0d2a4600"]
+  },
+  "conflict-none-a-behind-branch-is-still-updated.json": {
+    "dispatcher": ["2c0490d9e1639f28", "2c0490d9e1639f28"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["c19324f313ff178e", "5ea21da8fa309a01"]
+  },
+  "conflict-note-already-posted-is-not-posted-again.json": {
+    "dispatcher": ["cdf6c7c9a6154981", "cdf6c7c9a6154981"],
+    "hand": ["a1768ac0df5ba012", "5c20bba176ecdd16"],
+    "engine": ["0277b8d19c20ae8d", "2e7feb1d8771a097"]
+  },
+  "conflict-only-the-gates-own-read-saw-is-noted.json": {
+    "dispatcher": ["69946e405d195322", "69946e405d195322"],
+    "hand": ["1ee0c8a9ca73f85e", "3f496a625ba41bdb"],
+    "engine": ["f1f41d97e3610b1b", "4d6ef8a381252e90"]
+  },
+  "conflict-unknown-mergeability-holds-qa-and-security.json": {
+    "dispatcher": ["b3cc44441fd8e581", "b3cc44441fd8e581"],
+    "hand": ["3229c4c23d3ab613", "c0c12c2f35eeb9e7"],
+    "engine": ["3229c4c23d3ab613", "c0c12c2f35eeb9e7"]
+  },
+  "conflict-unknown-mergeability-holds-the-review.json": {
+    "dispatcher": ["b3cc44441fd8e581", "b3cc44441fd8e581"],
+    "hand": ["3229c4c23d3ab613", "c0c12c2f35eeb9e7"],
+    "engine": ["3229c4c23d3ab613", "c0c12c2f35eeb9e7"]
+  },
+  "conflict-unknown-mergeability-under-a-running-review-says-nothing.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "drain-applies-no-human-move.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "drain-does-not-cancel-a-paused-task.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "drain-does-not-expire-a-claim.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "drain-holds-a-gate-decision-that-would-merge.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "drain-holds-a-gate-update-of-a-behind-branch.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "drain-leaves-a-finished-build-where-it-is.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "expired-planning-claim-is-released-and-requeued.json": {
+    "dispatcher": ["b77b2deaa0c4dd8c", "b77b2deaa0c4dd8c"],
+    "hand": ["1bd24a3cb426f826", "67b45f8fe517c9db"],
+    "engine": ["5762f52929ce2c40", "145dc8c1a243bf81"]
+  },
+  "forged-claim-from-another-writer-is-ignored.json": {
+    "dispatcher": ["df413babfd948174", "df413babfd948174"],
+    "hand": ["c1acb0022693d545", "549f838278c38337"],
+    "engine": ["c1acb0022693d545", "549f838278c38337"]
+  },
+  "gate-carries-the-Stage-checks-across-a-clean-base-only-update.json": {
+    "dispatcher": ["e88b539e5e0632af", "e88b539e5e0632af"],
+    "hand": ["9252259274dc18bb", "f2e070b6a3add9af"],
+    "engine": ["2a4297d24bc6bcfe", "63947957a787693d"]
+  },
+  "gate-does-not-carry-a-head-that-does-not-descend-from-the-old-one.json": {
+    "dispatcher": ["e88b539e5e0632af", "e88b539e5e0632af"],
+    "hand": ["9252259274dc18bb", "f2e070b6a3add9af"],
+    "engine": ["2a4297d24bc6bcfe", "63947957a787693d"]
+  },
+  "gate-does-not-carry-when-the-base-changed-the-pull-requests-files.json": {
+    "dispatcher": ["e88b539e5e0632af", "e88b539e5e0632af"],
+    "hand": ["9252259274dc18bb", "f2e070b6a3add9af"],
+    "engine": ["2a4297d24bc6bcfe", "63947957a787693d"]
+  },
+  "gate-does-not-carry-when-the-comparison-could-not-be-read.json": {
+    "dispatcher": ["e88b539e5e0632af", "e88b539e5e0632af"],
+    "hand": ["9252259274dc18bb", "f2e070b6a3add9af"],
+    "engine": ["2a4297d24bc6bcfe", "63947957a787693d"]
+  },
+  "gate-does-not-carry-when-the-old-heads-checks-were-not-all-passing.json": {
+    "dispatcher": ["e88b539e5e0632af", "e88b539e5e0632af"],
+    "hand": ["9252259274dc18bb", "f2e070b6a3add9af"],
+    "engine": ["2a4297d24bc6bcfe", "63947957a787693d"]
+  },
+  "gate-edits-its-comment-in-place-when-the-decision-changes.json": {
+    "dispatcher": ["2c0490d9e1639f28", "2c0490d9e1639f28"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["c19324f313ff178e", "5ea21da8fa309a01"]
+  },
+  "gate-leaves-an-unchanged-comment-alone.json": {
+    "dispatcher": ["2c0490d9e1639f28", "2c0490d9e1639f28"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["c19324f313ff178e", "5ea21da8fa309a01"]
+  },
+  "gate-off-comments-the-tier-and-a-person-merges.json": {
+    "dispatcher": ["2c33d24243818f43", "2c33d24243818f43"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["b7fbd6af0d732a33", "0f2fc987bae22d81"]
+  },
+  "gate-off-does-not-update-a-behind-branch.json": {
+    "dispatcher": ["2c33d24243818f43", "2c33d24243818f43"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["b7fbd6af0d732a33", "0f2fc987bae22d81"]
+  },
+  "gate-on-while-tripped-acts-as-shadow.json": {
+    "dispatcher": ["e08bcd6fae5b35eb", "e08bcd6fae5b35eb"],
+    "hand": ["d91fe19ea310c67d", "eb3ae9df9c0414e9"],
+    "engine": ["8fff50e011d4b1f9", "9f14743ef696fb0c"]
+  },
+  "gate-on-with-a-cleared-trip-and-the-bar-met-merges.json": {
+    "dispatcher": ["e08bcd6fae5b35eb", "e08bcd6fae5b35eb"],
+    "hand": ["d91fe19ea310c67d", "eb3ae9df9c0414e9"],
+    "engine": ["8fff50e011d4b1f9", "9f14743ef696fb0c"]
+  },
+  "gate-on-with-a-cleared-trip-and-the-bar-not-met-acts-as-shadow.json": {
+    "dispatcher": ["e08bcd6fae5b35eb", "e08bcd6fae5b35eb"],
+    "hand": ["d91fe19ea310c67d", "eb3ae9df9c0414e9"],
+    "engine": ["8fff50e011d4b1f9", "9f14743ef696fb0c"]
+  },
+  "gate-on-with-a-medium-task-outside-auto-tiers-is-a-tier-only-hold.json": {
+    "dispatcher": ["e08bcd6fae5b35eb", "e08bcd6fae5b35eb"],
+    "hand": ["d91fe19ea310c67d", "eb3ae9df9c0414e9"],
+    "engine": ["8fff50e011d4b1f9", "9f14743ef696fb0c"]
+  },
+  "gate-on-with-a-new-trip-writes-its-marker-on-the-control-issue.json": {
+    "dispatcher": ["e08bcd6fae5b35eb", "e08bcd6fae5b35eb"],
+    "hand": ["d91fe19ea310c67d", "eb3ae9df9c0414e9"],
+    "engine": ["8fff50e011d4b1f9", "9f14743ef696fb0c"]
+  },
+  "gate-on-with-an-unreadable-trip-acts-as-shadow.json": {
+    "dispatcher": ["e08bcd6fae5b35eb", "e08bcd6fae5b35eb"],
+    "hand": ["d91fe19ea310c67d", "eb3ae9df9c0414e9"],
+    "engine": ["8fff50e011d4b1f9", "9f14743ef696fb0c"]
+  },
+  "gate-on-with-medium-in-auto-tiers-merges-a-medium-task.json": {
+    "dispatcher": ["e08bcd6fae5b35eb", "e08bcd6fae5b35eb"],
+    "hand": ["d91fe19ea310c67d", "eb3ae9df9c0414e9"],
+    "engine": ["8fff50e011d4b1f9", "9f14743ef696fb0c"]
+  },
+  "gate-on-with-no-trip-dispatches-the-merge.json": {
+    "dispatcher": ["e08bcd6fae5b35eb", "e08bcd6fae5b35eb"],
+    "hand": ["d91fe19ea310c67d", "eb3ae9df9c0414e9"],
+    "engine": ["8fff50e011d4b1f9", "9f14743ef696fb0c"]
+  },
+  "gate-shadow-held-for-a-qa-item-left-for-a-person.json": {
+    "dispatcher": ["fde177d31fba6a52", "fde177d31fba6a52"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["a4d59c296f088d0a", "0fcc2f3843a749a3"]
+  },
+  "gate-shadow-updates-a-behind-branch.json": {
+    "dispatcher": ["2c0490d9e1639f28", "2c0490d9e1639f28"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["c19324f313ff178e", "5ea21da8fa309a01"]
+  },
+  "gate-shadow-with-a-conflicting-behind-branch-holds.json": {
+    "dispatcher": ["2c0490d9e1639f28", "2c0490d9e1639f28"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["c19324f313ff178e", "5ea21da8fa309a01"]
+  },
+  "gate-shadow-with-an-unreadable-required-check-holds.json": {
+    "dispatcher": ["2c0490d9e1639f28", "2c0490d9e1639f28"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["c19324f313ff178e", "5ea21da8fa309a01"]
+  },
+  "gate-shadow-with-every-fact-holding-would-merge.json": {
+    "dispatcher": ["2c0490d9e1639f28", "2c0490d9e1639f28"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["c19324f313ff178e", "5ea21da8fa309a01"]
+  },
+  "gate-shadow-with-only-the-tier-in-the-way-is-a-tier-only-hold.json": {
+    "dispatcher": ["2c0490d9e1639f28", "2c0490d9e1639f28"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["c19324f313ff178e", "5ea21da8fa309a01"]
+  },
+  "gate-with-a-Guarded-path-in-the-diff-is-high-and-holds.json": {
+    "dispatcher": ["973b88c52c8b6003", "973b88c52c8b6003"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["65bf29557ab36612", "dee91c12c7cf5606"]
+  },
+  "gate-with-a-closed-issue-and-no-merged-pull-request-is-left-alone.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "gate-with-a-diff-outside-the-Allowed-paths-holds.json": {
+    "dispatcher": ["29607f0428e6a01c", "29607f0428e6a01c"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["98bb3ceb12199712", "a50189dd85accdbd"]
+  },
+  "gate-with-a-failing-qa-check-goes-back-to-checking.json": {
+    "dispatcher": ["d3c20c988f73b7a8", "d3c20c988f73b7a8"],
+    "hand": ["336f580bc222950d", "85de4f247c420455"],
+    "engine": ["9c9a8a10bb6d8995", "fc8b50010951a2f7"]
+  },
+  "gate-with-a-hand-merged-pull-request-records-merged.json": {
+    "dispatcher": ["b85f264746693d72", "b85f264746693d72"],
+    "hand": ["461efc4c02d64385", "47d08baa9be05e51"],
+    "engine": ["461efc4c02d64385", "47d08baa9be05e51"]
+  },
+  "gate-with-a-moved-head-goes-back-to-checking.json": {
+    "dispatcher": ["d3c20c988f73b7a8", "d3c20c988f73b7a8"],
+    "hand": ["336f580bc222950d", "85de4f247c420455"],
+    "engine": ["9c9a8a10bb6d8995", "fc8b50010951a2f7"]
+  },
+  "gate-with-a-paused-task-is-left-alone.json": {
+    "dispatcher": ["2d8dfbad95323094", "2d8dfbad95323094"],
+    "hand": ["a6b2c1a97f7c05be", "d21298c28b55fc9a"],
+    "engine": ["a6b2c1a97f7c05be", "d21298c28b55fc9a"]
+  },
+  "gate-with-a-persons-risk-label-raises-the-tier.json": {
+    "dispatcher": ["7401297c8df4f9ee", "7401297c8df4f9ee"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["9690e5b3a89b038c", "df97011f2767d7af"]
+  },
+  "gate-with-nothing-read-holds-and-says-what.json": {
+    "dispatcher": ["0e78863b4648813c", "0e78863b4648813c"],
+    "hand": ["2e30165767a2e60f", "240500ed812207b3"],
+    "engine": ["3d4d567a9a8296ff", "e15f434e51dc52a6"]
+  },
+  "hold-a-building-task-with-red-ci-and-a-covering-note-is-held-without-a-charge.json": {
+    "dispatcher": ["0b2ece2791465735", "0b2ece2791465735"],
+    "hand": ["d99e953a330d03ca", "72688fb6688d14c3"],
+    "engine": ["cbf608c0eb195cef", "689ba457e2e15510"]
+  },
+  "hold-a-building-task-with-red-ci-and-a-recovered-incident-is-charged.json": {
+    "dispatcher": ["8958e0cf30aab446", "8958e0cf30aab446"],
+    "hand": ["2604abde7f276927", "aae500e99c45b3c5"],
+    "engine": ["75a44391a49e217a", "a73294a0c73d48c3"]
+  },
+  "hold-a-building-task-with-red-ci-and-a-scoped-note-with-unread-checks-is-charged.json": {
+    "dispatcher": ["8958e0cf30aab446", "8958e0cf30aab446"],
+    "hand": ["2604abde7f276927", "aae500e99c45b3c5"],
+    "engine": ["75a44391a49e217a", "a73294a0c73d48c3"]
+  },
+  "hold-a-building-task-with-red-ci-and-holds-off-asks-without-a-charge.json": {
+    "dispatcher": ["b156ea9af1548987", "b156ea9af1548987"],
+    "hand": ["76e506cb042b7354", "4516919ae2e6d8e0"],
+    "engine": ["0e41b34b80b85279", "785efa82d08ef69c"]
+  },
+  "hold-a-building-task-with-red-ci-the-note-does-not-cover-is-charged.json": {
+    "dispatcher": ["8958e0cf30aab446", "8958e0cf30aab446"],
+    "hand": ["2604abde7f276927", "aae500e99c45b3c5"],
+    "engine": ["75a44391a49e217a", "a73294a0c73d48c3"]
+  },
+  "hold-a-building-task-with-red-ci-the-note-names-covers-the-failed-checks.json": {
+    "dispatcher": ["8958e0cf30aab446", "8958e0cf30aab446"],
+    "hand": ["2604abde7f276927", "aae500e99c45b3c5"],
+    "engine": ["75a44391a49e217a", "a73294a0c73d48c3"]
+  },
+  "hold-a-confirmed-inherited-failure-holds-the-build-without-a-charge.json": {
+    "dispatcher": ["154e138e5ae924f1", "154e138e5ae924f1"],
+    "hand": ["c1b06c00a636d2e3", "c14dc27b13d98602"],
+    "engine": ["c1b06c00a636d2e3", "c14dc27b13d98602"]
+  },
+  "hold-a-hold-never-charges-a-failed-attempt.json": {
+    "dispatcher": ["154e138e5ae924f1", "154e138e5ae924f1"],
+    "hand": ["c1b06c00a636d2e3", "c14dc27b13d98602"],
+    "engine": ["c1b06c00a636d2e3", "c14dc27b13d98602"]
+  },
+  "hold-a-note-edited-by-someone-else-holds-nothing.json": {
+    "dispatcher": ["ce00b31a2f6a2c9b", "ce00b31a2f6a2c9b"],
+    "hand": ["777bfbfc29858e8f", "99ddb10d84d2d995"],
+    "engine": ["39a6d2ef09b20eb1", "46fe8fdfc1e623ab"]
+  },
+  "hold-a-note-typed-by-someone-else-holds-nothing.json": {
+    "dispatcher": ["ce00b31a2f6a2c9b", "ce00b31a2f6a2c9b"],
+    "hand": ["777bfbfc29858e8f", "99ddb10d84d2d995"],
+    "engine": ["39a6d2ef09b20eb1", "46fe8fdfc1e623ab"]
+  },
+  "hold-a-resolving-task-with-red-ci-and-a-covering-note-is-held-without-a-charge.json": {
+    "dispatcher": ["b07438fe05001397", "b07438fe05001397"],
+    "hand": ["27a15c409ca2a3df", "04e3a67b5b502d54"],
+    "engine": ["82cc3f6bfd7a75e6", "cbe84271465ae719"]
+  },
+  "hold-a-resolving-task-with-red-ci-and-holds-off-asks-without-a-charge.json": {
+    "dispatcher": ["26ec58a76b995395", "26ec58a76b995395"],
+    "hand": ["ed19a6b85490bb8e", "4a0d5392b5f84e25"],
+    "engine": ["65c7f3f256d61d18", "185522387bcc6ba8"]
+  },
+  "hold-a-review-responding-task-with-red-ci-and-a-covering-note-charges-and-rebuilds-nothing.json": {
+    "dispatcher": ["9b880153871c5c85", "9b880153871c5c85"],
+    "hand": ["1809e33b3e29900e", "aca227474a0fa2de"],
+    "engine": ["a79c8da3d704c493", "6c279d2d3ab84ba7"]
+  },
+  "hold-a-review-responding-task-with-red-ci-and-no-note-charges-and-rebuilds-nothing.json": {
+    "dispatcher": ["9b880153871c5c85", "9b880153871c5c85"],
+    "hand": ["1809e33b3e29900e", "aca227474a0fa2de"],
+    "engine": ["a79c8da3d704c493", "6c279d2d3ab84ba7"]
+  },
+  "hold-a-reviewing-task-with-red-ci-and-a-covering-note-charges-and-rebuilds-nothing.json": {
+    "dispatcher": ["35e0048ad462d18a", "35e0048ad462d18a"],
+    "hand": ["532823b70c391030", "266e9e6f6a99f234"],
+    "engine": ["62f9ac80ea4dc81e", "c993346562066bd0"]
+  },
+  "hold-a-reviewing-task-with-red-ci-and-no-note-charges-and-rebuilds-nothing.json": {
+    "dispatcher": ["35e0048ad462d18a", "35e0048ad462d18a"],
+    "hand": ["532823b70c391030", "266e9e6f6a99f234"],
+    "engine": ["62f9ac80ea4dc81e", "c993346562066bd0"]
+  },
+  "hold-after-recovery-the-task-builds-on-the-current-state.json": {
+    "dispatcher": ["ce00b31a2f6a2c9b", "ce00b31a2f6a2c9b"],
+    "hand": ["777bfbfc29858e8f", "99ddb10d84d2d995"],
+    "engine": ["39a6d2ef09b20eb1", "46fe8fdfc1e623ab"]
+  },
+  "hold-asked-once-keeps-waiting-without-asking-again.json": {
+    "dispatcher": ["154e138e5ae924f1", "154e138e5ae924f1"],
+    "hand": ["c1b06c00a636d2e3", "c14dc27b13d98602"],
+    "engine": ["c1b06c00a636d2e3", "c14dc27b13d98602"]
+  },
+  "hold-escalates-after-24-hours-with-a-decision-request.json": {
+    "dispatcher": ["2c44297598e0c340", "2c44297598e0c340"],
+    "hand": ["ecbf7b05c61b341f", "0186f6531fb6ba98"],
+    "engine": ["ecbf7b05c61b341f", "0186f6531fb6ba98"]
+  },
+  "hold-escalation-hours-come-from-the-config.json": {
+    "dispatcher": ["8254db97ddf19913", "8254db97ddf19913"],
+    "hand": ["943d84a3a2caf285", "e26f7f315d7ef70d"],
+    "engine": ["943d84a3a2caf285", "e26f7f315d7ef70d"]
+  },
+  "hold-five-hours-in-with-the-default-threshold-still-holds.json": {
+    "dispatcher": ["154e138e5ae924f1", "154e138e5ae924f1"],
+    "hand": ["c1b06c00a636d2e3", "c14dc27b13d98602"],
+    "engine": ["c1b06c00a636d2e3", "c14dc27b13d98602"]
+  },
+  "hold-one-recovered-incident-does-not-lift-another.json": {
+    "dispatcher": ["154e138e5ae924f1", "154e138e5ae924f1"],
+    "hand": ["c1b06c00a636d2e3", "c14dc27b13d98602"],
+    "engine": ["c1b06c00a636d2e3", "c14dc27b13d98602"]
+  },
+  "hold-with-holds-off-raises-a-decision-request-without-a-rebuild.json": {
+    "dispatcher": ["efc37f06a8043896", "efc37f06a8043896"],
+    "hand": ["8e8416d07b8293a6", "5b081d29474f18da"],
+    "engine": ["8e8416d07b8293a6", "5b081d29474f18da"]
+  },
+  "hold-without-any-note-an-unknown-impact-freezes-nothing.json": {
+    "dispatcher": ["ce00b31a2f6a2c9b", "ce00b31a2f6a2c9b"],
+    "hand": ["777bfbfc29858e8f", "99ddb10d84d2d995"],
+    "engine": ["39a6d2ef09b20eb1", "46fe8fdfc1e623ab"]
+  },
+  "issue-without-a-factory-state-is-ignored.json": {
+    "dispatcher": ["37e3e564fbb8fbd7", "37e3e564fbb8fbd7"],
+    "hand": ["09fa08133d53324d", "12c6bf63a8e3bb19"],
+    "engine": ["09fa08133d53324d", "12c6bf63a8e3bb19"]
+  },
+  "kill-switch-empty-is-off.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "kill-switch-padded-true-is-off.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "kill-switch-unset-claims-nothing.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "kill-switch-uppercase-true-is-off.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "label-a-backwards-move-under-a-live-claim-is-reverted.json": {
+    "dispatcher": ["233d7439bf2ab84e", "233d7439bf2ab84e"],
+    "hand": ["42b532d2d71b7d45", "1c8eddb57b1297ed"],
+    "engine": ["42b532d2d71b7d45", "1c8eddb57b1297ed"]
+  },
+  "label-a-claim-edited-by-someone-else-is-void-and-expired.json": {
+    "dispatcher": ["2fbf8aed67473834", "2fbf8aed67473834"],
+    "hand": ["e8bcb8c5d25997b3", "d9caffb830a025bb"],
+    "engine": ["4cc3ef91a7da65e1", "feb45bc3f5e57458"]
+  },
+  "label-a-claim-edited-by-the-engine-is-not-void.json": {
+    "dispatcher": ["20dd0e920867ccc1", "20dd0e920867ccc1"],
+    "hand": ["c1ad5e13453ee63d", "dea4d2e180c7ede3"],
+    "engine": ["c1ad5e13453ee63d", "dea4d2e180c7ede3"]
+  },
+  "label-a-decision-request-edited-by-someone-else-still-shows-the-engine-asked.json": {
+    "dispatcher": ["20dd0e920867ccc1", "20dd0e920867ccc1"],
+    "hand": ["c1ad5e13453ee63d", "dea4d2e180c7ede3"],
+    "engine": ["c1ad5e13453ee63d", "dea4d2e180c7ede3"]
+  },
+  "label-a-forward-jump-by-a-write-user-is-reverted.json": {
+    "dispatcher": ["2a2151d03a89c0df", "2a2151d03a89c0df"],
+    "hand": ["2cb654a063d48dee", "e1b4e00acd70ded8"],
+    "engine": ["2cb654a063d48dee", "e1b4e00acd70ded8"]
+  },
+  "label-a-hand-move-to-review-responding-is-reverted.json": {
+    "dispatcher": ["bd43b8c1d378a2e5", "bd43b8c1d378a2e5"],
+    "hand": ["79627834741cbcc9", "0d941051b3ad7b9d"],
+    "engine": ["79627834741cbcc9", "0d941051b3ad7b9d"]
+  },
+  "label-a-jump-to-reviewing-with-no-verified-head-is-reverted.json": {
+    "dispatcher": ["5fad099af42155c9", "5fad099af42155c9"],
+    "hand": ["f9c3287d0b170307", "e5a49ca3265657da"],
+    "engine": ["f9c3287d0b170307", "e5a49ca3265657da"]
+  },
+  "label-a-jump-with-no-evidence-by-a-triage-user-comes-off.json": {
+    "dispatcher": ["d4389ae66e1cc121", "d4389ae66e1cc121"],
+    "hand": ["26f36233ee5741a4", "22178d52e0bedfb2"],
+    "engine": ["26f36233ee5741a4", "22178d52e0bedfb2"]
+  },
+  "label-a-label-with-no-timeline-event-is-left-alone.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "label-a-plan-header-edited-by-someone-else-is-a-failed-attempt.json": {
+    "dispatcher": ["fc7f75a57981bccf", "fc7f75a57981bccf"],
+    "hand": ["e5460d5afd34636d", "0c71552f5da04513"],
+    "engine": ["3df10dc03bd95ec1", "c1817aedfb008909"]
+  },
+  "label-a-refused-trigger-label-says-so-once.json": {
+    "dispatcher": ["063db1a9c88630c6", "063db1a9c88630c6"],
+    "hand": ["29b71a6cc00a9350", "7a3c1911e5abf662"],
+    "engine": ["66bb1063d5d57dca", "a1254722655cb4c8"]
+  },
+  "label-a-retried-revert-does-not-count-twice.json": {
+    "dispatcher": ["f59d3dbfe2339526", "f59d3dbfe2339526"],
+    "hand": ["6eceb7a29370da5c", "6fef65de149099ce"],
+    "engine": ["6eceb7a29370da5c", "6fef65de149099ce"]
+  },
+  "label-a-revert-comment-typed-by-someone-else-is-not-the-engines.json": {
+    "dispatcher": ["236aaec41cc60c33", "236aaec41cc60c33"],
+    "hand": ["a41edaccd752c0e3", "a7f368c8d6975c6e"],
+    "engine": ["a41edaccd752c0e3", "a7f368c8d6975c6e"]
+  },
+  "label-a-second-revert-edits-the-comment-with-a-count-and-the-latest-actor.json": {
+    "dispatcher": ["ed2ec6f6c7570127", "ed2ec6f6c7570127"],
+    "hand": ["9167df0d02291c40", "f02469eadf431549"],
+    "engine": ["0cdedcd6653b12cd", "b7dd4f16aca0e41c"]
+  },
+  "label-a-sub-issue-queued-by-a-triage-user-is-reverted-whatever-the-list-says.json": {
+    "dispatcher": ["d3013e88c7a19401", "d3013e88c7a19401"],
+    "hand": ["dd5aa8f02f03b687", "ab22daae79d40b8b"],
+    "engine": ["dd5aa8f02f03b687", "ab22daae79d40b8b"]
+  },
+  "label-a-trigger-label-beside-a-factory-label-with-a-timeline-is-refused-too.json": {
+    "dispatcher": ["31a25392d1041f52", "31a25392d1041f52"],
+    "hand": ["87253fcb0004bb34", "bb2529fff873c185"],
+    "engine": ["8c3d35631ecab74f", "1ad32c01c1fe9227"]
+  },
+  "label-an-agent-trigger-label-on-a-factory-issue-is-consumed-and-refused.json": {
+    "dispatcher": ["a1386e75480dc51c", "a1386e75480dc51c"],
+    "hand": ["bf097ccc177f56ae", "145e075c1ddbfe4d"],
+    "engine": ["69cd7fab3a4a7337", "97755544d05fb04d"]
+  },
+  "label-an-engine-added-paused-on-a-hold-record-of-another-author-is-reverted.json": {
+    "dispatcher": ["b76cdff48e92fd87", "b76cdff48e92fd87"],
+    "hand": ["7b8df4012937be20", "631ee13c4d7780a1"],
+    "engine": ["7b8df4012937be20", "631ee13c4d7780a1"]
+  },
+  "label-an-engine-added-paused-with-no-hold-record-is-reverted.json": {
+    "dispatcher": ["b76cdff48e92fd87", "b76cdff48e92fd87"],
+    "hand": ["7b8df4012937be20", "631ee13c4d7780a1"],
+    "engine": ["7b8df4012937be20", "631ee13c4d7780a1"]
+  },
+  "label-an-engine-queued-sub-issue-no-spec-entry-names-is-reverted.json": {
+    "dispatcher": ["caac518942e9c905", "caac518942e9c905"],
+    "hand": ["e5d5d6f19a057c75", "7844cfd98771a894"],
+    "engine": ["e5d5d6f19a057c75", "7844cfd98771a894"]
+  },
+  "label-an-unreadable-permission-leaves-the-labels-alone.json": {
+    "dispatcher": ["2a2151d03a89c0df", "2a2151d03a89c0df"],
+    "hand": ["2cb654a063d48dee", "e1b4e00acd70ded8"],
+    "engine": ["2cb654a063d48dee", "e1b4e00acd70ded8"]
+  },
+  "label-answer-by-a-triage-user-is-reverted.json": {
+    "dispatcher": ["cab4a1d2b5a461e9", "cab4a1d2b5a461e9"],
+    "hand": ["8252d3c0e7c1b64a", "fe1c14e6be7ce7c2"],
+    "engine": ["8252d3c0e7c1b64a", "fe1c14e6be7ce7c2"]
+  },
+  "label-answer-needs-decision-to-queued-by-a-write-user.json": {
+    "dispatcher": ["88781cfa4c16ade4", "88781cfa4c16ade4"],
+    "hand": ["918c0a34907442a6", "f999a89ac7f9e4bf"],
+    "engine": ["75962e405e1c606a", "c632e6b21f67c94d"]
+  },
+  "label-engine-pause-after-a-refused-build-release-comment-stands.json": {
+    "dispatcher": ["20dd0e920867ccc1", "20dd0e920867ccc1"],
+    "hand": ["c1ad5e13453ee63d", "dea4d2e180c7ede3"],
+    "engine": ["c1ad5e13453ee63d", "dea4d2e180c7ede3"]
+  },
+  "label-engine-pause-after-a-refused-ci-repair-release-comment-stands.json": {
+    "dispatcher": ["20dd0e920867ccc1", "20dd0e920867ccc1"],
+    "hand": ["c1ad5e13453ee63d", "dea4d2e180c7ede3"],
+    "engine": ["c1ad5e13453ee63d", "dea4d2e180c7ede3"]
+  },
+  "label-engine-pause-after-a-refused-plan-release-comment-stands.json": {
+    "dispatcher": ["20dd0e920867ccc1", "20dd0e920867ccc1"],
+    "hand": ["c1ad5e13453ee63d", "dea4d2e180c7ede3"],
+    "engine": ["c1ad5e13453ee63d", "dea4d2e180c7ede3"]
+  },
+  "label-engine-pause-after-a-resumed-ci-repair-refusal-is-reverted.json": {
+    "dispatcher": ["7edd9eb77cceeb1a", "7edd9eb77cceeb1a"],
+    "hand": ["977dc746ae5b112a", "5ead58d6f05bbb79"],
+    "engine": ["977dc746ae5b112a", "5ead58d6f05bbb79"]
+  },
+  "label-engine-pause-without-a-refused-build-release-comment-is-reverted.json": {
+    "dispatcher": ["7edd9eb77cceeb1a", "7edd9eb77cceeb1a"],
+    "hand": ["977dc746ae5b112a", "5ead58d6f05bbb79"],
+    "engine": ["977dc746ae5b112a", "5ead58d6f05bbb79"]
+  },
+  "label-engine-pause-without-a-refused-ci-repair-release-comment-is-reverted.json": {
+    "dispatcher": ["7edd9eb77cceeb1a", "7edd9eb77cceeb1a"],
+    "hand": ["977dc746ae5b112a", "5ead58d6f05bbb79"],
+    "engine": ["977dc746ae5b112a", "5ead58d6f05bbb79"]
+  },
+  "label-engine-pause-without-a-refused-plan-release-comment-is-reverted.json": {
+    "dispatcher": ["7edd9eb77cceeb1a", "7edd9eb77cceeb1a"],
+    "hand": ["977dc746ae5b112a", "5ead58d6f05bbb79"],
+    "engine": ["977dc746ae5b112a", "5ead58d6f05bbb79"]
+  },
+  "label-enter-by-a-triage-user-is-reverted.json": {
+    "dispatcher": ["4d6aaa56b27aca9b", "4d6aaa56b27aca9b"],
+    "hand": ["71937ab622695c77", "6b24a5aa447eca02"],
+    "engine": ["71937ab622695c77", "6b24a5aa447eca02"]
+  },
+  "label-enter-by-a-write-user-is-a-human-move.json": {
+    "dispatcher": ["120fa332e63aa305", "120fa332e63aa305"],
+    "hand": ["92c3b3c73a9bd90c", "7baa117141ff9a5f"],
+    "engine": ["4ea37852ea0925c3", "ed2ee87056279a44"]
+  },
+  "label-needs-decision-by-a-triage-user-is-reverted-to-the-evidence.json": {
+    "dispatcher": ["7c20c97d54e31970", "7c20c97d54e31970"],
+    "hand": ["c021b789258906c0", "63d9f11e95e9ff6f"],
+    "engine": ["c021b789258906c0", "63d9f11e95e9ff6f"]
+  },
+  "label-needs-decision-by-a-write-user-releases-the-claim.json": {
+    "dispatcher": ["66ca9998a854d6c9", "66ca9998a854d6c9"],
+    "hand": ["7019567882219446", "08b2a7bdc45f8f41"],
+    "engine": ["fd4a6b9a4da12759", "2cf57e3b3e4b0d88"]
+  },
+  "label-needs-decision-set-by-the-dispatcher-with-its-request-stands.json": {
+    "dispatcher": ["20dd0e920867ccc1", "20dd0e920867ccc1"],
+    "hand": ["c1ad5e13453ee63d", "dea4d2e180c7ede3"],
+    "engine": ["c1ad5e13453ee63d", "dea4d2e180c7ede3"]
+  },
+  "label-pause-by-a-triage-user-is-reverted.json": {
+    "dispatcher": ["d434092e3a4fde8a", "d434092e3a4fde8a"],
+    "hand": ["83b35e06304b41b6", "ba453263097069f5"],
+    "engine": ["83b35e06304b41b6", "ba453263097069f5"]
+  },
+  "label-pause-by-a-triage-user-on-a-refusal-check-is-reverted.json": {
+    "dispatcher": ["1b105463490e72cc", "1b105463490e72cc"],
+    "hand": ["08db945b76a282f8", "6f2ec7f952007d1b"],
+    "engine": ["08db945b76a282f8", "6f2ec7f952007d1b"]
+  },
+  "label-pause-by-a-write-user-freezes-the-task.json": {
+    "dispatcher": ["76ebe17fb964b0ae", "76ebe17fb964b0ae"],
+    "hand": ["3e2949969771e7f8", "9aeb939e4b9bab7f"],
+    "engine": ["3e2949969771e7f8", "9aeb939e4b9bab7f"]
+  },
+  "label-pause-by-the-engine-on-a-refusal-check-from-someone-else-is-reverted.json": {
+    "dispatcher": ["512b1e2ac2cfe8e0", "512b1e2ac2cfe8e0"],
+    "hand": ["d9289ec834fba9fe", "5641a96538e56106"],
+    "engine": ["d9289ec834fba9fe", "5641a96538e56106"]
+  },
+  "label-pause-by-the-engine-on-a-refusal-check-of-an-earlier-head-is-reverted.json": {
+    "dispatcher": ["bbf3f1d0e6e06a44", "bbf3f1d0e6e06a44"],
+    "hand": ["16bec23c6dba1c7f", "39a19d3c48cb26ad"],
+    "engine": ["16bec23c6dba1c7f", "39a19d3c48cb26ad"]
+  },
+  "label-pause-by-the-engine-without-a-refusal-check-is-reverted.json": {
+    "dispatcher": ["512b1e2ac2cfe8e0", "512b1e2ac2cfe8e0"],
+    "hand": ["d9289ec834fba9fe", "5641a96538e56106"],
+    "engine": ["d9289ec834fba9fe", "5641a96538e56106"]
+  },
+  "label-pause-reverted-once-is-not-reverted-again-by-its-own-reversal.json": {
+    "dispatcher": ["b4d6c7c1b5c10d3c", "b4d6c7c1b5c10d3c"],
+    "hand": ["864c05648d7170c2", "b85b17d891683259"],
+    "engine": ["c5f6109fb9d7251d", "e585aac94ea41599"]
+  },
+  "label-restart-already-marked-is-not-marked-twice.json": {
+    "dispatcher": ["76aa43f07f178804", "76aa43f07f178804"],
+    "hand": ["d9ecffa67ab49e3c", "4543b5154fef8242"],
+    "engine": ["888040954ca39b62", "89c08e6e05e8ae8c"]
+  },
+  "label-restart-from-building-by-a-triage-user-is-reverted.json": {
+    "dispatcher": ["740dd95196e5b945", "740dd95196e5b945"],
+    "hand": ["716022ac4921c1e8", "3a92e8265d2d7b12"],
+    "engine": ["716022ac4921c1e8", "3a92e8265d2d7b12"]
+  },
+  "label-restart-from-building-by-a-write-user-resets-the-attempts.json": {
+    "dispatcher": ["357de3c7c85352d2", "357de3c7c85352d2"],
+    "hand": ["0833f10c1695c1d6", "306e46c5e63f2a8e"],
+    "engine": ["2546e1e1fcb31b44", "acaf18f7f4d29bdc"]
+  },
+  "label-restart-from-merged-is-not-a-move.json": {
+    "dispatcher": ["ea4d350b36508bc0", "ea4d350b36508bc0"],
+    "hand": ["87f96ca1286ae40d", "e788796be65d1742"],
+    "engine": ["87f96ca1286ae40d", "e788796be65d1742"]
+  },
+  "label-spec-by-a-triage-user-is-taken-off.json": {
+    "dispatcher": ["61507680c8d2e7ab", "61507680c8d2e7ab"],
+    "hand": ["79276bee17002004", "9a2f9abaaae61d65"],
+    "engine": ["79276bee17002004", "9a2f9abaaae61d65"]
+  },
+  "label-spec-removed-from-a-task-by-a-triage-user-is-put-back.json": {
+    "dispatcher": ["938758b986e55a3e", "938758b986e55a3e"],
+    "hand": ["6e0daf5d27566e08", "6acc027f9e099f7f"],
+    "engine": ["6e0daf5d27566e08", "6acc027f9e099f7f"]
+  },
+  "label-the-dispatchers-own-forward-move-is-supported-by-its-evidence.json": {
+    "dispatcher": ["e7b58a42eedc8726", "e7b58a42eedc8726"],
+    "hand": ["dd7c0b33701907d3", "846088ab3b46f666"],
+    "engine": ["24bb9fd573adb16f", "0aa3f2efa0f9ad85"]
+  },
+  "label-the-engines-move-to-review-responding-is-supported-by-its-claim.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "label-two-labels-a-sweep-that-stopped-between-the-add-and-the-remove-heals.json": {
+    "dispatcher": ["4097daa833795b9f", "4097daa833795b9f"],
+    "hand": ["ed7e32ffc48c3125", "a10fe52a5457d15a"],
+    "engine": ["ed7e32ffc48c3125", "a10fe52a5457d15a"]
+  },
+  "label-two-labels-an-allowed-human-move-wins.json": {
+    "dispatcher": ["84c098814134bc3c", "84c098814134bc3c"],
+    "hand": ["eb7893cab5fc1243", "3babd12933878c68"],
+    "engine": ["eb7893cab5fc1243", "3babd12933878c68"]
+  },
+  "label-two-labels-the-evidence-backed-one-stays.json": {
+    "dispatcher": ["bc1c9ace786ef099", "bc1c9ace786ef099"],
+    "hand": ["a5abd9c1bae71a5b", "f21ef7438df0004e"],
+    "engine": ["a5abd9c1bae71a5b", "f21ef7438df0004e"]
+  },
+  "label-unpause-by-a-triage-user-puts-the-pause-back.json": {
+    "dispatcher": ["6e957fda0e1bf7ed", "6e957fda0e1bf7ed"],
+    "hand": ["f942a2db68d642bb", "34f1ffc0967e6662"],
+    "engine": ["f942a2db68d642bb", "34f1ffc0967e6662"]
+  },
+  "label-unpause-by-a-write-user-releases-the-task.json": {
+    "dispatcher": ["3e9c8b59609801d8", "3e9c8b59609801d8"],
+    "hand": ["f04340e29831ab50", "c78bf8398ec6da26"],
+    "engine": ["ea6b7449ffa629b5", "5d43959b0d392167"]
+  },
+  "label-withdraw-then-enter-releases-the-claim-the-withdraw-left.json": {
+    "dispatcher": ["ef00adf58b8d7fe7", "ef00adf58b8d7fe7"],
+    "hand": ["9a3907d642b71646", "0b26c292804930ac"],
+    "engine": ["6fac8a0dbf5fd2c7", "459978ece5efb611"]
+  },
+  "max-running-claims-oldest-first.json": {
+    "dispatcher": ["52bb8b65208182e9", "52bb8b65208182e9"],
+    "hand": ["0606618b4c5812e6", "fa4137e08a9d0bce"],
+    "engine": ["1558f6c0225e3ad1", "9450ca696047460d"]
+  },
+  "needs-decision-a-stop-after-the-approval-waits.json": {
+    "dispatcher": ["dc4ec0ff67bfe7da", "dc4ec0ff67bfe7da"],
+    "hand": ["6e322b394c63fda8", "8ebe25f777e0fb32"],
+    "engine": ["6e322b394c63fda8", "8ebe25f777e0fb32"]
+  },
+  "needs-decision-an-approval-after-a-stop-resumes.json": {
+    "dispatcher": ["efc90a240877c46b", "efc90a240877c46b"],
+    "hand": ["db1dd7f19ce17946", "f45917763742c3d5"],
+    "engine": ["db1dd7f19ce17946", "f45917763742c3d5"]
+  },
+  "needs-decision-approve-command-for-another-plan-waits.json": {
+    "dispatcher": ["dc4ec0ff67bfe7da", "dc4ec0ff67bfe7da"],
+    "hand": ["6e322b394c63fda8", "8ebe25f777e0fb32"],
+    "engine": ["6e322b394c63fda8", "8ebe25f777e0fb32"]
+  },
+  "needs-decision-approve-command-from-a-reader-waits.json": {
+    "dispatcher": ["359c90fd4d61d57f", "359c90fd4d61d57f"],
+    "hand": ["1cf8e99243a4e86a", "605faf23f8f5a338"],
+    "engine": ["1cf8e99243a4e86a", "605faf23f8f5a338"]
+  },
+  "needs-decision-approve-command-goes-straight-to-planned.json": {
+    "dispatcher": ["efc90a240877c46b", "efc90a240877c46b"],
+    "hand": ["db1dd7f19ce17946", "f45917763742c3d5"],
+    "engine": ["db1dd7f19ce17946", "f45917763742c3d5"]
+  },
+  "needs-decision-approve-command-on-a-paused-task-waits.json": {
+    "dispatcher": ["dc4ec0ff67bfe7da", "dc4ec0ff67bfe7da"],
+    "hand": ["6e322b394c63fda8", "8ebe25f777e0fb32"],
+    "engine": ["6e322b394c63fda8", "8ebe25f777e0fb32"]
+  },
+  "needs-decision-approve-command-unreadable-writers-waits.json": {
+    "dispatcher": ["dc4ec0ff67bfe7da", "dc4ec0ff67bfe7da"],
+    "hand": ["6e322b394c63fda8", "8ebe25f777e0fb32"],
+    "engine": ["6e322b394c63fda8", "8ebe25f777e0fb32"]
+  },
+  "needs-decision-approve-command-with-a-spent-budget-only-moves-to-planned.json": {
+    "dispatcher": ["80317fbc0f559569", "80317fbc0f559569"],
+    "hand": ["623f3e99ba07cd6f", "4009e72902f1b536"],
+    "engine": ["623f3e99ba07cd6f", "4009e72902f1b536"]
+  },
+  "needs-decision-approve-command-without-triage-waits.json": {
+    "dispatcher": ["dc4ec0ff67bfe7da", "dc4ec0ff67bfe7da"],
+    "hand": ["6e322b394c63fda8", "8ebe25f777e0fb32"],
+    "engine": ["6e322b394c63fda8", "8ebe25f777e0fb32"]
+  },
+  "needs-decision-reject-command-waits-for-the-requeue.json": {
+    "dispatcher": ["dc4ec0ff67bfe7da", "dc4ec0ff67bfe7da"],
+    "hand": ["6e322b394c63fda8", "8ebe25f777e0fb32"],
+    "engine": ["6e322b394c63fda8", "8ebe25f777e0fb32"]
+  },
+  "needs-decision-with-the-answer-alone-is-left-alone.json": {
+    "dispatcher": ["dc4ec0ff67bfe7da", "dc4ec0ff67bfe7da"],
+    "hand": ["6e322b394c63fda8", "8ebe25f777e0fb32"],
+    "engine": ["6e322b394c63fda8", "8ebe25f777e0fb32"]
+  },
+  "not-ready-comment-is-not-repeated.json": {
+    "dispatcher": ["5847d1eaf80dd6eb", "5847d1eaf80dd6eb"],
+    "hand": ["cca09642e4eb944f", "dc16728438dd92e2"],
+    "engine": ["cca09642e4eb944f", "dc16728438dd92e2"]
+  },
+  "not-ready-note-typed-by-someone-else-is-not-the-engines.json": {
+    "dispatcher": ["d0299bb87d43c152", "d0299bb87d43c152"],
+    "hand": ["ce7f4165599b92c8", "58805d4af37594cf"],
+    "engine": ["ce7f4165599b92c8", "58805d4af37594cf"]
+  },
+  "not-ready-with-a-live-claim-releases-it.json": {
+    "dispatcher": ["80ae751cce17fa41", "80ae751cce17fa41"],
+    "hand": ["08afe80432af002d", "55fe2bd770d1f6a5"],
+    "engine": ["87dc103710fa69a7", "2bca1028feab038e"]
+  },
+  "overlap-a-live-task-whose-plan-cannot-be-read-blocks.json": {
+    "dispatcher": ["e2837415b6989d6f", "e2837415b6989d6f"],
+    "hand": ["55a131c5e9ea5985", "3bfa9ed46da142e4"],
+    "engine": ["55a131c5e9ea5985", "3bfa9ed46da142e4"]
+  },
+  "overlap-a-merged-task-no-longer-blocks.json": {
+    "dispatcher": ["255bd59a603b9af7", "255bd59a603b9af7"],
+    "hand": ["d64cb9def0016450", "b09d5ee58e07ffbf"],
+    "engine": ["5161e1924796d010", "b0765ab410a30fc9"]
+  },
+  "overlap-a-planned-task-is-not-blocked-by-a-task-in-another-state.json": {
+    "dispatcher": ["255bd59a603b9af7", "255bd59a603b9af7"],
+    "hand": ["d64cb9def0016450", "b09d5ee58e07ffbf"],
+    "engine": ["5161e1924796d010", "b0765ab410a30fc9"]
+  },
+  "overlap-a-planned-task-waits-while-a-task-in-building-overlaps.json": {
+    "dispatcher": ["49ff2a6efaede442", "49ff2a6efaede442"],
+    "hand": ["a5a14365eba0d1e0", "803a63812fa48e7e"],
+    "engine": ["a5a14365eba0d1e0", "803a63812fa48e7e"]
+  },
+  "overlap-a-planned-task-waits-while-a-task-in-checking-overlaps.json": {
+    "dispatcher": ["fd1e918fc3751bf0", "fd1e918fc3751bf0"],
+    "hand": ["3d32401ded747030", "0df9c2ea1c2dc201"],
+    "engine": ["3d32401ded747030", "0df9c2ea1c2dc201"]
+  },
+  "overlap-a-planned-task-waits-while-a-task-in-ready-to-merge-overlaps.json": {
+    "dispatcher": ["f21709014160a08f", "f21709014160a08f"],
+    "hand": ["2e6f66f62bccd105", "98f0b1713c0e38ed"],
+    "engine": ["2e6f66f62bccd105", "98f0b1713c0e38ed"]
+  },
+  "overlap-a-planned-task-waits-while-a-task-in-reviewing-overlaps.json": {
+    "dispatcher": ["af6ca2ade4780a5f", "af6ca2ade4780a5f"],
+    "hand": ["c1881e740361afc0", "4d8b602a9f97bc23"],
+    "engine": ["c1881e740361afc0", "4d8b602a9f97bc23"]
+  },
+  "overlap-a-planned-task-with-disjoint-paths-is-built.json": {
+    "dispatcher": ["255bd59a603b9af7", "255bd59a603b9af7"],
+    "hand": ["d64cb9def0016450", "b09d5ee58e07ffbf"],
+    "engine": ["5161e1924796d010", "b0765ab410a30fc9"]
+  },
+  "overlap-two-planned-tasks-that-overlap-build-one-at-a-time.json": {
+    "dispatcher": ["e9bb4713aa32d49b", "e9bb4713aa32d49b"],
+    "hand": ["65f922fefe00fe1b", "bbe4e3e7ab1d12bb"],
+    "engine": ["03b04860a0d890f1", "ade9b39f62bd82fc"]
+  },
+  "overlap-two-planned-tasks-with-disjoint-paths-build-together.json": {
+    "dispatcher": ["1dbd641d095e1fe1", "1dbd641d095e1fe1"],
+    "hand": ["83c5987fdfac242b", "b1d170524cd0c3e3"],
+    "engine": ["4440f89b09e119ba", "4b9767e85a682a98"]
+  },
+  "paused-by-a-write-user-with-a-timeline-cancels-the-run.json": {
+    "dispatcher": ["0d325ee05dd33b07", "0d325ee05dd33b07"],
+    "hand": ["3a527a055e9c44be", "40e479c398d700f8"],
+    "engine": ["e9683291235231be", "67f46a45c4017270"]
+  },
+  "paused-cancel-of-a-claim-past-its-expiry-is-released-paused-not-expired.json": {
+    "dispatcher": ["3f755a7233231ae5", "3f755a7233231ae5"],
+    "hand": ["00530cd68629d4bc", "aa3b41ea940a1279"],
+    "engine": ["14326209ab13e811", "eb82c1b871e91fc2"]
+  },
+  "paused-cancels-a-review-claim-and-the-task-stays-in-reviewing.json": {
+    "dispatcher": ["81fa2387fdddcc70", "81fa2387fdddcc70"],
+    "hand": ["7c95609c5c30cb6b", "faaa6a744f4c8e1f"],
+    "engine": ["5d9afe1c56f7ef3f", "6d876b9f0f55fc24"]
+  },
+  "paused-cancels-a-running-build-by-its-nonce-and-releases-it-paused.json": {
+    "dispatcher": ["ff563fa5468e99ab", "ff563fa5468e99ab"],
+    "hand": ["d319f3da7bdfaf5f", "5717342cd4273c97"],
+    "engine": ["c64f23cdb63f17fe", "c4a980a29d796462"]
+  },
+  "paused-cancels-a-running-plan-by-its-nonce-and-releases-it-paused.json": {
+    "dispatcher": ["d6f4c3f1007f2bc0", "d6f4c3f1007f2bc0"],
+    "hand": ["fe6a9e7d9681f857", "2daf27c3828e6b42"],
+    "engine": ["9bf089f8a6bacddb", "29acf23d8d5aadb9"]
+  },
+  "paused-issue-is-skipped.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "paused-task-holds-no-max-running-slot.json": {
+    "dispatcher": ["66150e7193d6bf6b", "66150e7193d6bf6b"],
+    "hand": ["61666ce1256e2270", "0aca450d37ed5cf0"],
+    "engine": ["a8cdc833a0981dfe", "440c8d1f359686aa"]
+  },
+  "paused-with-a-claim-edited-by-someone-else-is-rewritten-paused.json": {
+    "dispatcher": ["528a6994c140daa7", "528a6994c140daa7"],
+    "hand": ["3d2139bfcfdda1be", "31e1b199e3402a49"],
+    "engine": ["02cdad1dec111ea5", "8d0ca524750d398d"]
+  },
+  "paused-with-the-claim-already-released-does-nothing-more.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "planned-after-a-failed-build-claims-attempt-two.json": {
+    "dispatcher": ["d31ffb5200fe9808", "d31ffb5200fe9808"],
+    "hand": ["55473a4ded30ada7", "93bcba617aaa5a8f"],
+    "engine": ["5920411fe3661a74", "2efb2e3389bb8354"]
+  },
+  "planned-after-a-failed-review-and-a-failed-build-claims-attempt-three.json": {
+    "dispatcher": ["6b5843d3f7fba8f5", "6b5843d3f7fba8f5"],
+    "hand": ["fcc7074be6a9a1a8", "b54714c349cec43a"],
+    "engine": ["78dc449ef98614ef", "30943227c63af7a4"]
+  },
+  "planned-after-an-answered-attempts-request-counts-only-the-new-round.json": {
+    "dispatcher": ["afccb1e9ddbdfc85", "afccb1e9ddbdfc85"],
+    "hand": ["758ecebac95dfe3d", "1d24b79edfa4fda9"],
+    "engine": ["c1b6c369e59c23b5", "7b18112d2a7e3850"]
+  },
+  "planned-after-three-failed-builds-goes-to-needs-decision.json": {
+    "dispatcher": ["1a6de07c43486b92", "1a6de07c43486b92"],
+    "hand": ["a169a919ba893946", "314a3805dd66615e"],
+    "engine": ["a169a919ba893946", "314a3805dd66615e"]
+  },
+  "planned-waits-while-the-slots-are-full.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "planned-with-a-forged-plan-from-another-writer-is-left-alone.json": {
+    "dispatcher": ["d8a7afa0c63922e5", "d8a7afa0c63922e5"],
+    "hand": ["703631d2134bcdee", "93a01911f2ff1575"],
+    "engine": ["703631d2134bcdee", "93a01911f2ff1575"]
+  },
+  "planned-with-a-live-plan-claim-releases-it.json": {
+    "dispatcher": ["f9254b24c8c0cc51", "f9254b24c8c0cc51"],
+    "hand": ["7da36b90df66ba01", "02bc8e5a1d1e49f0"],
+    "engine": ["60a3bddc98670ec0", "feafa17f0fd1807b"]
+  },
+  "planned-with-a-valid-plan-claims-the-build.json": {
+    "dispatcher": ["ce00b31a2f6a2c9b", "ce00b31a2f6a2c9b"],
+    "hand": ["777bfbfc29858e8f", "99ddb10d84d2d995"],
+    "engine": ["39a6d2ef09b20eb1", "46fe8fdfc1e623ab"]
+  },
+  "planned-with-an-unexpired-build-claim-resumes-it.json": {
+    "dispatcher": ["dec79976409c252d", "dec79976409c252d"],
+    "hand": ["424afce4fdda421a", "32db43378437ade7"],
+    "engine": ["800d49f9ad47265b", "65cc5958945ca490"]
+  },
+  "planned-with-the-attempts-request-already-posted-only-moves.json": {
+    "dispatcher": ["92bfa8dc46e62b8e", "92bfa8dc46e62b8e"],
+    "hand": ["2afc7111aa3f24ac", "83dcfea059f72a20"],
+    "engine": ["2afc7111aa3f24ac", "83dcfea059f72a20"]
+  },
+  "planned-without-a-plan-is-left-alone.json": {
+    "dispatcher": ["d8a7afa0c63922e5", "d8a7afa0c63922e5"],
+    "hand": ["703631d2134bcdee", "93a01911f2ff1575"],
+    "engine": ["703631d2134bcdee", "93a01911f2ff1575"]
+  },
+  "planning-after-the-criteria-were-asked-does-not-ask-again.json": {
+    "dispatcher": ["5d9628752a2d8659", "5d9628752a2d8659"],
+    "hand": ["91777bba1ed9ee26", "ef9017190bc4dcea"],
+    "engine": ["3ea703bb34566d78", "c854fc81786bfd78"]
+  },
+  "planning-reads-only-the-highest-plan-number.json": {
+    "dispatcher": ["70cd16b6a4c599e6", "70cd16b6a4c599e6"],
+    "hand": ["ee0b9b9955ea17c0", "e54a42b33358e640"],
+    "engine": ["1e41dd5685bd8b5b", "773cebcaf84dabd5"]
+  },
+  "planning-with-a-failure-note-is-a-failed-attempt.json": {
+    "dispatcher": ["70cd16b6a4c599e6", "70cd16b6a4c599e6"],
+    "hand": ["ee0b9b9955ea17c0", "e54a42b33358e640"],
+    "engine": ["1e41dd5685bd8b5b", "773cebcaf84dabd5"]
+  },
+  "planning-with-a-failure-note-typed-by-someone-else-is-ignored.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "planning-with-a-forged-plan-from-another-writer-is-ignored.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "planning-with-a-high-plan-is-held-by-the-default-approval.json": {
+    "dispatcher": ["054c432b0c3d9028", "054c432b0c3d9028"],
+    "hand": ["443363ed9cf55fed", "04c5199557442e72"],
+    "engine": ["a91249c62ad0f4f0", "c398dad882824e91"]
+  },
+  "planning-with-a-malformed-plan-is-a-failed-attempt.json": {
+    "dispatcher": ["70cd16b6a4c599e6", "70cd16b6a4c599e6"],
+    "hand": ["ee0b9b9955ea17c0", "e54a42b33358e640"],
+    "engine": ["1e41dd5685bd8b5b", "773cebcaf84dabd5"]
+  },
+  "planning-with-a-medium-plan-and-approval-medium-is-held.json": {
+    "dispatcher": ["eb33086ddb8976ca", "eb33086ddb8976ca"],
+    "hand": ["8ef5d930a624c58c", "7a992186877ce70e"],
+    "engine": ["0c768cc25a34a766", "b5d2fb6512c6def1"]
+  },
+  "planning-with-a-newer-valid-plan-after-an-old-one-moves-on.json": {
+    "dispatcher": ["82f4800449972e9e", "82f4800449972e9e"],
+    "hand": ["7646216c25ddc17c", "db48409985e9f9f5"],
+    "engine": ["eaf4589543367d81", "54a4deaf1c8a1edf"]
+  },
+  "planning-with-a-plan-after-the-claim-expired-is-an-expired-attempt.json": {
+    "dispatcher": ["90edbaa3f9671794", "90edbaa3f9671794"],
+    "hand": ["7ca56ba42b3254f9", "f10c24303029b875"],
+    "engine": ["11c792595c8cbfa8", "4d796f08ec9a0c50"]
+  },
+  "planning-with-a-plan-comment-without-a-header-is-a-failed-attempt.json": {
+    "dispatcher": ["70cd16b6a4c599e6", "70cd16b6a4c599e6"],
+    "hand": ["ee0b9b9955ea17c0", "e54a42b33358e640"],
+    "engine": ["1e41dd5685bd8b5b", "773cebcaf84dabd5"]
+  },
+  "planning-with-a-plan-for-an-older-claim-keeps-waiting.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "planning-with-a-plan-that-asks-questions-posts-a-decision-request.json": {
+    "dispatcher": ["16c5a57ca0c309a7", "16c5a57ca0c309a7"],
+    "hand": ["481d30bd148b1c54", "811c35c4894fa508"],
+    "engine": ["c1e6f7ee45b01022", "cae24b7e3999383b"]
+  },
+  "planning-with-a-refusal-for-another-claim-is-ignored.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "planning-with-a-refused-release-comment-from-someone-else-is-ignored.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "planning-with-a-refused-release-comment-pauses-the-task-with-one-comment.json": {
+    "dispatcher": ["ea1491c41359dc38", "ea1491c41359dc38"],
+    "hand": ["b987bd3fd58105ed", "bde1f2072f7bb76f"],
+    "engine": ["9ee41dd178ecd16b", "863a9eaf353b019c"]
+  },
+  "planning-with-a-release-comment-outside-the-list-is-not-a-refusal.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "planning-with-a-request-already-posted-only-moves-the-task.json": {
+    "dispatcher": ["1651e268eb309e83", "1651e268eb309e83"],
+    "hand": ["d0810cde2cc4d197", "996d64eb17a6911a"],
+    "engine": ["5d0dfaa7fe036a17", "f003e25de9843f5a"]
+  },
+  "planning-with-a-valid-plan-moves-to-planned.json": {
+    "dispatcher": ["ba484ab03bd6266a", "ba484ab03bd6266a"],
+    "hand": ["36aebf6040eb0a8e", "e23c6afdcbb6ed9c"],
+    "engine": ["558f492a81fa4489", "2b6ac1a567fb68e3"]
+  },
+  "planning-with-an-unreadable-plan-approval-holds-every-plan.json": {
+    "dispatcher": ["e291c3bbb32ce0b1", "e291c3bbb32ce0b1"],
+    "hand": ["584218d793a0fe9f", "9c0fef4b1333d503"],
+    "engine": ["e3630d46dcc030cf", "bc3d489fb0a968e3"]
+  },
+  "planning-with-approval-and-no-criteria-asks-both-in-one-request.json": {
+    "dispatcher": ["fb6c4ed34c7adc06", "fb6c4ed34c7adc06"],
+    "hand": ["3712395b333e8e89", "e42c89965594b8a6"],
+    "engine": ["473f558ae329375c", "69b4815585de375f"]
+  },
+  "planning-with-no-acceptance-criteria-drafts-them-as-a-question.json": {
+    "dispatcher": ["10a9460a840df8f5", "10a9460a840df8f5"],
+    "hand": ["7b6be560d683d247", "da0fcaec849952eb"],
+    "engine": ["62051a108a679f9f", "a0ded8fb45a7eb2d"]
+  },
+  "planning-with-plan-approval-low-holds-a-low-plan-with-q1.json": {
+    "dispatcher": ["e291c3bbb32ce0b1", "e291c3bbb32ce0b1"],
+    "hand": ["584218d793a0fe9f", "9c0fef4b1333d503"],
+    "engine": ["e3630d46dcc030cf", "bc3d489fb0a968e3"]
+  },
+  "planning-with-plan-approval-none-moves-a-high-plan-on.json": {
+    "dispatcher": ["f544e2e6e0a55396", "f544e2e6e0a55396"],
+    "hand": ["a4e557415fa2d882", "2ec751c30996ce50"],
+    "engine": ["4b4fc8df18e1240f", "1495fa3679547717"]
+  },
+  "planning-with-the-default-plan-approval-moves-a-low-plan-on.json": {
+    "dispatcher": ["f544e2e6e0a55396", "f544e2e6e0a55396"],
+    "hand": ["a4e557415fa2d882", "2ec751c30996ce50"],
+    "engine": ["4b4fc8df18e1240f", "1495fa3679547717"]
+  },
+  "queued-after-a-failed-plan-claims-attempt-two.json": {
+    "dispatcher": ["2d61b09127382572", "2d61b09127382572"],
+    "hand": ["4e1acc2284bd9194", "6084831ee964f58b"],
+    "engine": ["b931daf95927daad", "557aace56f26858e"]
+  },
+  "queued-after-an-answer-and-a-failed-plan-counts-from-the-request.json": {
+    "dispatcher": ["7e8ba3e4678badb1", "7e8ba3e4678badb1"],
+    "hand": ["aecbddc93389b743", "2f0fbb363ea8b1ab"],
+    "engine": ["8109ed7612459028", "c178a06d59b997c6"]
+  },
+  "queued-after-three-failed-plans-goes-to-needs-decision.json": {
+    "dispatcher": ["3d420091c88b56da", "3d420091c88b56da"],
+    "hand": ["56cfe6a27d783177", "5cb7fce53795a8ec"],
+    "engine": ["56cfe6a27d783177", "5cb7fce53795a8ec"]
+  },
+  "queued-ready-claims-and-starts-plan.json": {
+    "dispatcher": ["ad9e5d341534d7d8", "ad9e5d341534d7d8"],
+    "hand": ["02f5cd9a06140887", "2bd11b0b31a25f35"],
+    "engine": ["3d2f80bb25bc7d19", "533f44bcc736c6cc"]
+  },
+  "queued-with-a-live-claim-resumes-it.json": {
+    "dispatcher": ["01e18ff3224b9ca3", "01e18ff3224b9ca3"],
+    "hand": ["1e3bcd2822827916", "5df58af7170cb7b4"],
+    "engine": ["91058b3848e426bf", "0685ebc2ead16b50"]
+  },
+  "queued-with-an-answer-from-someone-without-write-access-goes-back.json": {
+    "dispatcher": ["03beb55f7b3d2fae", "03beb55f7b3d2fae"],
+    "hand": ["1da48c9d3508cbc8", "d391c5ae2d179a04"],
+    "engine": ["1da48c9d3508cbc8", "d391c5ae2d179a04"]
+  },
+  "queued-with-an-empty-answer-already-noted-only-moves-back.json": {
+    "dispatcher": ["48b9aebf4e2fd18c", "48b9aebf4e2fd18c"],
+    "hand": ["817fdb3356fd7057", "4b0160fa92839b8f"],
+    "engine": ["817fdb3356fd7057", "4b0160fa92839b8f"]
+  },
+  "queued-with-an-empty-answer-goes-back-naming-it.json": {
+    "dispatcher": ["71ea501738fa49b4", "71ea501738fa49b4"],
+    "hand": ["912b69052ef5fc83", "91710720aeeee0dd"],
+    "engine": ["912b69052ef5fc83", "91710720aeeee0dd"]
+  },
+  "queued-with-an-expired-live-claim-is-released-then-reclaimed.json": {
+    "dispatcher": ["b2cbb0ca9e25aed1", "b2cbb0ca9e25aed1"],
+    "hand": ["d614a0016241b0be", "40c3a923634bf573"],
+    "engine": ["4b1e139f8c7fdd37", "a4d4d44608645ed3"]
+  },
+  "queued-with-no-reply-at-all-goes-back-naming-the-empty-answer.json": {
+    "dispatcher": ["7cfe4c11d9d4dbf6", "7cfe4c11d9d4dbf6"],
+    "hand": ["6d2965e105dfda02", "800ae03a35051ca9"],
+    "engine": ["6d2965e105dfda02", "800ae03a35051ca9"]
+  },
+  "queued-with-the-answer-written-into-the-dispatchers-comment-goes-back.json": {
+    "dispatcher": ["7cfe4c11d9d4dbf6", "7cfe4c11d9d4dbf6"],
+    "hand": ["6d2965e105dfda02", "800ae03a35051ca9"],
+    "engine": ["6d2965e105dfda02", "800ae03a35051ca9"]
+  },
+  "queued-with-the-approval-answered-1-goes-straight-to-planned.json": {
+    "dispatcher": ["eb1287f16ff3cdaa", "eb1287f16ff3cdaa"],
+    "hand": ["2bdbc3a0805450fc", "01c9ae0c09babd06"],
+    "engine": ["2bdbc3a0805450fc", "01c9ae0c09babd06"]
+  },
+  "queued-with-the-approval-answered-2-plans-again.json": {
+    "dispatcher": ["40844b8b95ada9c2", "40844b8b95ada9c2"],
+    "hand": ["473cf792ed0a0609", "6dc9a25eb4118fae"],
+    "engine": ["6003184d4c8b0524", "6c995d5d563913df"]
+  },
+  "queued-with-the-approval-answered-no-plans-again.json": {
+    "dispatcher": ["40844b8b95ada9c2", "40844b8b95ada9c2"],
+    "hand": ["473cf792ed0a0609", "6dc9a25eb4118fae"],
+    "engine": ["6003184d4c8b0524", "6c995d5d563913df"]
+  },
+  "queued-with-the-approval-answered-yes-goes-straight-to-planned.json": {
+    "dispatcher": ["eb1287f16ff3cdaa", "eb1287f16ff3cdaa"],
+    "hand": ["2bdbc3a0805450fc", "01c9ae0c09babd06"],
+    "engine": ["2bdbc3a0805450fc", "01c9ae0c09babd06"]
+  },
+  "queued-with-the-attempts-request-answered-yes-plans-again.json": {
+    "dispatcher": ["40844b8b95ada9c2", "40844b8b95ada9c2"],
+    "hand": ["473cf792ed0a0609", "6dc9a25eb4118fae"],
+    "engine": ["6003184d4c8b0524", "6c995d5d563913df"]
+  },
+  "queued-with-the-questions-answered-resets-the-attempt-count.json": {
+    "dispatcher": ["40844b8b95ada9c2", "40844b8b95ada9c2"],
+    "hand": ["473cf792ed0a0609", "6dc9a25eb4118fae"],
+    "engine": ["6003184d4c8b0524", "6c995d5d563913df"]
+  },
+  "queued-with-unreadable-write-access-waits.json": {
+    "dispatcher": ["71ea501738fa49b4", "71ea501738fa49b4"],
+    "hand": ["912b69052ef5fc83", "91710720aeeee0dd"],
+    "engine": ["912b69052ef5fc83", "91710720aeeee0dd"]
+  },
+  "queued-without-ready-goes-to-needs-decision.json": {
+    "dispatcher": ["d0299bb87d43c152", "d0299bb87d43c152"],
+    "hand": ["ce7f4165599b92c8", "58805d4af37594cf"],
+    "engine": ["ce7f4165599b92c8", "58805d4af37594cf"]
+  },
+  "repair-a-deferred-claim-alone-neither-counts-nor-supports-a-repair-label.json": {
+    "dispatcher": ["3936e2b84360586c", "3936e2b84360586c"],
+    "hand": ["4084a3b30616d2a9", "802195348a9b9a74"],
+    "engine": ["4084a3b30616d2a9", "802195348a9b9a74"]
+  },
+  "repair-a-done-repair-with-a-closed-pull-request-past-the-wait-asks-a-person.json": {
+    "dispatcher": ["2ea910a2a586b1cc", "2ea910a2a586b1cc"],
+    "hand": ["a7ab83273b6dafbc", "2d1a3fb885f49fa3"],
+    "engine": ["a7ab83273b6dafbc", "2d1a3fb885f49fa3"]
+  },
+  "repair-a-done-repair-with-green-ci-moves-to-reviewing.json": {
+    "dispatcher": ["b707e6be4e9f8874", "b707e6be4e9f8874"],
+    "hand": ["8b1b9d1ca8d74873", "d2ae096e43332e80"],
+    "engine": ["8b1b9d1ca8d74873", "d2ae096e43332e80"]
+  },
+  "repair-a-done-repair-with-no-pull-request-inside-the-wait-waits.json": {
+    "dispatcher": ["af809978128f7f3f", "af809978128f7f3f"],
+    "hand": ["d91babf550c1956e", "dd95f72166977f30"],
+    "engine": ["d91babf550c1956e", "dd95f72166977f30"]
+  },
+  "repair-a-done-repair-with-no-pull-request-past-the-wait-asks-a-person.json": {
+    "dispatcher": ["2ea910a2a586b1cc", "2ea910a2a586b1cc"],
+    "hand": ["a7ab83273b6dafbc", "2d1a3fb885f49fa3"],
+    "engine": ["a7ab83273b6dafbc", "2d1a3fb885f49fa3"]
+  },
+  "repair-a-done-repair-with-pending-ci-past-the-wait-asks-a-person.json": {
+    "dispatcher": ["95508c94dfc37ca0", "95508c94dfc37ca0"],
+    "hand": ["a1f30d7d7aad3b58", "8df8265ac9f87dec"],
+    "engine": ["a1f30d7d7aad3b58", "8df8265ac9f87dec"]
+  },
+  "repair-a-done-repair-with-red-ci-charges-once-from-planned-with-room-left.json": {
+    "dispatcher": ["b91731858460fd80", "b91731858460fd80"],
+    "hand": ["20217d2cf9369e3c", "8d96dedcaaaa135d"],
+    "engine": ["171ff465fa47b89a", "71497afc9f687f95"]
+  },
+  "repair-a-done-repair-with-red-ci-is-a-failed-correction.json": {
+    "dispatcher": ["71ea45279ec4ecf4", "71ea45279ec4ecf4"],
+    "hand": ["803c8aa7551594b1", "0d06b9e304ac04fa"],
+    "engine": ["803c8aa7551594b1", "0d06b9e304ac04fa"]
+  },
+  "repair-a-done-repair-with-red-ci-uses-up-the-only-attempt-from-planned.json": {
+    "dispatcher": ["658d2ae6c2fb06a1", "658d2ae6c2fb06a1"],
+    "hand": ["a6c8ee80666a782d", "a8448bfb5cde4530"],
+    "engine": ["a6c8ee80666a782d", "a8448bfb5cde4530"]
+  },
+  "repair-a-done-repair-without-green-ci-waits.json": {
+    "dispatcher": ["9610d5c3d194edbb", "9610d5c3d194edbb"],
+    "hand": ["ca0eb3561cf7dc30", "baf00a069beaaf0a"],
+    "engine": ["ca0eb3561cf7dc30", "baf00a069beaaf0a"]
+  },
+  "repair-a-failed-repair-sends-the-task-back-to-planned.json": {
+    "dispatcher": ["b9747dac823450d4", "b9747dac823450d4"],
+    "hand": ["150402235e8845d0", "8f2b0d9515402285"],
+    "engine": ["150402235e8845d0", "8f2b0d9515402285"]
+  },
+  "repair-a-handoff-never-written-costs-nothing-until-the-grace-ends.json": {
+    "dispatcher": ["1b39c97e92198dd3", "1b39c97e92198dd3"],
+    "hand": ["8fd77e53cca7e27a", "1f599675e84601e3"],
+    "engine": ["8fd77e53cca7e27a", "1f599675e84601e3"]
+  },
+  "repair-a-handoff-never-written-is-the-original-failure-once-the-grace-ends.json": {
+    "dispatcher": ["14d41e426be8d4ec", "14d41e426be8d4ec"],
+    "hand": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"],
+    "engine": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"]
+  },
+  "repair-a-handoff-note-edited-by-someone-else-is-no-evidence.json": {
+    "dispatcher": ["14d41e426be8d4ec", "14d41e426be8d4ec"],
+    "hand": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"],
+    "engine": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"]
+  },
+  "repair-a-label-added-by-hand-with-no-repair-claim-is-reverted.json": {
+    "dispatcher": ["564e26f0925d91b4", "564e26f0925d91b4"],
+    "hand": ["5b49ae5959eff04f", "2cd89d836aeda526"],
+    "engine": ["5b49ae5959eff04f", "2cd89d836aeda526"]
+  },
+  "repair-a-label-with-no-timeline-and-no-repair-claim-is-left-alone.json": {
+    "dispatcher": ["3936e2b84360586c", "3936e2b84360586c"],
+    "hand": ["4084a3b30616d2a9", "802195348a9b9a74"],
+    "engine": ["4084a3b30616d2a9", "802195348a9b9a74"]
+  },
+  "repair-a-later-build-attempt-does-not-change-the-pull-request-an-older-repair-is-judged-by.json": {
+    "dispatcher": ["66e85fbd2c87a7e9", "66e85fbd2c87a7e9"],
+    "hand": ["08a9c2810ea9b1fc", "45d9edb724da9987"],
+    "engine": ["08a9c2810ea9b1fc", "45d9edb724da9987"]
+  },
+  "repair-a-live-repair-claim-keeps-the-label-and-writes-nothing.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "repair-a-note-typed-by-someone-else-is-not-the-engines.json": {
+    "dispatcher": ["14d41e426be8d4ec", "14d41e426be8d4ec"],
+    "hand": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"],
+    "engine": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"]
+  },
+  "repair-a-note-with-no-repair-claim-is-the-original-failure-once-the-grace-ends.json": {
+    "dispatcher": ["14d41e426be8d4ec", "14d41e426be8d4ec"],
+    "hand": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"],
+    "engine": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"]
+  },
+  "repair-a-note-with-no-repair-claim-waits-inside-the-grace.json": {
+    "dispatcher": ["1b39c97e92198dd3", "1b39c97e92198dd3"],
+    "hand": ["8fd77e53cca7e27a", "1f599675e84601e3"],
+    "engine": ["8fd77e53cca7e27a", "1f599675e84601e3"]
+  },
+  "repair-a-recorded-charge-outlives-a-ci-rerun.json": {
+    "dispatcher": ["cf476a9b59c4c1cf", "cf476a9b59c4c1cf"],
+    "hand": ["deb79eb47bf906e0", "f4e33a3a19ec95f3"],
+    "engine": ["deb79eb47bf906e0", "f4e33a3a19ec95f3"]
+  },
+  "repair-a-recorded-charge-outlives-a-closed-pull-request.json": {
+    "dispatcher": ["14d41e426be8d4ec", "14d41e426be8d4ec"],
+    "hand": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"],
+    "engine": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"]
+  },
+  "repair-a-recorded-charge-outlives-a-pull-request-missing-from-the-read.json": {
+    "dispatcher": ["14d41e426be8d4ec", "14d41e426be8d4ec"],
+    "hand": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"],
+    "engine": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"]
+  },
+  "repair-a-repair-claim-edited-by-someone-else-is-void-and-costs-the-original.json": {
+    "dispatcher": ["8f376b140f808026", "8f376b140f808026"],
+    "hand": ["a5ebb1c49aab42f0", "f809dd5dcfd3b42a"],
+    "engine": ["0b6c978a9ed8e6f0", "56f367e92e47fa17"]
+  },
+  "repair-a-repair-claim-linked-to-another-head-is-no-handoff.json": {
+    "dispatcher": ["14d41e426be8d4ec", "14d41e426be8d4ec"],
+    "hand": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"],
+    "engine": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"]
+  },
+  "repair-a-repair-claim-of-another-attempt-is-no-handoff.json": {
+    "dispatcher": ["14d41e426be8d4ec", "14d41e426be8d4ec"],
+    "hand": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"],
+    "engine": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"]
+  },
+  "repair-a-repair-claim-with-no-link-line-is-no-handoff.json": {
+    "dispatcher": ["14d41e426be8d4ec", "14d41e426be8d4ec"],
+    "hand": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"],
+    "engine": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"]
+  },
+  "repair-a-repair-that-is-still-running-holds-the-next-build.json": {
+    "dispatcher": ["1b39c97e92198dd3", "1b39c97e92198dd3"],
+    "hand": ["8fd77e53cca7e27a", "1f599675e84601e3"],
+    "engine": ["8fd77e53cca7e27a", "1f599675e84601e3"]
+  },
+  "repair-a-repairing-task-holds-a-slot.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "repair-a-repairing-task-holds-its-paths.json": {
+    "dispatcher": ["51fe79f850aecac7", "51fe79f850aecac7"],
+    "hand": ["7dedc272a0f0cbc3", "73c610aaae944159"],
+    "engine": ["7dedc272a0f0cbc3", "73c610aaae944159"]
+  },
+  "repair-a-rescue-that-ends-done-costs-no-failed-attempt.json": {
+    "dispatcher": ["d31ffb5200fe9808", "d31ffb5200fe9808"],
+    "hand": ["55473a4ded30ada7", "93bcba617aaa5a8f"],
+    "engine": ["5920411fe3661a74", "2efb2e3389bb8354"]
+  },
+  "repair-a-rescue-that-ends-failed-costs-one-attempt-against-the-original.json": {
+    "dispatcher": ["d31ffb5200fe9808", "d31ffb5200fe9808"],
+    "hand": ["55473a4ded30ada7", "93bcba617aaa5a8f"],
+    "engine": ["5920411fe3661a74", "2efb2e3389bb8354"]
+  },
+  "repair-a-rescue-that-ends-failed-uses-up-the-only-attempt.json": {
+    "dispatcher": ["14d41e426be8d4ec", "14d41e426be8d4ec"],
+    "hand": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"],
+    "engine": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"]
+  },
+  "repair-a-resolve-head-repair-is-judged-by-the-build-attempts-green-pull-request.json": {
+    "dispatcher": ["869bcf113252e276", "869bcf113252e276"],
+    "hand": ["ed4d2c6b244cb03e", "18cf77250d5ec430"],
+    "engine": ["ed4d2c6b244cb03e", "18cf77250d5ec430"]
+  },
+  "repair-a-resolve-head-repair-with-red-ci-on-the-build-attempts-pull-request-is-charged.json": {
+    "dispatcher": ["8800337eb70c30cf", "8800337eb70c30cf"],
+    "hand": ["e83da48a38c524e6", "31576f78cb308c5e"],
+    "engine": ["e83da48a38c524e6", "31576f78cb308c5e"]
+  },
+  "repair-a-review-respond-head-repair-is-judged-by-the-build-attempts-green-pull-request.json": {
+    "dispatcher": ["869bcf113252e276", "869bcf113252e276"],
+    "hand": ["ed4d2c6b244cb03e", "18cf77250d5ec430"],
+    "engine": ["ed4d2c6b244cb03e", "18cf77250d5ec430"]
+  },
+  "repair-a-review-respond-head-repair-with-red-ci-on-the-build-attempts-pull-request-is-charged.json": {
+    "dispatcher": ["8800337eb70c30cf", "8800337eb70c30cf"],
+    "hand": ["e83da48a38c524e6", "31576f78cb308c5e"],
+    "engine": ["e83da48a38c524e6", "31576f78cb308c5e"]
+  },
+  "repair-a-settlement-note-edited-by-someone-else-counts-nothing.json": {
+    "dispatcher": ["14d41e426be8d4ec", "14d41e426be8d4ec"],
+    "hand": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"],
+    "engine": ["6c7b588cbbdfa3bd", "8cd81b5fc705b1d9"]
+  },
+  "repair-a-settlement-note-for-another-repair-counts-nothing.json": {
+    "dispatcher": ["d31ffb5200fe9808", "d31ffb5200fe9808"],
+    "hand": ["55473a4ded30ada7", "93bcba617aaa5a8f"],
+    "engine": ["5920411fe3661a74", "2efb2e3389bb8354"]
+  },
+  "repair-a-settlement-note-typed-by-someone-else-counts-nothing.json": {
+    "dispatcher": ["d31ffb5200fe9808", "d31ffb5200fe9808"],
+    "hand": ["55473a4ded30ada7", "93bcba617aaa5a8f"],
+    "engine": ["5920411fe3661a74", "2efb2e3389bb8354"]
+  },
+  "repair-a-verified-repair-then-a-red-head-in-reviewing-stays-free.json": {
+    "dispatcher": ["bb323a537cefad46", "bb323a537cefad46"],
+    "hand": ["21e7ef079b30af20", "2b1225d9e74a9eb3"],
+    "engine": ["78ec1f05579eb203", "fe93c210fd327cfb"]
+  },
+  "repair-an-expired-repair-claim-costs-one-attempt-and-is-released.json": {
+    "dispatcher": ["062fa4106b7052fe", "062fa4106b7052fe"],
+    "hand": ["0f441f960dae69c6", "8e9a5cf30a65c4e3"],
+    "engine": ["ed3c6cb0c7cd5acb", "120e54c141b346ff"]
+  },
+  "repair-an-expired-repair-claim-sends-the-task-back-to-planned.json": {
+    "dispatcher": ["c13d29add7215c9d", "c13d29add7215c9d"],
+    "hand": ["d5f1f0ad9a7f31a4", "f160d444c829fc5a"],
+    "engine": ["4b44f3b523790eb5", "d8c0990771341a26"]
+  },
+  "repair-an-interrupted-settlement-writes-the-move-without-a-second-note.json": {
+    "dispatcher": ["0c244bc8088aede3", "0c244bc8088aede3"],
+    "hand": ["d278b61b931f9bc8", "c5675c2f8e9cbcb9"],
+    "engine": ["d278b61b931f9bc8", "c5675c2f8e9cbcb9"]
+  },
+  "resolutions-a-conflict-after-a-re-queue-with-no-claim-since-is-resolved.json": {
+    "dispatcher": ["7264c85bc16545c3", "7264c85bc16545c3"],
+    "hand": ["d0efc82e5b695832", "56e9600a80656614"],
+    "engine": ["ed3b23e370997b78", "13066b690f941734"]
+  },
+  "resolutions-a-failed-resolution-is-not-counted.json": {
+    "dispatcher": ["c3d02cf5740211e2", "c3d02cf5740211e2"],
+    "hand": ["af3aa71957b05115", "b6e9f19c25daafdd"],
+    "engine": ["4bbf4400c159e467", "af0e42700d82150f"]
+  },
+  "resolutions-a-no-plans-the-task-again.json": {
+    "dispatcher": ["f0229f885c9b2012", "f0229f885c9b2012"],
+    "hand": ["c10e80030acf436a", "e2074b96684d81bf"],
+    "engine": ["6dcae4a15a5f3dd3", "2db9a3e6e93a0d7f"]
+  },
+  "resolutions-a-paused-resolution-whose-CI-failed-is-not-counted.json": {
+    "dispatcher": ["cdf6c7c9a6154981", "cdf6c7c9a6154981"],
+    "hand": ["a1768ac0df5ba012", "5c20bba176ecdd16"],
+    "engine": ["0277b8d19c20ae8d", "2e7feb1d8771a097"]
+  },
+  "resolutions-a-request-already-posted-only-moves.json": {
+    "dispatcher": ["306daa7357660d44", "306daa7357660d44"],
+    "hand": ["ff36385c4f128d88", "a87ee2da35949cbe"],
+    "engine": ["ff36385c4f128d88", "a87ee2da35949cbe"]
+  },
+  "resolutions-a-request-never-moved-is-asked-again-after-later-checks.json": {
+    "dispatcher": ["e40c3ba1a229dc48", "e40c3ba1a229dc48"],
+    "hand": ["2bb22200ccfd842d", "ede26771632a3e39"],
+    "engine": ["2bb22200ccfd842d", "ede26771632a3e39"]
+  },
+  "resolutions-a-resolution-paused-after-its-push-is-counted.json": {
+    "dispatcher": ["e40c3ba1a229dc48", "e40c3ba1a229dc48"],
+    "hand": ["2bb22200ccfd842d", "ede26771632a3e39"],
+    "engine": ["2bb22200ccfd842d", "ede26771632a3e39"]
+  },
+  "resolutions-a-resolving-task-at-the-limit-starts-no-run.json": {
+    "dispatcher": ["0467c6d6d8cf53b0", "0467c6d6d8cf53b0"],
+    "hand": ["103d894ac8276e13", "c99830f652c64238"],
+    "engine": ["103d894ac8276e13", "c99830f652c64238"]
+  },
+  "resolutions-after-a-re-queue-the-conflict-is-resolved.json": {
+    "dispatcher": ["2f00c8bc6657be21", "2f00c8bc6657be21"],
+    "hand": ["d754c4b600c1d334", "96d1942cccc47626"],
+    "engine": ["4867addca76daef9", "c0a67a84c62baf5b"]
+  },
+  "resolutions-after-a-re-queue-the-count-starts-again.json": {
+    "dispatcher": ["cdf6c7c9a6154981", "cdf6c7c9a6154981"],
+    "hand": ["a1768ac0df5ba012", "5c20bba176ecdd16"],
+    "engine": ["0277b8d19c20ae8d", "2e7feb1d8771a097"]
+  },
+  "resolutions-after-a-re-queue-with-the-conflict-gone-goes-to-review.json": {
+    "dispatcher": ["f794bfb2732d1533", "f794bfb2732d1533"],
+    "hand": ["45952a626e0ddf93", "6cf7df1bb7578b34"],
+    "engine": ["45952a626e0ddf93", "6cf7df1bb7578b34"]
+  },
+  "resolutions-at-the-limit-a-conflict-in-review-asks-a-person.json": {
+    "dispatcher": ["2a5d95d29efad701", "2a5d95d29efad701"],
+    "hand": ["e6619d81d9c4cb86", "4eb92efa6b212a8a"],
+    "engine": ["7a31b329a28b68f4", "9e534b61a9f1a4ff"]
+  },
+  "resolutions-at-the-limit-the-next-conflict-asks-a-person.json": {
+    "dispatcher": ["26d760c2c5df35f2", "26d760c2c5df35f2"],
+    "hand": ["42a983d0adaf01bb", "05649d6407bf7793"],
+    "engine": ["758e7201a14547e3", "6f3838bb82af7730"]
+  },
+  "resolutions-the-limit-is-the-configs.json": {
+    "dispatcher": ["ea9a36586231a1dc", "ea9a36586231a1dc"],
+    "hand": ["3b3303a2ed4abd2f", "0b71214cd2859c6d"],
+    "engine": ["3b3303a2ed4abd2f", "0b71214cd2859c6d"]
+  },
+  "resolutions-under-the-limit-the-next-conflict-is-resolved.json": {
+    "dispatcher": ["cdf6c7c9a6154981", "cdf6c7c9a6154981"],
+    "hand": ["a1768ac0df5ba012", "5c20bba176ecdd16"],
+    "engine": ["0277b8d19c20ae8d", "2e7feb1d8771a097"]
+  },
+  "resolve-a-claim-written-after-the-answer-is-carried-on.json": {
+    "dispatcher": ["f8e22b49b3e9a7a7", "f8e22b49b3e9a7a7"],
+    "hand": ["b2df716190816d14", "3610af836ee7a8ad"],
+    "engine": ["4d58000c0cd9cbb4", "d78488e28c4a1683"]
+  },
+  "resolve-a-claim-written-before-the-move-is-carried-on.json": {
+    "dispatcher": ["0ebe933e1e9694f2", "0ebe933e1e9694f2"],
+    "hand": ["0ede70a4ada7e818", "655dab883758085e"],
+    "engine": ["03b83f58f041e00c", "19a075459a4f9aa4"]
+  },
+  "resolve-a-conflict-request-goes-to-needs-decision.json": {
+    "dispatcher": ["6c069c46a1baaa76", "6c069c46a1baaa76"],
+    "hand": ["6758615ad295f195", "1cdeeb35665f48e2"],
+    "engine": ["2e3bfc4477062441", "907bf7cc0a48d64c"]
+  },
+  "resolve-a-conflict-request-of-an-earlier-claim-is-ignored.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "resolve-a-conflict-request-typed-by-someone-else-is-ignored.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "resolve-a-conflict-under-a-running-review-cancels-the-run.json": {
+    "dispatcher": ["d1225ba3b1fd14af", "d1225ba3b1fd14af"],
+    "hand": ["aefe75c35653fb90", "2a310f14e3f396cd"],
+    "engine": ["ff29704dd64d67a8", "39ec028c4f068887"]
+  },
+  "resolve-a-conflicted-head-at-the-gate-moves-to-resolving.json": {
+    "dispatcher": ["69946e405d195322", "69946e405d195322"],
+    "hand": ["1ee0c8a9ca73f85e", "3f496a625ba41bdb"],
+    "engine": ["f1f41d97e3610b1b", "4d6ef8a381252e90"]
+  },
+  "resolve-a-conflicted-head-in-checking-moves-to-resolving.json": {
+    "dispatcher": ["b68bf18496ba1517", "b68bf18496ba1517"],
+    "hand": ["9eb1dbd5035746c8", "e48f9fc6a18282c2"],
+    "engine": ["c0482a622cc6b8ed", "51a38f18094f7747"]
+  },
+  "resolve-a-conflicted-head-in-review-moves-to-resolving.json": {
+    "dispatcher": ["ffc3c1043cd74ce9", "ffc3c1043cd74ce9"],
+    "hand": ["7640e48ea973ead0", "aad03086c3dae0e9"],
+    "engine": ["db5af7de82cbd4b2", "8ca8d3937a98df7b"]
+  },
+  "resolve-a-drained-Factory-starts-no-resolve.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "resolve-a-gate-conflict-waits-for-a-slot.json": {
+    "dispatcher": ["e4353e11d994cbbd", "e4353e11d994cbbd"],
+    "hand": ["a583fcba40e5ab08", "4ad30dc488f5a773"],
+    "engine": ["92b90b71541f7d04", "6aa8882e6cc00ddf"]
+  },
+  "resolve-a-gone-conflict-goes-back-to-review.json": {
+    "dispatcher": ["6181023587d897a3", "6181023587d897a3"],
+    "hand": ["21db0789417deccd", "709fee62c075d129"],
+    "engine": ["21db0789417deccd", "709fee62c075d129"]
+  },
+  "resolve-a-paused-task-cancels-the-resolve.json": {
+    "dispatcher": ["3dae340e6a62e8b9", "3dae340e6a62e8b9"],
+    "hand": ["59a2342d563b0b5b", "b541a4e54519c854"],
+    "engine": ["7a901c227d19e78d", "01fa6bdc3e7914ec"]
+  },
+  "resolve-a-question-posted-before-a-pause-is-still-read.json": {
+    "dispatcher": ["283ff1707772727a", "283ff1707772727a"],
+    "hand": ["09e3ac2915acabcf", "671adca0a58ebd6c"],
+    "engine": ["09e3ac2915acabcf", "671adca0a58ebd6c"]
+  },
+  "resolve-a-resolve-claim-released-this-sweep-is-not-resumed.json": {
+    "dispatcher": ["9f26ac5e754050d4", "9f26ac5e754050d4"],
+    "hand": ["46912db1196e9870", "81464c3b6c17cc23"],
+    "engine": ["cdc5ac8eb51d3b42", "06e5e33a7cd7dee7"]
+  },
+  "resolve-a-resolved-head-is-judged-by-review-QA-and-security.json": {
+    "dispatcher": ["28e34b616a66fc32", "28e34b616a66fc32"],
+    "hand": ["1489c769bb838d5f", "06c0666bcda3b9a5"],
+    "engine": ["8ddb650a7ee3ea9d", "34cb0799ab9f7edb"]
+  },
+  "resolve-a-resolved-head-that-breaks-CI-is-a-failed-Attempt.json": {
+    "dispatcher": ["7f9a7d5ed269940e", "7f9a7d5ed269940e"],
+    "hand": ["f013c83432dd4d89", "f0ae9f38324cea37"],
+    "engine": ["d55466b478fa61f0", "1a487b16a889049e"]
+  },
+  "resolve-a-resolved-head-waits-for-CI.json": {
+    "dispatcher": ["3b6d527c771ffcd0", "3b6d527c771ffcd0"],
+    "hand": ["3ee30b71dfe617be", "fa31aff56bf6b50b"],
+    "engine": ["3ee30b71dfe617be", "fa31aff56bf6b50b"]
+  },
+  "resolve-a-run-with-no-result-is-a-failed-Attempt.json": {
+    "dispatcher": ["021fe42033f44332", "021fe42033f44332"],
+    "hand": ["c10c67d93c9aa70b", "ef596ea9cb6718b1"],
+    "engine": ["ddeab835b79ec3da", "30712ed6e9459aa2"]
+  },
+  "resolve-a-running-resolve-holds-a-slot.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "resolve-a-second-conflict-waits-for-its-own-run.json": {
+    "dispatcher": ["3b6d527c771ffcd0", "3b6d527c771ffcd0"],
+    "hand": ["3ee30b71dfe617be", "fa31aff56bf6b50b"],
+    "engine": ["3ee30b71dfe617be", "fa31aff56bf6b50b"]
+  },
+  "resolve-a-verified-resolved-head-goes-to-checking.json": {
+    "dispatcher": ["9c0c941846fa62ad", "9c0c941846fa62ad"],
+    "hand": ["2fd23e1ab9e4192e", "8d53754804d4e8a7"],
+    "engine": ["7c2347f4d98e741b", "95f21f33e8c8f6ff"]
+  },
+  "resolve-a-wider-paths-request-goes-to-needs-decision.json": {
+    "dispatcher": ["6c069c46a1baaa76", "6c069c46a1baaa76"],
+    "hand": ["6758615ad295f195", "1cdeeb35665f48e2"],
+    "engine": ["2e3bfc4477062441", "907bf7cc0a48d64c"]
+  },
+  "resolve-a-yes-to-a-conflict-request-approves-no-plan.json": {
+    "dispatcher": ["2f00c8bc6657be21", "2f00c8bc6657be21"],
+    "hand": ["d754c4b600c1d334", "96d1942cccc47626"],
+    "engine": ["4867addca76daef9", "c0a67a84c62baf5b"]
+  },
+  "resolve-an-answered-conflict-request-resolves-again.json": {
+    "dispatcher": ["2f00c8bc6657be21", "2f00c8bc6657be21"],
+    "hand": ["d754c4b600c1d334", "96d1942cccc47626"],
+    "engine": ["4867addca76daef9", "c0a67a84c62baf5b"]
+  },
+  "resolve-an-answered-conflict-still-resolves-after-its-claim-was-paused.json": {
+    "dispatcher": ["2f00c8bc6657be21", "2f00c8bc6657be21"],
+    "hand": ["d754c4b600c1d334", "96d1942cccc47626"],
+    "engine": ["4867addca76daef9", "c0a67a84c62baf5b"]
+  },
+  "resolve-an-answered-conflict-still-resolves-after-its-claim-was-stopped.json": {
+    "dispatcher": ["2f00c8bc6657be21", "2f00c8bc6657be21"],
+    "hand": ["d754c4b600c1d334", "96d1942cccc47626"],
+    "engine": ["4867addca76daef9", "c0a67a84c62baf5b"]
+  },
+  "resolve-an-answered-conflict-that-is-gone-goes-to-review.json": {
+    "dispatcher": ["f794bfb2732d1533", "f794bfb2732d1533"],
+    "hand": ["45952a626e0ddf93", "6cf7df1bb7578b34"],
+    "engine": ["45952a626e0ddf93", "6cf7df1bb7578b34"]
+  },
+  "resolve-an-answered-conflict-waits-while-mergeability-is-unknown.json": {
+    "dispatcher": ["90084fee944f142c", "90084fee944f142c"],
+    "hand": ["73d13085dd8394fc", "53b1654d8e9177af"],
+    "engine": ["73d13085dd8394fc", "53b1654d8e9177af"]
+  },
+  "resolve-an-empty-answer-to-a-conflict-request-goes-back.json": {
+    "dispatcher": ["709599ed4c6ee02f", "709599ed4c6ee02f"],
+    "hand": ["aa43d4dc9f72efa7", "faf05962696b384a"],
+    "engine": ["aa43d4dc9f72efa7", "faf05962696b384a"]
+  },
+  "resolve-an-expired-claim-is-a-failed-Attempt.json": {
+    "dispatcher": ["958e00e7017d2e41", "958e00e7017d2e41"],
+    "hand": ["a35991d75939bc0b", "91dcc7d84f34435e"],
+    "engine": ["29c751efd447de3f", "f3fb76f37371920a"]
+  },
+  "resolve-no-Stage-check-is-carried-across-a-resolution.json": {
+    "dispatcher": ["e88b539e5e0632af", "e88b539e5e0632af"],
+    "hand": ["9252259274dc18bb", "f2e070b6a3add9af"],
+    "engine": ["2a4297d24bc6bcfe", "63947957a787693d"]
+  },
+  "resolve-the-Daily-cap-holds-a-resolve-that-does-not-fit.json": {
+    "dispatcher": ["41e8d05ca61149fd", "41e8d05ca61149fd"],
+    "hand": ["f810d6a4117173b0", "bca0706331b5d8e2"],
+    "engine": ["f810d6a4117173b0", "bca0706331b5d8e2"]
+  },
+  "resolve-the-Daily-cap-reserves-the-s-build-cap-by-default.json": {
+    "dispatcher": ["938c01a7777ea072", "938c01a7777ea072"],
+    "hand": ["b024db8616b8f2d9", "8fc776520de510f0"],
+    "engine": ["b024db8616b8f2d9", "8fc776520de510f0"]
+  },
+  "resolve-the-Stage-runs-again-after-a-failure.json": {
+    "dispatcher": ["a53da41eca991806", "a53da41eca991806"],
+    "hand": ["7b3fb9cdfc680d05", "d45131a0544e7ca8"],
+    "engine": ["48b84b4086630037", "4c5a9657f57631cb"]
+  },
+  "resolve-the-last-failed-Attempt-asks-a-person.json": {
+    "dispatcher": ["7d783c4dfe3a223b", "7d783c4dfe3a223b"],
+    "hand": ["df005d242065880d", "e7d5bcc1a12adaa3"],
+    "engine": ["df005d242065880d", "e7d5bcc1a12adaa3"]
+  },
+  "resume-building-after-a-pause-goes-back-to-planned.json": {
+    "dispatcher": ["c393ae6a68fe8787", "c393ae6a68fe8787"],
+    "hand": ["faf8d00ad8b68cce", "08fa4b0a10b00eb5"],
+    "engine": ["faf8d00ad8b68cce", "08fa4b0a10b00eb5"]
+  },
+  "resume-planning-after-a-pause-goes-back-to-queued.json": {
+    "dispatcher": ["7be16eb084a366c4", "7be16eb084a366c4"],
+    "hand": ["eb026131323acf5f", "5b40d01c4063389e"],
+    "engine": ["eb026131323acf5f", "5b40d01c4063389e"]
+  },
+  "resume-reviewing-after-a-pause-claims-the-review-again.json": {
+    "dispatcher": ["35e0048ad462d18a", "35e0048ad462d18a"],
+    "hand": ["532823b70c391030", "266e9e6f6a99f234"],
+    "engine": ["62f9ac80ea4dc81e", "c993346562066bd0"]
+  },
+  "review-respond-a-caller-found-missing-before-a-requeue-no-longer-turns-rounds-off.json": {
+    "dispatcher": ["d2321772deb71595", "d2321772deb71595"],
+    "hand": ["175a5fb3e0dcf9b2", "bab1822051c3c714"],
+    "engine": ["8c4d564e4c9cff3d", "500e0413de20c417"]
+  },
+  "review-respond-a-failed-review-in-reviewing-starts-a-round.json": {
+    "dispatcher": ["1bc16ad049173247", "1bc16ad049173247"],
+    "hand": ["387752b5e8c8ac91", "eabb444abf5e6bcf"],
+    "engine": ["0fe36c6049b33f5f", "f24532bf705590c6"]
+  },
+  "review-respond-a-failed-review-on-a-security-fix-head-starts-a-round.json": {
+    "dispatcher": ["3e9eb3c7438e4b38", "3e9eb3c7438e4b38"],
+    "hand": ["99cc8b1215fd14c8", "0fa4f390f2d285b1"],
+    "engine": ["c98f9e2f28b3a52d", "069aaccd0911b23d"]
+  },
+  "review-respond-a-failed-review-with-a-failed-qa-check-still-rebuilds.json": {
+    "dispatcher": ["aaf167a01f5c8de3", "aaf167a01f5c8de3"],
+    "hand": ["a547a6930d66c48f", "c1c0bd203a4f2585"],
+    "engine": ["0ecac886b00b3afe", "8ae875787fadfb1c"]
+  },
+  "review-respond-a-fallback-on-the-last-attempt-asks-a-person.json": {
+    "dispatcher": ["e0e7ab3fbb7d8151", "e0e7ab3fbb7d8151"],
+    "hand": ["8d89fe51ea83d556", "3e77a4b91e749083"],
+    "engine": ["0249d1765777a85d", "587ae877f73060f0"]
+  },
+  "review-respond-a-first-error-retries-at-no-cost.json": {
+    "dispatcher": ["e551cb1ab7c7af8a", "e551cb1ab7c7af8a"],
+    "hand": ["b2b519330cc9377a", "b9485d7e01a12875"],
+    "engine": ["7ff42295feeef45b", "b87177b1171c1b1d"]
+  },
+  "review-respond-a-held-review-on-an-engine-without-the-stage-keeps-the-rebuild.json": {
+    "dispatcher": ["1bc16ad049173247", "1bc16ad049173247"],
+    "hand": ["387752b5e8c8ac91", "eabb444abf5e6bcf"],
+    "engine": ["0fe36c6049b33f5f", "f24532bf705590c6"]
+  },
+  "review-respond-a-held-review-whose-request-is-already-posted-only-moves-the-task.json": {
+    "dispatcher": ["1bc16ad049173247", "1bc16ad049173247"],
+    "hand": ["387752b5e8c8ac91", "eabb444abf5e6bcf"],
+    "engine": ["0fe36c6049b33f5f", "f24532bf705590c6"]
+  },
+  "review-respond-a-live-round-with-no-result-is-waited-for.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "review-respond-a-merged-pull-request-is-not-rebuilt.json": {
+    "dispatcher": ["52410e0d359dadf6", "52410e0d359dadf6"],
+    "hand": ["1dee8571ccd068ad", "a3389b9c799ec1c2"],
+    "engine": ["1dee8571ccd068ad", "a3389b9c799ec1c2"]
+  },
+  "review-respond-a-missing-caller-rebuilds-the-next-sweep.json": {
+    "dispatcher": ["06ad2e9514fd4212", "06ad2e9514fd4212"],
+    "hand": ["9ae7ad2660e3733b", "e8af52a8343ca90e"],
+    "engine": ["c7db29179d52eaef", "b03950170ffccb6a"]
+  },
+  "review-respond-a-pull-request-the-gate-refused-rebuilds.json": {
+    "dispatcher": ["06ad2e9514fd4212", "06ad2e9514fd4212"],
+    "hand": ["9ae7ad2660e3733b", "e8af52a8343ca90e"],
+    "engine": ["c7db29179d52eaef", "b03950170ffccb6a"]
+  },
+  "review-respond-a-re-review-in-progress-is-not-read-as-the-old-failure.json": {
+    "dispatcher": ["0cc9b34154e8fc75", "0cc9b34154e8fc75"],
+    "hand": ["c168caa456860c61", "a050c9fa90fee172"],
+    "engine": ["c168caa456860c61", "a050c9fa90fee172"]
+  },
+  "review-respond-a-re-run-review-check-error-on-a-moved-head-with-a-live-round-is-a-new-head.json": {
+    "dispatcher": ["ad6d09185f9e023a", "ad6d09185f9e023a"],
+    "hand": ["612859657035726a", "33d9be177d203a90"],
+    "engine": ["032d63e813e4146a", "de102a9879941ca0"]
+  },
+  "review-respond-a-re-run-review-check-error-on-a-moved-head-with-an-expired-round-is-a-new-head.json": {
+    "dispatcher": ["59285590bc31d9b0", "59285590bc31d9b0"],
+    "hand": ["ec5487563b9e23a2", "dcdec22d6016324c"],
+    "engine": ["3f6838f75cc5c793", "2a6d84bdbd264cd9"]
+  },
+  "review-respond-a-re-run-review-check-pending-on-a-moved-head-with-a-live-round-is-a-new-head.json": {
+    "dispatcher": ["ad6d09185f9e023a", "ad6d09185f9e023a"],
+    "hand": ["612859657035726a", "33d9be177d203a90"],
+    "engine": ["032d63e813e4146a", "de102a9879941ca0"]
+  },
+  "review-respond-a-re-run-review-check-pending-on-a-moved-head-with-an-expired-round-is-a-new-head.json": {
+    "dispatcher": ["59285590bc31d9b0", "59285590bc31d9b0"],
+    "hand": ["ec5487563b9e23a2", "dcdec22d6016324c"],
+    "engine": ["3f6838f75cc5c793", "2a6d84bdbd264cd9"]
+  },
+  "review-respond-a-refusal-of-an-earlier-round-does-not-stop-this-one.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "review-respond-a-refused-round-pauses-the-task.json": {
+    "dispatcher": ["7ecd5558d4fe97f4", "7ecd5558d4fe97f4"],
+    "hand": ["0b6f66a7223a2240", "662df326be2df91c"],
+    "engine": ["cfd5f1a46c2eebe0", "50ca6215eeb5e3f5"]
+  },
+  "review-respond-a-response-head-goes-back-to-reviewing.json": {
+    "dispatcher": ["7c8631635184383c", "7c8631635184383c"],
+    "hand": ["7d506fbc4bb484c6", "b40a992669e3ea89"],
+    "engine": ["698f6834e4970bc1", "6421a345a9967392"]
+  },
+  "review-respond-a-response-head-in-reviewing-gets-a-review.json": {
+    "dispatcher": ["7ad49f4a83dc397a", "7ad49f4a83dc397a"],
+    "hand": ["408f2d1648130eba", "809c6f537b0054ed"],
+    "engine": ["a279846f4ba05204", "0cb1b78a23448c9e"]
+  },
+  "review-respond-a-review-check-on-its-way-for-the-same-head-is-waited-for.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "review-respond-a-review-check-on-its-way-with-an-expired-round-is-not-waited-for.json": {
+    "dispatcher": ["0bdcbb2c2e509ca5", "0bdcbb2c2e509ca5"],
+    "hand": ["50776e8bcac38958", "6aca4bf1cd0e1313"],
+    "engine": ["3f82227d7d2b1568", "bfc3dccfadd66250"]
+  },
+  "review-respond-a-review-failing-alone-in-checking-with-the-round-waiting-leaves-a-note-the-build-reads.json": {
+    "dispatcher": ["df1a8cfb7f8f3e22", "df1a8cfb7f8f3e22"],
+    "hand": ["f835b23b1eecd271", "cc1d45d07b96817c"],
+    "engine": ["f835b23b1eecd271", "cc1d45d07b96817c"]
+  },
+  "review-respond-a-review-held-by-declined-threads-asks-a-person.json": {
+    "dispatcher": ["1bc16ad049173247", "1bc16ad049173247"],
+    "hand": ["387752b5e8c8ac91", "eabb444abf5e6bcf"],
+    "engine": ["0fe36c6049b33f5f", "f24532bf705590c6"]
+  },
+  "review-respond-a-review-held-by-declined-threads-in-checking-asks-a-person.json": {
+    "dispatcher": ["df1a8cfb7f8f3e22", "df1a8cfb7f8f3e22"],
+    "hand": ["f835b23b1eecd271", "cc1d45d07b96817c"],
+    "engine": ["f835b23b1eecd271", "cc1d45d07b96817c"]
+  },
+  "review-respond-a-round-released-paused-starts-again-with-no-attempt.json": {
+    "dispatcher": ["a242878bd944b177", "a242878bd944b177"],
+    "hand": ["1a732c2b10f7de6f", "f910af7a5b5800ee"],
+    "engine": ["bfeb061f884bd191", "772c5ef07fe28db4"]
+  },
+  "review-respond-a-round-that-ended-with-no-head-asks-a-person.json": {
+    "dispatcher": ["da9aa93679ff6a72", "da9aa93679ff6a72"],
+    "hand": ["31aa9b5cbd4a7ead", "e4afc7495cea8f44"],
+    "engine": ["eda753de87f60af0", "ff19103c451745af"]
+  },
+  "review-respond-a-round-whose-branch-is-gone-rebuilds.json": {
+    "dispatcher": ["1e8baf6ab361bc1a", "1e8baf6ab361bc1a"],
+    "hand": ["78fe8ed8510db3e0", "c57666eae991ffd9"],
+    "engine": ["95802f25ef2c2be8", "549848fee9db407c"]
+  },
+  "review-respond-a-round-with-no-open-pull-request-rebuilds.json": {
+    "dispatcher": ["1e8baf6ab361bc1a", "1e8baf6ab361bc1a"],
+    "hand": ["78fe8ed8510db3e0", "c57666eae991ffd9"],
+    "engine": ["95802f25ef2c2be8", "549848fee9db407c"]
+  },
+  "review-respond-a-round-with-no-pull-request-at-all-rebuilds.json": {
+    "dispatcher": ["1e8baf6ab361bc1a", "1e8baf6ab361bc1a"],
+    "hand": ["78fe8ed8510db3e0", "c57666eae991ffd9"],
+    "engine": ["95802f25ef2c2be8", "549848fee9db407c"]
+  },
+  "review-respond-a-running-round-holds-a-slot.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "review-respond-a-second-error-in-a-row-is-an-attempt.json": {
+    "dispatcher": ["e07bb5ee5df8129b", "e07bb5ee5df8129b"],
+    "hand": ["4bb11536ed2b0a58", "116534bf64ae42ca"],
+    "engine": ["207736dd3cdd459e", "3c69a148e471efec"]
+  },
+  "review-respond-a-strangers-push-during-a-round-is-reviewed.json": {
+    "dispatcher": ["7db029c550281f64", "7db029c550281f64"],
+    "hand": ["69761e745b9f2580", "1edb85aa11e71abf"],
+    "engine": ["f57fa54e1b8a7368", "0030371a175e4ecf"]
+  },
+  "review-respond-a-task-with-the-missing-caller-noted-rebuilds-a-failed-review-at-once.json": {
+    "dispatcher": ["baddcd8203993ce2", "baddcd8203993ce2"],
+    "hand": ["0f0e3635f25cd1d7", "c10065c5288d8b37"],
+    "engine": ["f310870564143e6d", "196efede65bc8c1d"]
+  },
+  "review-respond-an-answer-already-acted-on-is-not-used-again.json": {
+    "dispatcher": ["53acb252bb460729", "53acb252bb460729"],
+    "hand": ["6d2bbd385eca3ce3", "fd9ae3d59010737a"],
+    "engine": ["3207e5f7c63fa27f", "0a3eff69f3b27b2c"]
+  },
+  "review-respond-an-answer-by-its-word-is-read-as-its-option.json": {
+    "dispatcher": ["f1cb919faec3ebf0", "f1cb919faec3ebf0"],
+    "hand": ["f95ffc31dacdc6b1", "e40262a487b9205c"],
+    "engine": ["5545405bc25e3d43", "6fa627d020bb72d2"]
+  },
+  "review-respond-an-answer-of-another-round-starts-one-round-at-attempt-one.json": {
+    "dispatcher": ["a756d4eedaca01e0", "a756d4eedaca01e0"],
+    "hand": ["1e17e62b5fe301b5", "74684b7613f2e550"],
+    "engine": ["a13815841f4835dd", "7d2ff4cb17383b3d"]
+  },
+  "review-respond-an-answer-of-re-review-starts-a-review-on-the-same-head.json": {
+    "dispatcher": ["f1cb919faec3ebf0", "f1cb919faec3ebf0"],
+    "hand": ["f95ffc31dacdc6b1", "e40262a487b9205c"],
+    "engine": ["5545405bc25e3d43", "6fa627d020bb72d2"]
+  },
+  "review-respond-an-answer-of-re-review-with-no-open-pull-request-plans-the-task-again.json": {
+    "dispatcher": ["40844b8b95ada9c2", "40844b8b95ada9c2"],
+    "hand": ["473cf792ed0a0609", "6dc9a25eb4118fae"],
+    "engine": ["6003184d4c8b0524", "6c995d5d563913df"]
+  },
+  "review-respond-an-answer-of-rebuild-plans-the-task-again.json": {
+    "dispatcher": ["f0229f885c9b2012", "f0229f885c9b2012"],
+    "hand": ["c10e80030acf436a", "e2074b96684d81bf"],
+    "engine": ["6dcae4a15a5f3dd3", "2db9a3e6e93a0d7f"]
+  },
+  "review-respond-an-answer-that-names-no-option-goes-back-to-needs-decision.json": {
+    "dispatcher": ["92b409c92c79e0d9", "92b409c92c79e0d9"],
+    "hand": ["ea4005d18d203ec0", "979d22a1d59d1260"],
+    "engine": ["ea4005d18d203ec0", "979d22a1d59d1260"]
+  },
+  "review-respond-an-earlier-rounds-note-on-the-head-is-not-the-live-rounds-response.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "review-respond-an-engine-without-the-stage-keeps-the-rebuild.json": {
+    "dispatcher": ["1bc16ad049173247", "1bc16ad049173247"],
+    "hand": ["387752b5e8c8ac91", "eabb444abf5e6bcf"],
+    "engine": ["0fe36c6049b33f5f", "f24532bf705590c6"]
+  },
+  "review-respond-an-errored-review-check-on-the-round-head-is-not-waited-for.json": {
+    "dispatcher": ["0bdcbb2c2e509ca5", "0bdcbb2c2e509ca5"],
+    "hand": ["50776e8bcac38958", "6aca4bf1cd0e1313"],
+    "engine": ["3f82227d7d2b1568", "bfc3dccfadd66250"]
+  },
+  "review-respond-an-expired-round-is-cancelled-and-a-person-decides.json": {
+    "dispatcher": ["ba4ef5882068dd93", "ba4ef5882068dd93"],
+    "hand": ["900cc4ce9d7f6c99", "8ec38fe109d989e3"],
+    "engine": ["caa8b57ddb641195", "484ea4f144967ec7"]
+  },
+  "review-respond-attempts-count-builds-reviews-and-rounds.json": {
+    "dispatcher": ["d51d5cb6caa563d9", "d51d5cb6caa563d9"],
+    "hand": ["423eccd2b06d128e", "eed6ad81f86c0692"],
+    "engine": ["a9c83a78ff4d56e5", "648dc22992154d3c"]
+  },
+  "review-respond-limits-in-the-config-set-the-claim-expiry.json": {
+    "dispatcher": ["77c3d9f4e24d1308", "77c3d9f4e24d1308"],
+    "hand": ["d2df77b877a524a4", "ba664a6c1f3fc233"],
+    "engine": ["36754cb320516c7a", "7ff5ecae3a83c106"]
+  },
+  "review-respond-the-last-attempt-spent-by-a-round-asks-a-person.json": {
+    "dispatcher": ["c2c3e2bffc0f7c6a", "c2c3e2bffc0f7c6a"],
+    "hand": ["1f7af7e666dfc40f", "f52c95e924fefaa5"],
+    "engine": ["b1b874037d2de9b0", "231ffdce8b7470b3"]
+  },
+  "reviewing-after-the-refusal-pause-does-nothing-more.json": {
+    "dispatcher": ["eae021fae032d2d3", "eae021fae032d2d3"],
+    "hand": ["c7df518811b6e483", "96f53c97211c5e56"],
+    "engine": ["c7df518811b6e483", "96f53c97211c5e56"]
+  },
+  "reviewing-retries-the-close-of-an-earlier-attempts-pr.json": {
+    "dispatcher": ["a0a7e8f3e5ae73cb", "a0a7e8f3e5ae73cb"],
+    "hand": ["f7000c1dfb1367c8", "6252100a8d086fa5"],
+    "engine": ["87e20489ecabbafe", "723e1036872f5d72"]
+  },
+  "reviewing-with-a-failing-check-at-the-limit-goes-to-needs-decision.json": {
+    "dispatcher": ["2f3b9f8d181724a5", "2f3b9f8d181724a5"],
+    "hand": ["0c8dbf99ef87136a", "ba8d7addb33d039f"],
+    "engine": ["87a9ee3ff93f24b9", "e769fcb6cf7241e8"]
+  },
+  "reviewing-with-a-failing-check-goes-back-to-building-with-the-findings.json": {
+    "dispatcher": ["1bc16ad049173247", "1bc16ad049173247"],
+    "hand": ["387752b5e8c8ac91", "eabb444abf5e6bcf"],
+    "engine": ["0fe36c6049b33f5f", "f24532bf705590c6"]
+  },
+  "reviewing-with-a-findings-note-typed-by-someone-else-is-not-the-engines.json": {
+    "dispatcher": ["1bc16ad049173247", "1bc16ad049173247"],
+    "hand": ["387752b5e8c8ac91", "eabb444abf5e6bcf"],
+    "engine": ["0fe36c6049b33f5f", "f24532bf705590c6"]
+  },
+  "reviewing-with-a-first-error-retries-at-no-cost.json": {
+    "dispatcher": ["7d5eb2e5be51f484", "7d5eb2e5be51f484"],
+    "hand": ["667eac7eae4e53cc", "7c427fec05f30ed9"],
+    "engine": ["8692b8c1d7432802", "21e6468fa3e84835"]
+  },
+  "reviewing-with-a-forged-failure-does-not-fail-the-review.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "reviewing-with-a-forged-success-after-the-engines-failure-is-ignored.json": {
+    "dispatcher": ["1bc16ad049173247", "1bc16ad049173247"],
+    "hand": ["387752b5e8c8ac91", "eabb444abf5e6bcf"],
+    "engine": ["0fe36c6049b33f5f", "f24532bf705590c6"]
+  },
+  "reviewing-with-a-live-review-claim-and-no-check-waits.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "reviewing-with-a-merged-pull-request-is-left-alone.json": {
+    "dispatcher": ["f321a9b780ace1ac", "f321a9b780ace1ac"],
+    "hand": ["607f992eb87d2811", "b08d78c29b6fec38"],
+    "engine": ["607f992eb87d2811", "b08d78c29b6fec38"]
+  },
+  "reviewing-with-a-new-head-has-no-check.json": {
+    "dispatcher": ["5b26ae8c13647660", "5b26ae8c13647660"],
+    "hand": ["00f5f3cd01f28ffd", "06ef2a1834686848"],
+    "engine": ["00f5f3cd01f28ffd", "06ef2a1834686848"]
+  },
+  "reviewing-with-a-passing-check-and-no-claim-still-moves-on.json": {
+    "dispatcher": ["3e67ec75941c7654", "3e67ec75941c7654"],
+    "hand": ["da86d77265377ae2", "9290f4e86c3bf4f4"],
+    "engine": ["da86d77265377ae2", "9290f4e86c3bf4f4"]
+  },
+  "reviewing-with-a-passing-check-moves-to-checking.json": {
+    "dispatcher": ["29dc6e551ffbcf9f", "29dc6e551ffbcf9f"],
+    "hand": ["ffd4e391350d1b90", "ba9a95cb3b1cb17b"],
+    "engine": ["55225f2e3b7c9a0e", "fb83aba1382ce39d"]
+  },
+  "reviewing-with-a-pending-check-waits.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "reviewing-with-a-plain-error-check-is-still-retried.json": {
+    "dispatcher": ["7d5eb2e5be51f484", "7d5eb2e5be51f484"],
+    "hand": ["667eac7eae4e53cc", "7c427fec05f30ed9"],
+    "engine": ["8692b8c1d7432802", "21e6468fa3e84835"]
+  },
+  "reviewing-with-a-pull-request-of-an-earlier-attempt-is-not-this-builds.json": {
+    "dispatcher": ["b9e54e24519fa748", "b9e54e24519fa748"],
+    "hand": ["fcb2a0262e68b1a9", "80fd3307cec74598"],
+    "engine": ["fcb2a0262e68b1a9", "80fd3307cec74598"]
+  },
+  "reviewing-with-a-refusal-check-from-someone-else-is-ignored.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "reviewing-with-a-refusal-check-older-than-the-claim-is-not-its-answer.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "reviewing-with-a-refusal-check-pauses-the-task-with-one-comment.json": {
+    "dispatcher": ["28a0656233c9aff6", "28a0656233c9aff6"],
+    "hand": ["e97bc5cd7567a49c", "af071a1161fea15d"],
+    "engine": ["35f3be5373375c23", "d59b501be8541fb1"]
+  },
+  "reviewing-with-a-refusal-description-outside-the-list-is-retried.json": {
+    "dispatcher": ["7d5eb2e5be51f484", "7d5eb2e5be51f484"],
+    "hand": ["667eac7eae4e53cc", "7c427fec05f30ed9"],
+    "engine": ["8692b8c1d7432802", "21e6468fa3e84835"]
+  },
+  "reviewing-with-a-second-error-in-a-row-counts-one-attempt.json": {
+    "dispatcher": ["2c808134dbfbc6b2", "2c808134dbfbc6b2"],
+    "hand": ["042e1df0454cb6ba", "8e9ec182a10d657f"],
+    "engine": ["950c8a092c4551c2", "708f45a44b9f88cf"]
+  },
+  "reviewing-with-a-status-from-someone-else-is-ignored.json": {
+    "dispatcher": ["35e0048ad462d18a", "35e0048ad462d18a"],
+    "hand": ["532823b70c391030", "266e9e6f6a99f234"],
+    "engine": ["62f9ac80ea4dc81e", "c993346562066bd0"]
+  },
+  "reviewing-with-a-stopped-run-counts-one-attempt.json": {
+    "dispatcher": ["eb1a0ffeb015f40e", "eb1a0ffeb015f40e"],
+    "hand": ["6918ce2a889f916f", "e7d7b9cad307a8f7"],
+    "engine": ["1836583c1c9a6d17", "fc7058c967193676"]
+  },
+  "reviewing-with-a-third-failed-attempt-by-errors-goes-to-needs-decision.json": {
+    "dispatcher": ["0ddcb82f0a7e76fc", "0ddcb82f0a7e76fc"],
+    "hand": ["9e75b9084432d439", "1b593866950c7daf"],
+    "engine": ["d1df2f6972749580", "a50429a82fe8e6e6"]
+  },
+  "reviewing-with-an-error-after-a-failed-review-is-a-first-error.json": {
+    "dispatcher": ["3fcdfa2744ecbfc1", "3fcdfa2744ecbfc1"],
+    "hand": ["7c82660bdfd03c69", "1e9eeab9dd29869d"],
+    "engine": ["d0e954faa8e879b1", "8e39bbcf56a228c4"]
+  },
+  "reviewing-with-an-error-check-waits-for-the-claim-to-expire.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "reviewing-with-an-error-older-than-the-claim-is-not-its-result.json": {
+    "dispatcher": ["385c99d17e0331f3", "385c99d17e0331f3"],
+    "hand": ["5e6183dd981be22c", "b8061b1a0bc3b38c"],
+    "engine": ["5e6183dd981be22c", "b8061b1a0bc3b38c"]
+  },
+  "reviewing-with-an-expired-review-claim-starts-another.json": {
+    "dispatcher": ["61c90e17178c8cde", "61c90e17178c8cde"],
+    "hand": ["77d5c27662c0ad63", "1e2d7cb7696ed3de"],
+    "engine": ["aaad25a8e4c7d6ec", "e1067366398a2c75"]
+  },
+  "reviewing-with-no-review-claim-starts-the-review.json": {
+    "dispatcher": ["35e0048ad462d18a", "35e0048ad462d18a"],
+    "hand": ["532823b70c391030", "266e9e6f6a99f234"],
+    "engine": ["62f9ac80ea4dc81e", "c993346562066bd0"]
+  },
+  "reviewing-with-the-comment-already-posted-but-no-label-pauses-without-a-second-comment.json": {
+    "dispatcher": ["a867c087a6831138", "a867c087a6831138"],
+    "hand": ["e2fd73802148a1de", "1f00462b39666934"],
+    "engine": ["5784d047c615b052", "8bc6ffc7c4fffebe"]
+  },
+  "reviewing-with-the-findings-note-already-posted-does-not-comment-twice.json": {
+    "dispatcher": ["1bc16ad049173247", "1bc16ad049173247"],
+    "hand": ["387752b5e8c8ac91", "eabb444abf5e6bcf"],
+    "engine": ["0fe36c6049b33f5f", "f24532bf705590c6"]
+  },
+  "reviewing-with-the-label-added-but-the-claim-still-live-releases-it-paused.json": {
+    "dispatcher": ["8e47e56457dab94b", "8e47e56457dab94b"],
+    "hand": ["ec2c0521dc1fbffd", "397324d18712aea9"],
+    "engine": ["8210acd24658a5de", "0db28c803b8dee6c"]
+  },
+  "reviewing-with-the-pause-lifted-after-a-refusal-runs-the-same-stage-again.json": {
+    "dispatcher": ["bb34d66621edfb50", "bb34d66621edfb50"],
+    "hand": ["6935fb60366ac85d", "bc7fc955c48d7127"],
+    "engine": ["59c7c5cc6380b5e2", "37d3a39c1e09d379"]
+  },
+  "reviewing-with-three-expired-review-claims-goes-to-needs-decision.json": {
+    "dispatcher": ["e65cdfe2954cb57e", "e65cdfe2954cb57e"],
+    "hand": ["e0d84f9d97ccd06b", "2e8bac57bded58fc"],
+    "engine": ["e0d84f9d97ccd06b", "2e8bac57bded58fc"]
+  },
+  "reviewing-without-a-pull-request-is-left-alone.json": {
+    "dispatcher": ["f321a9b780ace1ac", "f321a9b780ace1ac"],
+    "hand": ["607f992eb87d2811", "b08d78c29b6fec38"],
+    "engine": ["607f992eb87d2811", "b08d78c29b6fec38"]
+  },
+  "second-attempt-after-one-expired-claim.json": {
+    "dispatcher": ["38e4ee83db99e54c", "38e4ee83db99e54c"],
+    "hand": ["0db5ecab1c2be0d2", "7b8f29035f29bdd6"],
+    "engine": ["2e28aef6dd84acb6", "1a8ef2fd2850c56e"]
+  },
+  "security-hold-a-check-naming-another-claim-at-expiry-is-a-technical-hold.json": {
+    "dispatcher": ["c557b54e899f537d", "c557b54e899f537d"],
+    "hand": ["0f5fa15fe59d8189", "1eab26c8d6af285c"],
+    "engine": ["30ce9be92f93188d", "773fc6f6a2af5098"]
+  },
+  "security-hold-a-claim-released-engine-restart-with-no-check-holds-the-task.json": {
+    "dispatcher": ["98018f804dbe36fa", "98018f804dbe36fa"],
+    "hand": ["3337e35299c5abef", "c42e617c31c3ce45"],
+    "engine": ["3337e35299c5abef", "c42e617c31c3ce45"]
+  },
+  "security-hold-a-claim-released-paused-gives-no-hold-and-runs-again.json": {
+    "dispatcher": ["8668beabc0b26208", "8668beabc0b26208"],
+    "hand": ["d9a140924f9468b3", "458a758fa546903f"],
+    "engine": ["472f571a8bcc48c8", "d85a3bb660d55759"]
+  },
+  "security-hold-a-done-claim-then-a-status-naming-another-claim-is-a-technical-hold.json": {
+    "dispatcher": ["98018f804dbe36fa", "98018f804dbe36fa"],
+    "hand": ["3337e35299c5abef", "c42e617c31c3ce45"],
+    "engine": ["3337e35299c5abef", "c42e617c31c3ce45"]
+  },
+  "security-hold-a-hold-stays-after-an-answered-decision-request.json": {
+    "dispatcher": ["5809dfe99a79d4ac", "5809dfe99a79d4ac"],
+    "hand": ["641bf6200a32a231", "c947870fb1f84557"],
+    "engine": ["39f0e71cba14d47a", "fbe2e462fb17befc"]
+  },
+  "security-hold-a-hold-stays-with-a-later-passed-check.json": {
+    "dispatcher": ["eae021fae032d2d3", "eae021fae032d2d3"],
+    "hand": ["c7df518811b6e483", "96f53c97211c5e56"],
+    "engine": ["c7df518811b6e483", "96f53c97211c5e56"]
+  },
+  "security-hold-a-limit-stop-holds-the-task.json": {
+    "dispatcher": ["f0d3afb3712f8510", "f0d3afb3712f8510"],
+    "hand": ["1d848df0e19722cb", "4d2258b0a0e89685"],
+    "engine": ["dc0cc437f8a47d2e", "b122ce13c50e451e"]
+  },
+  "security-hold-a-live-claim-on-an-older-head-is-released-stopped.json": {
+    "dispatcher": ["65862558f7c78463", "65862558f7c78463"],
+    "hand": ["d95a57ce57401cac", "3b110c4c867db63d"],
+    "engine": ["f2c36209e3b62e36", "e334b2868be61b49"]
+  },
+  "security-hold-a-lost-race-claim-with-no-release-gets-no-usage-hold.json": {
+    "dispatcher": ["8668beabc0b26208", "8668beabc0b26208"],
+    "hand": ["d9a140924f9468b3", "458a758fa546903f"],
+    "engine": ["472f571a8bcc48c8", "d85a3bb660d55759"]
+  },
+  "security-hold-a-merged-task-with-no-release-gets-no-usage-hold.json": {
+    "dispatcher": ["37e3e564fbb8fbd7", "37e3e564fbb8fbd7"],
+    "hand": ["09fa08133d53324d", "12c6bf63a8e3bb19"],
+    "engine": ["09fa08133d53324d", "12c6bf63a8e3bb19"]
+  },
+  "security-hold-a-no-audit-result-check-holds-the-task-with-no-attempt.json": {
+    "dispatcher": ["f0d3afb3712f8510", "f0d3afb3712f8510"],
+    "hand": ["1d848df0e19722cb", "4d2258b0a0e89685"],
+    "engine": ["dc0cc437f8a47d2e", "b122ce13c50e451e"]
+  },
+  "security-hold-a-passed-check-naming-another-claim-is-never-a-pass.json": {
+    "dispatcher": ["eae021fae032d2d3", "eae021fae032d2d3"],
+    "hand": ["c7df518811b6e483", "96f53c97211c5e56"],
+    "engine": ["c7df518811b6e483", "96f53c97211c5e56"]
+  },
+  "security-hold-a-paused-label-removed-three-times-is-added-back-with-a-count-of-3.json": {
+    "dispatcher": ["bf9eb0797c2b8f7c", "bf9eb0797c2b8f7c"],
+    "hand": ["641bf6200a32a231", "c947870fb1f84557"],
+    "engine": ["e7e7ddd305d90d40", "a9ea8d773d06ff9e"]
+  },
+  "security-hold-a-qa-failure-and-no-audit-result-goes-to-building-with-qas-note.json": {
+    "dispatcher": ["3df231833100636e", "3df231833100636e"],
+    "hand": ["cbb4afbe0caa14ed", "080f8eee2f9ea7da"],
+    "engine": ["9c64e20ec39142b2", "dd3b13adad8fe770"]
+  },
+  "security-hold-a-qa-failure-with-an-unknown-security-total-is-a-usage-hold.json": {
+    "dispatcher": ["dad4d67c96a0989f", "dad4d67c96a0989f"],
+    "hand": ["1637dad523392a57", "8285cc4f1b548f7c"],
+    "engine": ["1637dad523392a57", "8285cc4f1b548f7c"]
+  },
+  "security-hold-a-record-edited-by-someone-else-is-written-again.json": {
+    "dispatcher": ["98018f804dbe36fa", "98018f804dbe36fa"],
+    "hand": ["3337e35299c5abef", "c42e617c31c3ce45"],
+    "engine": ["3337e35299c5abef", "c42e617c31c3ce45"]
+  },
+  "security-hold-a-refused-run-with-no-release-is-a-usage-hold-only.json": {
+    "dispatcher": ["8e44ddcda9062a07", "8e44ddcda9062a07"],
+    "hand": ["8ad7e92e37dfaac1", "c36513806ef4af93"],
+    "engine": ["7732bfc1f5eaae2d", "641abab35c8c8961"]
+  },
+  "security-hold-a-restart-newer-than-the-record-ends-the-hold.json": {
+    "dispatcher": ["8668beabc0b26208", "8668beabc0b26208"],
+    "hand": ["d9a140924f9468b3", "458a758fa546903f"],
+    "engine": ["472f571a8bcc48c8", "d85a3bb660d55759"]
+  },
+  "security-hold-a-second-claim-on-one-head-is-judged-by-its-own-check.json": {
+    "dispatcher": ["ba37e35bab1b6530", "ba37e35bab1b6530"],
+    "hand": ["1970e87a4cb817cc", "4de33f53e0c540fe"],
+    "engine": ["a7e60070bd82260e", "2eac22339495aeb7"]
+  },
+  "security-hold-a-sweep-stopped-after-the-held-release-is-finished-by-the-next.json": {
+    "dispatcher": ["98018f804dbe36fa", "98018f804dbe36fa"],
+    "hand": ["3337e35299c5abef", "c42e617c31c3ce45"],
+    "engine": ["3337e35299c5abef", "c42e617c31c3ce45"]
+  },
+  "security-hold-a-technical-hold-ends-on-a-new-head-once-the-label-is-off.json": {
+    "dispatcher": ["c01742dd979e9046", "c01742dd979e9046"],
+    "hand": ["391d4082cad218fa", "711312bf055d26ab"],
+    "engine": ["796eec01a9d9a6de", "e10e8a50bfabae6a"]
+  },
+  "security-hold-a-technical-hold-on-a-claim-with-no-head-line-ends-on-a-new-head.json": {
+    "dispatcher": ["c01742dd979e9046", "c01742dd979e9046"],
+    "hand": ["391d4082cad218fa", "711312bf055d26ab"],
+    "engine": ["796eec01a9d9a6de", "e10e8a50bfabae6a"]
+  },
+  "security-hold-a-usage-hold-from-an-earlier-claim-stands-on-a-new-head.json": {
+    "dispatcher": ["51ee5af816d339db", "51ee5af816d339db"],
+    "hand": ["d31314c862cccd94", "cf361f5187f22cdb"],
+    "engine": ["ad221fccffee4210", "96981fa6856f628f"]
+  },
+  "security-hold-an-answered-check-whose-release-never-lands-is-a-usage-hold.json": {
+    "dispatcher": ["dad4d67c96a0989f", "dad4d67c96a0989f"],
+    "hand": ["1637dad523392a57", "8285cc4f1b548f7c"],
+    "engine": ["1637dad523392a57", "8285cc4f1b548f7c"]
+  },
+  "security-hold-an-answered-check-with-no-release-yet-moves-on.json": {
+    "dispatcher": ["26cf50971293c614", "26cf50971293c614"],
+    "hand": ["4d2f40bc465db333", "a884a5363bfc5eef"],
+    "engine": ["87f9fe685e427ff2", "b32c10e66aa83757"]
+  },
+  "security-hold-an-edited-release-comment-is-a-usage-hold.json": {
+    "dispatcher": ["dad4d67c96a0989f", "dad4d67c96a0989f"],
+    "hand": ["1637dad523392a57", "8285cc4f1b548f7c"],
+    "engine": ["1637dad523392a57", "8285cc4f1b548f7c"]
+  },
+  "security-hold-an-error-check-that-is-no-refusal-holds-the-task.json": {
+    "dispatcher": ["f0d3afb3712f8510", "f0d3afb3712f8510"],
+    "hand": ["1d848df0e19722cb", "4d2258b0a0e89685"],
+    "engine": ["dc0cc437f8a47d2e", "b122ce13c50e451e"]
+  },
+  "security-hold-an-unknown-total-holds-a-task-whose-check-passed.json": {
+    "dispatcher": ["dad4d67c96a0989f", "dad4d67c96a0989f"],
+    "hand": ["1637dad523392a57", "8285cc4f1b548f7c"],
+    "engine": ["1637dad523392a57", "8285cc4f1b548f7c"]
+  },
+  "slots-a-free-slot-is-taken-by-the-oldest-queued-task.json": {
+    "dispatcher": ["491260b5589ad6d9", "491260b5589ad6d9"],
+    "hand": ["e9e64cc22dc412a0", "d8d8dc2cac1c712e"],
+    "engine": ["4dc72e6c3f53ca71", "6ab5b7f72d71d866"]
+  },
+  "slots-a-requeue-counts-from-its-latest-queue-event.json": {
+    "dispatcher": ["5b91bac65cdd8ccb", "5b91bac65cdd8ccb"],
+    "hand": ["c723a42ff8a531f8", "0d5b215eca11004e"],
+    "engine": ["51c5cdd6db1bdb60", "76461bf5cca13a7f"]
+  },
+  "slots-equal-queue-times-go-lowest-number-first.json": {
+    "dispatcher": ["f2623b8acaae660e", "f2623b8acaae660e"],
+    "hand": ["425a5cd59e31265e", "6ef4727c2867af6e"],
+    "engine": ["caf6c9cfb7084589", "095bde8eee480cfc"]
+  },
+  "slots-queued-tasks-go-oldest-queued-first.json": {
+    "dispatcher": ["491260b5589ad6d9", "491260b5589ad6d9"],
+    "hand": ["e9e64cc22dc412a0", "d8d8dc2cac1c712e"],
+    "engine": ["4dc72e6c3f53ca71", "6ab5b7f72d71d866"]
+  },
+  "slots-the-cap-counts-open-claims-of-every-stage.json": {
+    "dispatcher": ["748cc4bc431adca7", "748cc4bc431adca7"],
+    "hand": ["1f6c7345c7c63a24", "5416e54bfb9523b8"],
+    "engine": ["1f6c7345c7c63a24", "5416e54bfb9523b8"]
+  },
+  "spec-an-issue-with-sub-issues-holds-no-slot.json": {
+    "dispatcher": ["4c9911013b7be13a", "4c9911013b7be13a"],
+    "hand": ["0f6c4c9b170039ff", "62bd49e1ce404e6d"],
+    "engine": ["9a40c5813d969e98", "47ba30245bde7d61"]
+  },
+  "spec-an-issue-with-sub-issues-is-never-claimed.json": {
+    "dispatcher": ["e9da17a1bc8bbd3c", "e9da17a1bc8bbd3c"],
+    "hand": ["fdd837aa45775aee", "0ec932c358ec41d3"],
+    "engine": ["169678932182d9f0", "340e6022be306fd0"]
+  },
+  "spec-close-a-list-edited-by-someone-else-closes-nothing.json": {
+    "dispatcher": ["7a0b0911281c85b5", "7a0b0911281c85b5"],
+    "hand": ["8f345aa15ed6846c", "45c115d15c923c4f"],
+    "engine": ["9a855dfb36100ecb", "7b336426d0ea1257"]
+  },
+  "spec-close-a-list-edited-earlier-still-closes-nothing-after-a-new-one.json": {
+    "dispatcher": ["8dde7ae4c2164ca2", "8dde7ae4c2164ca2"],
+    "hand": ["c71fddd9dde41e4a", "cb430309cd9915fb"],
+    "engine": ["c71fddd9dde41e4a", "cb430309cd9915fb"]
+  },
+  "spec-close-a-list-older-than-the-comments-the-sweep-reads-still-counts.json": {
+    "dispatcher": ["59fb0368d2561421", "59fb0368d2561421"],
+    "hand": ["8d7ae8e23a0d8c43", "3e5c2aec55347d11"],
+    "engine": ["8d7ae8e23a0d8c43", "3e5c2aec55347d11"]
+  },
+  "spec-close-a-listed-sub-issue-withdrawn-and-closed-says-spec-incomplete.json": {
+    "dispatcher": ["c4fe0c757a43f659", "c4fe0c757a43f659"],
+    "hand": ["dc0eb054683959b9", "3afc64d2ac8d9666"],
+    "engine": ["dc0eb054683959b9", "3afc64d2ac8d9666"]
+  },
+  "spec-close-a-note-typed-by-someone-else-is-not-the-engines.json": {
+    "dispatcher": ["c4fe0c757a43f659", "c4fe0c757a43f659"],
+    "hand": ["dc0eb054683959b9", "3afc64d2ac8d9666"],
+    "engine": ["dc0eb054683959b9", "3afc64d2ac8d9666"]
+  },
+  "spec-close-a-parent-already-closed-is-left-alone.json": {
+    "dispatcher": ["8dde7ae4c2164ca2", "8dde7ae4c2164ca2"],
+    "hand": ["c71fddd9dde41e4a", "cb430309cd9915fb"],
+    "engine": ["c71fddd9dde41e4a", "cb430309cd9915fb"]
+  },
+  "spec-close-a-paused-spec-is-left-alone.json": {
+    "dispatcher": ["88c325907ee152d0", "88c325907ee152d0"],
+    "hand": ["ca2763bb5129049f", "e7d049314ae7544f"],
+    "engine": ["ca2763bb5129049f", "e7d049314ae7544f"]
+  },
+  "spec-close-a-sub-issue-closed-by-someone-elses-pull-request-says-spec-incomplete.json": {
+    "dispatcher": ["c4fe0c757a43f659", "c4fe0c757a43f659"],
+    "hand": ["dc0eb054683959b9", "3afc64d2ac8d9666"],
+    "engine": ["dc0eb054683959b9", "3afc64d2ac8d9666"]
+  },
+  "spec-close-a-sub-issue-closed-in-ready-to-merge-with-no-merge-says-spec-incomplete.json": {
+    "dispatcher": ["c4fe0c757a43f659", "c4fe0c757a43f659"],
+    "hand": ["dc0eb054683959b9", "3afc64d2ac8d9666"],
+    "engine": ["dc0eb054683959b9", "3afc64d2ac8d9666"]
+  },
+  "spec-close-a-sub-issue-closed-since-the-sweep-read-it-is-waited-for.json": {
+    "dispatcher": ["8dde7ae4c2164ca2", "8dde7ae4c2164ca2"],
+    "hand": ["c71fddd9dde41e4a", "cb430309cd9915fb"],
+    "engine": ["c71fddd9dde41e4a", "cb430309cd9915fb"]
+  },
+  "spec-close-a-sub-issue-closed-without-a-merge-says-spec-incomplete.json": {
+    "dispatcher": ["c4fe0c757a43f659", "c4fe0c757a43f659"],
+    "hand": ["dc0eb054683959b9", "3afc64d2ac8d9666"],
+    "engine": ["dc0eb054683959b9", "3afc64d2ac8d9666"]
+  },
+  "spec-close-a-sub-issue-the-factory-never-ran-does-not-have-to-be-merged.json": {
+    "dispatcher": ["7927a4a67ed9b0f1", "7927a4a67ed9b0f1"],
+    "hand": ["4dd9d6b8dd438889", "0ba71f323c606a49"],
+    "engine": ["4dd9d6b8dd438889", "0ba71f323c606a49"]
+  },
+  "spec-close-an-open-sub-issue-keeps-the-spec-open.json": {
+    "dispatcher": ["8dde7ae4c2164ca2", "8dde7ae4c2164ca2"],
+    "hand": ["c71fddd9dde41e4a", "cb430309cd9915fb"],
+    "engine": ["c71fddd9dde41e4a", "cb430309cd9915fb"]
+  },
+  "spec-close-an-open-sub-issue-never-run-keeps-the-spec-open.json": {
+    "dispatcher": ["8dde7ae4c2164ca2", "8dde7ae4c2164ca2"],
+    "hand": ["c71fddd9dde41e4a", "cb430309cd9915fb"],
+    "engine": ["c71fddd9dde41e4a", "cb430309cd9915fb"]
+  },
+  "spec-close-an-unlisted-sub-issue-that-once-had-a-state-says-spec-incomplete.json": {
+    "dispatcher": ["7927a4a67ed9b0f1", "7927a4a67ed9b0f1"],
+    "hand": ["4dd9d6b8dd438889", "0ba71f323c606a49"],
+    "engine": ["4dd9d6b8dd438889", "0ba71f323c606a49"]
+  },
+  "spec-close-an-unreadable-parent-is-left-alone.json": {
+    "dispatcher": ["a7934c6ba64429fa", "a7934c6ba64429fa"],
+    "hand": ["df13956dbf3085fc", "3b7a10fb85747d14"],
+    "engine": ["df13956dbf3085fc", "3b7a10fb85747d14"]
+  },
+  "spec-close-every-sub-issue-merged-closes-the-spec.json": {
+    "dispatcher": ["e56c86e1dda1f302", "e56c86e1dda1f302"],
+    "hand": ["f1647963c53de619", "315cdde27abf2b2c"],
+    "engine": ["f1647963c53de619", "315cdde27abf2b2c"]
+  },
+  "spec-close-spec-incomplete-is-said-once.json": {
+    "dispatcher": ["8dde7ae4c2164ca2", "8dde7ae4c2164ca2"],
+    "hand": ["c71fddd9dde41e4a", "cb430309cd9915fb"],
+    "engine": ["c71fddd9dde41e4a", "cb430309cd9915fb"]
+  },
+  "spec-close-the-last-sub-issue-merged-closes-the-spec-before-it-is-recorded.json": {
+    "dispatcher": ["91ec1281c2cdb491", "91ec1281c2cdb491"],
+    "hand": ["7d5ac980852a85a6", "378a380de705b6f3"],
+    "engine": ["7d5ac980852a85a6", "378a380de705b6f3"]
+  },
+  "spec-entry-a-former-task-with-a-stage-still-running-releases-it.json": {
+    "dispatcher": ["7da76eac17123180", "7da76eac17123180"],
+    "hand": ["830dc6bf3257db67", "b6ea9554071d38f7"],
+    "engine": ["7a2e726b445865e0", "8bade17c26994a0c"]
+  },
+  "spec-entry-a-former-task-with-no-state-is-entered.json": {
+    "dispatcher": ["ce72a1f0c30c1f38", "ce72a1f0c30c1f38"],
+    "hand": ["f9b8b083b6e4d019", "971421190f5bba8e"],
+    "engine": ["60504f12296d340f", "5d6726dc01393da5"]
+  },
+  "spec-entry-a-kill-switch-off-enters-nothing.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "spec-entry-a-labelled-parent-queues-its-stateless-open-sub-issues.json": {
+    "dispatcher": ["56ba4b5bc04ba8fa", "56ba4b5bc04ba8fa"],
+    "hand": ["37612205d9cf0746", "b883329ee8bfdb8b"],
+    "engine": ["2dfddd4b8116ceb4", "e9fc1cb872a7e4b5"]
+  },
+  "spec-entry-a-list-edited-by-someone-else-is-not-there.json": {
+    "dispatcher": ["ce72a1f0c30c1f38", "ce72a1f0c30c1f38"],
+    "hand": ["f9b8b083b6e4d019", "971421190f5bba8e"],
+    "engine": ["60504f12296d340f", "5d6726dc01393da5"]
+  },
+  "spec-entry-a-list-typed-by-someone-else-is-not-the-engines.json": {
+    "dispatcher": ["ce72a1f0c30c1f38", "ce72a1f0c30c1f38"],
+    "hand": ["f9b8b083b6e4d019", "971421190f5bba8e"],
+    "engine": ["60504f12296d340f", "5d6726dc01393da5"]
+  },
+  "spec-entry-a-listed-sub-issue-stands-after-the-spec-label-is-gone.json": {
+    "dispatcher": ["c302b836223cc945", "c302b836223cc945"],
+    "hand": ["06ad3159121f6434", "348856d78e5409e1"],
+    "engine": ["861147b26b4f9aeb", "3b3ed2cbaf86063e"]
+  },
+  "spec-entry-a-paused-parent-enters-nothing.json": {
+    "dispatcher": ["88c325907ee152d0", "88c325907ee152d0"],
+    "hand": ["ca2763bb5129049f", "e7d049314ae7544f"],
+    "engine": ["ca2763bb5129049f", "e7d049314ae7544f"]
+  },
+  "spec-entry-a-spec-whose-sub-issues-all-have-a-state-is-listed-with-none.json": {
+    "dispatcher": ["7a0b0911281c85b5", "7a0b0911281c85b5"],
+    "hand": ["8f345aa15ed6846c", "45c115d15c923c4f"],
+    "engine": ["9a855dfb36100ecb", "7b336426d0ea1257"]
+  },
+  "spec-entry-a-sub-issue-the-entry-queued-is-planned.json": {
+    "dispatcher": ["79fc532404df3a56", "79fc532404df3a56"],
+    "hand": ["fd35e695257c69e7", "b8f3bbda623598a6"],
+    "engine": ["dbdfd28a1c7b7f64", "9b39a16a908b33cc"]
+  },
+  "spec-entry-an-entered-spec-queues-nothing-again.json": {
+    "dispatcher": ["8dde7ae4c2164ca2", "8dde7ae4c2164ca2"],
+    "hand": ["c71fddd9dde41e4a", "cb430309cd9915fb"],
+    "engine": ["c71fddd9dde41e4a", "cb430309cd9915fb"]
+  },
+  "spec-entry-an-interrupted-sweep-lists-what-it-had-queued.json": {
+    "dispatcher": ["abb29e452fbb76d9", "abb29e452fbb76d9"],
+    "hand": ["3cdd3ac123d3fd43", "38ceff9810d53843"],
+    "engine": ["a0370694d90fda0c", "623bdcc709a9357a"]
+  },
+  "spec-entry-an-unreadable-parent-enters-nothing-and-says-so.json": {
+    "dispatcher": ["d1b323f9f5580abf", "d1b323f9f5580abf"],
+    "hand": ["ee491e3f2a260542", "8038112aa80067c9"],
+    "engine": ["ee491e3f2a260542", "8038112aa80067c9"]
+  },
+  "spec-label-a-parent-with-a-state-keeps-the-guard.json": {
+    "dispatcher": ["4eb0b8cbbf309462", "4eb0b8cbbf309462"],
+    "hand": ["8569564a95161991", "74d1c65a3bea8042"],
+    "engine": ["8569564a95161991", "74d1c65a3bea8042"]
+  },
+  "spec-label-on-a-task-already-noted-is-said-in-the-log-only.json": {
+    "dispatcher": ["01a0a99e47e634da", "01a0a99e47e634da"],
+    "hand": ["1f0b693a0fa29c75", "d9cb573d7767fdb6"],
+    "engine": ["59b11214db8ca9e1", "369febc0246ac37f"]
+  },
+  "spec-label-on-a-task-leaves-it-running-and-says-so.json": {
+    "dispatcher": ["83ac519a2c3ee54b", "83ac519a2c3ee54b"],
+    "hand": ["01e4e9fc2d07c255", "542db2a82b127bf6"],
+    "engine": ["ec01b33aec67f46b", "fc00d788b7de8363"]
+  },
+  "spec-nested-a-marked-sub-issue-with-an-unreadable-parent-is-not-entered.json": {
+    "dispatcher": ["49a7598b0276aa66", "49a7598b0276aa66"],
+    "hand": ["5fd6de544662b769", "83f944ff5d41bdf7"],
+    "engine": ["5fd6de544662b769", "83f944ff5d41bdf7"]
+  },
+  "spec-nested-a-paused-sub-issue-marked-spec-is-left-alone.json": {
+    "dispatcher": ["8dde7ae4c2164ca2", "8dde7ae4c2164ca2"],
+    "hand": ["c71fddd9dde41e4a", "cb430309cd9915fb"],
+    "engine": ["c71fddd9dde41e4a", "cb430309cd9915fb"]
+  },
+  "spec-nested-a-queued-sub-issue-marked-spec-goes-to-needs-decision.json": {
+    "dispatcher": ["9beeb0655b9b3d68", "9beeb0655b9b3d68"],
+    "hand": ["127240e4fef5cd0d", "5e690266ac8cf0c4"],
+    "engine": ["127240e4fef5cd0d", "5e690266ac8cf0c4"]
+  },
+  "spec-nested-a-queued-sub-issue-with-sub-issues-of-its-own-is-asked.json": {
+    "dispatcher": ["5731c78718670d67", "5731c78718670d67"],
+    "hand": ["7757903876e78724", "f66a1f0f627c62dd"],
+    "engine": ["7757903876e78724", "f66a1f0f627c62dd"]
+  },
+  "spec-nested-a-request-whose-state-never-landed-is-only-labelled.json": {
+    "dispatcher": ["b14cf56a4c1aed91", "b14cf56a4c1aed91"],
+    "hand": ["0314df7d45d2337c", "9415bb0e53592aa0"],
+    "engine": ["0314df7d45d2337c", "9415bb0e53592aa0"]
+  },
+  "spec-nested-a-sub-issue-answered-and-queued-is-planned-again.json": {
+    "dispatcher": ["2e9de8e12d190e4e", "2e9de8e12d190e4e"],
+    "hand": ["632e743faba73d30", "3de7fae1f387e1e2"],
+    "engine": ["f7201c9d009f51db", "32901c71944772e8"]
+  },
+  "spec-nested-a-sub-issue-marked-spec-answered-and-queued-is-planned.json": {
+    "dispatcher": ["198346bf78063fe9", "198346bf78063fe9"],
+    "hand": ["12632291e74395ef", "bf65e3c26c373813"],
+    "engine": ["98e25e4f9c9cae55", "08657574f31c7a97"]
+  },
+  "spec-nested-a-sub-issue-marked-spec-is-not-entered-and-is-asked.json": {
+    "dispatcher": ["725557080f50c2d5", "725557080f50c2d5"],
+    "hand": ["9edd7fb7fa37cfbe", "f13be918fbc41595"],
+    "engine": ["b7586b311ab85386", "22614d11e351cc31"]
+  },
+  "spec-nested-a-sub-issue-of-a-marked-spec-with-a-claim-does-not-split.json": {
+    "dispatcher": ["de95dd6b44c6960b", "de95dd6b44c6960b"],
+    "hand": ["ee1d15fb1fc8a6e6", "2d2d9c82f4f9cddf"],
+    "engine": ["82dc4bef607ad9d0", "b8f86c60cd0b3224"]
+  },
+  "spec-nested-a-sub-issue-of-a-task-splits-as-usual.json": {
+    "dispatcher": ["c7f1c5155e4ec4bb", "c7f1c5155e4ec4bb"],
+    "hand": ["7cc2c8489dc7da70", "ffaaded108239a44"],
+    "engine": ["2ac7384c10b385db", "331ab9f4ff9812f5"]
+  },
+  "spec-nested-a-sub-issue-whose-plan-splits-goes-to-needs-decision.json": {
+    "dispatcher": ["de95dd6b44c6960b", "de95dd6b44c6960b"],
+    "hand": ["ee1d15fb1fc8a6e6", "2d2d9c82f4f9cddf"],
+    "engine": ["82dc4bef607ad9d0", "b8f86c60cd0b3224"]
+  },
+  "spec-nested-a-sub-issue-with-an-unreadable-parent-is-not-split.json": {
+    "dispatcher": ["4756176dfdec1fa0", "4756176dfdec1fa0"],
+    "hand": ["6e26b5bda3c51ce8", "7237e7edb3717471"],
+    "engine": ["6e26b5bda3c51ce8", "7237e7edb3717471"]
+  },
+  "spec-nested-a-withdrawn-sub-issue-marked-spec-is-left-alone.json": {
+    "dispatcher": ["8dde7ae4c2164ca2", "8dde7ae4c2164ca2"],
+    "hand": ["c71fddd9dde41e4a", "cb430309cd9915fb"],
+    "engine": ["c71fddd9dde41e4a", "cb430309cd9915fb"]
+  },
+  "spec-nested-an-approved-plan-that-splits-a-sub-issue-is-asked.json": {
+    "dispatcher": ["438d614c8d633793", "438d614c8d633793"],
+    "hand": ["d73c081181478948", "1c653463c138cdcf"],
+    "engine": ["d73c081181478948", "1c653463c138cdcf"]
+  },
+  "spec-plan-a-kill-switch-off-starts-no-spec-plan.json": {
+    "dispatcher": ["4dee82d1089c4250", "4dee82d1089c4250"],
+    "hand": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"],
+    "engine": ["cbc633f781fa2ff6", "cbc633f781fa2ff6"]
+  },
+  "spec-plan-a-labelled-issue-without-sub-issues-is-claimed-for-a-spec-plan.json": {
+    "dispatcher": ["22d1fa7d8185d9cc", "22d1fa7d8185d9cc"],
+    "hand": ["573727768e59933a", "5501ddba15a6fd6e"],
+    "engine": ["303b432de6fd0984", "0f074f39e7a95428"]
+  },
+  "spec-plan-a-marked-issue-waits-while-every-slot-is-taken.json": {
+    "dispatcher": ["88c325907ee152d0", "88c325907ee152d0"],
+    "hand": ["ca2763bb5129049f", "e7d049314ae7544f"],
+    "engine": ["ca2763bb5129049f", "e7d049314ae7544f"]
+  },
+  "spec-plan-a-marked-sub-issue-with-no-sub-issues-is-held-and-gets-no-spec-plan.json": {
+    "dispatcher": ["f63c4abf7e26c0e1", "f63c4abf7e26c0e1"],
+    "hand": ["5861f6ae39f8ad51", "bac2270b033974c2"],
+    "engine": ["5861f6ae39f8ad51", "bac2270b033974c2"]
+  },
+  "spec-plan-a-paused-marked-issue-starts-no-spec-plan.json": {
+    "dispatcher": ["88c325907ee152d0", "88c325907ee152d0"],
+    "hand": ["ca2763bb5129049f", "e7d049314ae7544f"],
+    "engine": ["ca2763bb5129049f", "e7d049314ae7544f"]
+  },
+  "spec-plan-a-spec-plan-holds-a-slot-and-the-next-waits.json": {
+    "dispatcher": ["88c325907ee152d0", "88c325907ee152d0"],
+    "hand": ["ca2763bb5129049f", "e7d049314ae7544f"],
+    "engine": ["ca2763bb5129049f", "e7d049314ae7544f"]
+  },
+  "spec-plan-a-split-parent-is-not-entered-again.json": {
+    "dispatcher": ["07c4af280807f6ad", "07c4af280807f6ad"],
+    "hand": ["18a9a92ca33964ef", "7741815cb6f73163"],
+    "engine": ["18a9a92ca33964ef", "7741815cb6f73163"]
+  },
+  "spec-plan-a-split-whose-children-are-gone-is-not-planned-again.json": {
+    "dispatcher": ["88c325907ee152d0", "88c325907ee152d0"],
+    "hand": ["ca2763bb5129049f", "e7d049314ae7544f"],
+    "engine": ["ca2763bb5129049f", "e7d049314ae7544f"]
+  },
+  "spec-plan-always-asks-for-approval-below-plan-approval.json": {
+    "dispatcher": ["6c4a86e879558601", "6c4a86e879558601"],
+    "hand": ["ac14fd12896b5067", "164c87bfebde05eb"],
+    "engine": ["271bfa99908a1591", "e7a3815c16ac8ddc"]
+  },
+  "spec-plan-answered-no-plans-again-with-the-answer.json": {
+    "dispatcher": ["e326d899cf2916e7", "e326d899cf2916e7"],
+    "hand": ["52b6e06162a60f73", "c26455c5e48c2aba"],
+    "engine": ["9f939b92c9cb4786", "ae7f3a73c27b80e2"]
+  },
+  "spec-plan-answered-yes-is-split-by-the-existing-path.json": {
+    "dispatcher": ["7a3ae0edb17bbac8", "7a3ae0edb17bbac8"],
+    "hand": ["a88172f810d275a0", "c41627b74c1e8dca"],
+    "engine": ["52bfc230e3b6e9c4", "efdc7e4bb94c289f"]
+  },
+  "spec-plan-the-daily-cap-holds-a-spec-plan-at-the-door.json": {
+    "dispatcher": ["6d4fa581aab64666", "6d4fa581aab64666"],
+    "hand": ["554e79af66eb3265", "d6d73ef68802146d"],
+    "engine": ["9c326aa4920907ec", "aff62d53f6d07bb9"]
+  },
+  "spec-plan-the-label-on-a-running-task-is-no-spec-plan.json": {
+    "dispatcher": ["18c427fd3ca10c0d", "18c427fd3ca10c0d"],
+    "hand": ["68d633854c250e3a", "7f659d361a27dc79"],
+    "engine": ["68d633854c250e3a", "7f659d361a27dc79"]
+  },
+  "spec-plan-waiting-for-approval-is-still-a-spec-plan.json": {
+    "dispatcher": ["88c325907ee152d0", "88c325907ee152d0"],
+    "hand": ["ca2763bb5129049f", "e7d049314ae7544f"],
+    "engine": ["ca2763bb5129049f", "e7d049314ae7544f"]
+  },
+  "spec-plan-with-one-entry-is-a-failed-attempt.json": {
+    "dispatcher": ["b30676e02c9fddac", "b30676e02c9fddac"],
+    "hand": ["e29888f9185d25ae", "4609802bf3b7c5ac"],
+    "engine": ["94d01e5a8ec8a351", "16063907631085fb"]
+  },
+  "spec-plan-without-a-split-is-a-failed-attempt.json": {
+    "dispatcher": ["b30676e02c9fddac", "b30676e02c9fddac"],
+    "hand": ["e29888f9185d25ae", "4609802bf3b7c5ac"],
+    "engine": ["94d01e5a8ec8a351", "16063907631085fb"]
+  },
+  "split-a-child-answered-and-queued-is-planned-again.json": {
+    "dispatcher": ["a7a41598b9da7130", "a7a41598b9da7130"],
+    "hand": ["7c60cb57a8ed3535", "31eb3e5ccf03ad4a"],
+    "engine": ["8777809c4f082891", "e4805f887506111e"]
+  },
+  "split-a-child-still-in-merged-closes-the-parent.json": {
+    "dispatcher": ["27b91cef4c1eb55b", "27b91cef4c1eb55b"],
+    "hand": ["a9384b6407ef1dae", "c55b80f485010697"],
+    "engine": ["a9384b6407ef1dae", "c55b80f485010697"]
+  },
+  "split-a-child-that-is-not-merged-closes-nothing.json": {
+    "dispatcher": ["c5b8500795b96721", "c5b8500795b96721"],
+    "hand": ["642763742e8d0686", "bf85817495d585db"],
+    "engine": ["642763742e8d0686", "bf85817495d585db"]
+  },
+  "split-a-child-the-list-names-that-is-missing-keeps-the-parent-open.json": {
+    "dispatcher": ["029875bd333488cc", "029875bd333488cc"],
+    "hand": ["f06afd2e7af276b8", "94199f74f53d7369"],
+    "engine": ["f06afd2e7af276b8", "94199f74f53d7369"]
+  },
+  "split-a-child-whose-own-plan-splits-goes-to-needs-decision.json": {
+    "dispatcher": ["b82da9d6c59613e9", "b82da9d6c59613e9"],
+    "hand": ["eccfa2e33e3821a1", "4a851b2253656484"],
+    "engine": ["eb85d344f8f5a6d7", "e7077c230c0abfd7"]
+  },
+  "split-a-child-whose-split-was-already-asked-is-only-moved.json": {
+    "dispatcher": ["212239aed85738d8", "212239aed85738d8"],
+    "hand": ["09f667aa65b32afa", "5fba02769a861cda"],
+    "engine": ["90930ec35a45702e", "186046d8a213b80b"]
+  },
+  "split-a-child-with-a-parent-that-finished-is-planned-on-its-own.json": {
+    "dispatcher": ["27237e40b7f2999a", "27237e40b7f2999a"],
+    "hand": ["eeabfa9e421fa82d", "9786f1942a0259ad"],
+    "engine": ["1ad00f991e6d76c8", "e34b94d37b86fbc6"]
+  },
+  "split-a-child-without-criteria-is-asked-for-them-before-anything-else.json": {
+    "dispatcher": ["deb07d544f9b095b", "deb07d544f9b095b"],
+    "hand": ["232b107ed3b37e62", "98ae3ba57b1aaad9"],
+    "engine": ["e6165e38fe11ea32", "5841cf33771e7a0e"]
+  },
+  "split-a-list-edited-by-someone-else-is-not-there.json": {
+    "dispatcher": ["110dc70ff3f5b86f", "110dc70ff3f5b86f"],
+    "hand": ["902234d2f03cbc87", "ffe716b9957669dc"],
+    "engine": ["89c5cb44db825a4d", "081653aa6a899c17"]
+  },
+  "split-a-list-from-someone-else-is-not-the-engines.json": {
+    "dispatcher": ["029875bd333488cc", "029875bd333488cc"],
+    "hand": ["f06afd2e7af276b8", "94199f74f53d7369"],
+    "engine": ["f06afd2e7af276b8", "94199f74f53d7369"]
+  },
+  "split-a-marker-typed-by-someone-else-is-not-a-child-the-engine-made.json": {
+    "dispatcher": ["110dc70ff3f5b86f", "110dc70ff3f5b86f"],
+    "hand": ["902234d2f03cbc87", "ffe716b9957669dc"],
+    "engine": ["89c5cb44db825a4d", "081653aa6a899c17"]
+  },
+  "split-a-parent-list-edited-by-someone-else-closes-nothing.json": {
+    "dispatcher": ["029875bd333488cc", "029875bd333488cc"],
+    "hand": ["f06afd2e7af276b8", "94199f74f53d7369"],
+    "engine": ["f06afd2e7af276b8", "94199f74f53d7369"]
+  },
+  "split-a-parent-that-is-already-closed-is-left-alone.json": {
+    "dispatcher": ["029875bd333488cc", "029875bd333488cc"],
+    "hand": ["f06afd2e7af276b8", "94199f74f53d7369"],
+    "engine": ["f06afd2e7af276b8", "94199f74f53d7369"]
+  },
+  "split-a-parent-with-a-sibling-not-merged-stays-open.json": {
+    "dispatcher": ["029875bd333488cc", "029875bd333488cc"],
+    "hand": ["f06afd2e7af276b8", "94199f74f53d7369"],
+    "engine": ["f06afd2e7af276b8", "94199f74f53d7369"]
+  },
+  "split-a-parent-without-a-list-is-not-closed.json": {
+    "dispatcher": ["029875bd333488cc", "029875bd333488cc"],
+    "hand": ["f06afd2e7af276b8", "94199f74f53d7369"],
+    "engine": ["f06afd2e7af276b8", "94199f74f53d7369"]
+  },
+  "split-a-plan-that-asks-questions-asks-before-it-splits.json": {
+    "dispatcher": ["55b87e3a3d030fd8", "55b87e3a3d030fd8"],
+    "hand": ["4bfc080876645863", "8cedc406cd0659f4"],
+    "engine": ["be9de06e601350d9", "4913b5f0e5c38bd0"]
+  },
+  "split-a-plan-that-splits-creates-the-children-and-clears-the-parent.json": {
+    "dispatcher": ["10a9460a840df8f5", "10a9460a840df8f5"],
+    "hand": ["7b6be560d683d247", "da0fcaec849952eb"],
+    "engine": ["62051a108a679f9f", "a0ded8fb45a7eb2d"]
+  },
+  "split-a-repeated-sweep-creates-no-child-twice.json": {
+    "dispatcher": ["34bf4f19c3b094c7", "34bf4f19c3b094c7"],
+    "hand": ["aad470589a137139", "793f9d6d16afa070"],
+    "engine": ["7f0fc7f3d4ae0f91", "08d9217ce2e0df55"]
+  },
+  "split-a-sibling-closed-without-merging-keeps-the-parent-open.json": {
+    "dispatcher": ["029875bd333488cc", "029875bd333488cc"],
+    "hand": ["f06afd2e7af276b8", "94199f74f53d7369"],
+    "engine": ["f06afd2e7af276b8", "94199f74f53d7369"]
+  },
+  "split-an-approved-plan-that-splits-is-split-not-built.json": {
+    "dispatcher": ["d95ec64f49bc4f00", "d95ec64f49bc4f00"],
+    "hand": ["e816929c33c5f4d8", "f5b08df12e6162bf"],
+    "engine": ["7d85d5b85e0fc6fb", "ec6a2ee3fb600af2"]
+  },
+  "split-an-unreadable-parent-closes-nothing-and-says-so.json": {
+    "dispatcher": ["676368ab307d9178", "676368ab307d9178"],
+    "hand": ["8516f3ed80a6eaeb", "f09334bbd54f7a7b"],
+    "engine": ["8516f3ed80a6eaeb", "f09334bbd54f7a7b"]
+  },
+  "split-the-last-child-merged-closes-the-parent-before-it-is-recorded.json": {
+    "dispatcher": ["029875bd333488cc", "029875bd333488cc"],
+    "hand": ["f06afd2e7af276b8", "94199f74f53d7369"],
+    "engine": ["f06afd2e7af276b8", "94199f74f53d7369"]
+  },
+  "split-two-children-recorded-in-one-sweep-close-the-parent-once.json": {
+    "dispatcher": ["dacf802ccf3ffbf9", "dacf802ccf3ffbf9"],
+    "hand": ["2faf73f567590d5d", "0c24afa87c5202aa"],
+    "engine": ["2faf73f567590d5d", "0c24afa87c5202aa"]
+  },
+  "split-with-the-claim-released-and-the-label-left-removes-the-state.json": {
+    "dispatcher": ["f13c8df4be9aac96", "f13c8df4be9aac96"],
+    "hand": ["946b8714064c0e7d", "1190737a744e1048"],
+    "engine": ["946b8714064c0e7d", "1190737a744e1048"]
+  },
+  "split-with-the-list-already-posted-only-releases-and-removes-the-state.json": {
+    "dispatcher": ["73aa2d0e176ae617", "73aa2d0e176ae617"],
+    "hand": ["8f0f3d0bf40a4b3e", "48ec02a581b2714b"],
+    "engine": ["7d0b11eed3ef7eda", "ccc53b8147e461f8"]
+  },
+  "states-no-stage-owns-yet-are-left-alone.json": {
+    "dispatcher": ["2acd529980e2a924", "2acd529980e2a924"],
+    "hand": ["b858a272fc159655", "f2cf4cb74a81167c"],
+    "engine": ["b858a272fc159655", "f2cf4cb74a81167c"]
+  },
+  "the-sweeps-own-resume-move-to-queued-is-not-reverted.json": {
+    "dispatcher": ["a2164f3504c17acd", "a2164f3504c17acd"],
+    "hand": ["63f38363b3f5d01f", "b458af8ecbc572ec"],
+    "engine": ["b8ec014bb1cea29b", "bbc95cef9d1adeb0"]
+  },
+  "two-state-labels-are-left-alone.json": {
+    "dispatcher": ["08fd5b2e1f18b3b1", "08fd5b2e1f18b3b1"],
+    "hand": ["3f6779d43f98f3bf", "963fce3129f79b0a"],
+    "engine": ["3f6779d43f98f3bf", "963fce3129f79b0a"]
+  },
+  "unexpired-planning-claim-is-left-running.json": {
+    "dispatcher": ["143b7178d5df4f4d", "143b7178d5df4f4d"],
+    "hand": ["a939011670579f19", "65e6206ebbb0b5ef"],
+    "engine": ["a939011670579f19", "65e6206ebbb0b5ef"]
+  },
+  "an expired security Claim on another head": {
+    "dispatcher": ["94f5ca123dda7464", "94f5ca123dda7464"],
+    "hand": ["a7c8410dd0430157", "7b300c3026aca49f"],
+    "engine": ["262632d696cb7d91", "02da5a6cce6b4e40"]
+  },
+  "a security Claim of the other engine in checking": {
+    "dispatcher": ["3472bcc19d7d8b30", "3472bcc19d7d8b30"],
+    "hand": ["d8b0722b41fcd5a9", "fcaa757103ddd8cb"],
+    "engine": ["ad6cc85b5160f975", "794dcf7c395cb550"]
+  },
+  "an issue with more than 100 comments": {
+    "dispatcher": ["e479d49a5ffc2cb5", "e479d49a5ffc2cb5"],
+    "hand": ["5f89b19d50443fb3", "e6c6d2cf5094d4fc"],
+    "engine": ["65e832a6f670303f", "07d8f28262f7e711"]
+  },
+  "the local engine through factory run": { "run": ["afb0f7a227e5c512", "01daac4a6dc621a6"] }
+}

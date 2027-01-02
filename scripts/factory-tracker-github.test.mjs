@@ -288,6 +288,7 @@ test("the adapter names every operation, with a github mapping, and marks what i
     "write-stage-check",
     "revert-label",
     "remove-label",
+    "read-issue-comments",
     "read-control",
     "add-assignee",
     "create-sub-issue",

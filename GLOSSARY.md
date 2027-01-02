@@ -323,11 +323,11 @@ What shows that the Kit's own confidential workflow, started by the default bran
 _Avoid_: start token (the token it is read from), run attribution
 
 **Start record**:
-The name of the job that the Factory's **Dispatcher** leaves in its own run for one security **Stage** it started under a confidential reporting policy: the **Claim**'s nonce, the started run's id, the head and the base. It is evidence about one start, not a store, and the tracker stays the only state. Not the **Start proof**, which shows what runs an audit and not who started it. It is built, and no sweep or gate reads it yet ([design](docs/design/workflow-publication.md#the-start-record)).
+The name of the job that the Factory's **Dispatcher** leaves in its own run for one security **Stage** it started under a confidential reporting policy: the **Claim**'s nonce, the started run's id, the head and the base. It is evidence about one start, not a store, and the tracker stays the only state. Not the **Start proof**, which shows what runs an audit and not who started it. The sweep reads it through the security evidence; the merge gate does not yet ([design](docs/design/workflow-publication.md#the-start-record)).
 _Avoid_: start log, dispatch record, Run Record (a Stage's cost and result)
 
 **Host run record**:
-What the Orchestrate engine keeps on its own computer of one confidential security audit: the **Claim**'s execution, what its sandbox is made of, how the run ended, and whether anything of it is left. The engine writes it before each step it describes, so that a start after a kill can finish the run and hand it over once. It is private to the engine's account and is never uploaded. It is built, this build never admits such an audit, and no sweep or gate reads the record as evidence yet ([design](docs/design/local-publication.md#the-host-run-record)).
+What the Orchestrate engine keeps on its own computer of one confidential security audit: the **Claim**'s execution, what its sandbox is made of, how the run ended, and whether anything of it is left. The engine writes it before each step it describes, so that a start after a kill can finish the run and hand it over once. It is private to the engine's account and is never uploaded. It is built, this build never admits such an audit, and the sweep reads the record as evidence, through the security evidence; the merge gate does not yet ([design](docs/design/local-publication.md#the-host-run-record)).
 _Avoid_: Run Record (a Stage's cost and result), Start record, execution record
 
 **Execution authority**:
@@ -335,7 +335,7 @@ The decision on whether the evidence a reader holds attributes one security resu
 _Avoid_: Execution record (a QA Plan's last section), run attribution, writer proof
 
 **Security evidence**:
-The one answer to what the evidence of one security result says, where Confidential delivery is in force for it: not in force, wait, or judged with its attribution, its delivery and a result. A pass needs both **Execution authority**'s progress and the run reader's pass. It is built, and no sweep or gate asks it yet ([design](docs/design/security-evidence.md)).
+The one answer to what the evidence of one security result says, where Confidential delivery is in force for it: not in force, wait, or judged with its attribution, its delivery and a result. A pass needs both **Execution authority**'s progress and the run reader's pass. The sweep asks it; the merge gate does not yet ([design](docs/design/security-evidence.md)).
 _Avoid_: the security status (the commit status, which alone establishes no pass), attestation
 
 **Sealed transfer**:
@@ -630,7 +630,7 @@ The one `factory:*` state label a Factory task's issue carries at a time (the `f
 _Avoid_: status, stage (a Stage is a run, not a state)
 
 **Modifier label**:
-A `factory:*` label that sits beside the state label and is not a state: `factory:paused` freezes one task, and `factory:spec` marks an issue as a spec. Only a person with write access adds or removes one. The exception: the engine also adds `factory:paused`, on its own evidence alone, for a refused Stage and, decided but not yet built, for a **Technical hold**, a **Delivery hold**, a security run that cannot be attributed where Confidential delivery is in force, or unknown usage on the security Stage ([ADR 0035, point 7](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#7-who-adds-the-pause-label-and-what-removing-it-does)).
+A `factory:*` label that sits beside the state label and is not a state: `factory:paused` freezes one task, and `factory:spec` marks an issue as a spec. Only a person with write access adds or removes one. The exception: the engine also adds `factory:paused`, on its own evidence alone, for a refused Stage and for a security hold: a **Technical hold**, a **Delivery hold**, a security run that cannot be attributed where Confidential delivery is in force, or unknown usage on the security Stage ([ADR 0035, point 7](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#7-who-adds-the-pause-label-and-what-removing-it-does)).
 _Avoid_: marker (a [marker](docs/factory/markers.md) is the HTML comment the Factory writes), flag
 
 **Human move**:
@@ -642,7 +642,7 @@ A Dispatcher's hold on a Factory task while an agent works on it (not a wayfinde
 _Avoid_: lock state, reservation
 
 **Attempt**:
-One try at a Factory task that ends in a failure the Dispatcher counts (a failed build or conflict resolution, changes requested, a failed check, an expired Claim); a set number of them sends the task to needs decision. A **Technical hold**, a **Delivery hold** or a Usage hold on the security Stage, an expired security Claim included, is not one: the sweep builds this for the Technical and Usage holds, and the Delivery hold is decided only ([ADR 0035](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#security-stage-check-authority-amended-2026-12-22)).
+One try at a Factory task that ends in a failure the Dispatcher counts (a failed build or conflict resolution, changes requested, a failed check, an expired Claim); a set number of them sends the task to needs decision. A **Technical hold**, a **Delivery hold** or a Usage hold on the security Stage, an expired security Claim included, is not one ([ADR 0035](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#security-stage-check-authority-amended-2026-12-22)).
 _Avoid_: retry, run
 
 **Merge gate**:
@@ -654,7 +654,7 @@ A path whose change no Factory task may auto-merge, judged against the base bran
 _Avoid_: protected path, locked file
 
 **Stage check**:
-The commit status (`pending`, `success`, `failure` or `error`) one Stage (review, QA or security) records on one head commit of a Factory task's pull request, written by a trusted step and read by the merge gate; a new head starts with none. How the security one holds and recovers, beyond today's refusal, is decided and not yet built ([ADR 0035](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#security-stage-check-authority-amended-2026-12-22)).
+The commit status (`pending`, `success`, `failure` or `error`) one Stage (review, QA or security) records on one head commit of a Factory task's pull request, written by a trusted step and read by the merge gate; a new head starts with none. Where Confidential delivery is in force the sweep judges the security one by **Security evidence**, and the merge gate does not yet; the rest of how it recovers is decided and not yet built ([ADR 0035](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#security-stage-check-authority-amended-2026-12-22)).
 _Avoid_: verdict (a Verdict answers one review thread), gate result, approval
 
 **Technical hold**:
@@ -662,7 +662,7 @@ A hold on a Factory task whose security Stage run left no valid result: it crash
 _Avoid_: error retry, failed audit, held for a maintainer
 
 **Delivery hold**:
-A hold, decided but not yet built (the sweep models it only as an input nothing produces yet), on a Factory task whose security result's **Confidential delivery** is missing, failed or uncertain; the engine pauses the task for it. It shows nothing of the withheld result, counts no **Attempt**, and only recovery, a person's decision, or a person's restart or withdrawal of the task ends it ([ADR 0035, point 5](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#5-how-a-delivery-hold-is-shown-and-lifted)).
+A hold on a Factory task whose security result's **Confidential delivery** is missing, failed or uncertain; the sweep takes it and the engine pauses the task. A person's removal of the label makes the sweep look again at one of the current head ([pause](docs/factory/pause.md#looking-at-a-hold-again)). It shows nothing of the withheld result, counts no **Attempt**, and only recovery, a person's decision, or a person's restart or withdrawal of the task ends it ([ADR 0035, point 5](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#5-how-a-delivery-hold-is-shown-and-lifted)).
 _Avoid_: delivery failure, undelivered result
 
 **Snapshot**:

@@ -26,6 +26,33 @@ const lowerCase = (s) => String(s ?? "").toLowerCase();
 export const TRIGGER_PREFIX = "agent:";
 
 /**
+ * The move of a modifier label that reconciliation judges: its newest, leaving
+ * out the sweep's own reversal of a move, which follows a recorded revert.
+ * @param {{ comments?: object[], timeline?: object[] }} issue
+ * @param {string} modifier
+ * @param {(login: string) => boolean} isEngine
+ */
+export function judgedModifierMove(issue, modifier, isEngine) {
+  const reverted = (issue.comments ?? [])
+    .filter((c) => isEngine(c.author))
+    .map((c) => parseRevert(c.body))
+    .filter((r) => r?.label === modifier)
+    .map((r) => Date.parse(r.at));
+  const skip = new Set(
+    reverted.map(
+      (t) =>
+        (issue.timeline ?? [])
+          .filter((e) => e.label === modifier && Date.parse(e.at) > t)
+          .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0],
+    ),
+  );
+  return modifierMove(
+    (issue.timeline ?? []).filter((e) => !skip.has(e)),
+    modifier,
+  );
+}
+
+/**
  * @param {{
  *   issue: { number: number, labels?: string[], comments?: object[], timeline?: object[] },
  *   claims: Array<{ stage: string, claim: string, commentId: string|number, createdAt?: string, released?: string, voided?: boolean }>,
@@ -33,10 +60,19 @@ export const TRIGGER_PREFIX = "agent:";
  *   isEngine: (login: string) => boolean,
  *   writers?: string[],
  *   specEntered?: boolean,
+ *   keepPaused?: boolean,
  * }} input
  * @returns {{ actions: object[], released: Array<string|number>, restartPending: boolean, stop: boolean }}
  */
-export function reconcileIssue({ issue, claims, evidence, isEngine, writers, specEntered }) {
+export function reconcileIssue({
+  issue,
+  claims,
+  evidence,
+  isEngine,
+  writers,
+  specEntered,
+  keepPaused = false,
+}) {
   const n = issue.number;
   const labels = issue.labels ?? [];
   const actions = [];
@@ -110,29 +146,17 @@ export function reconcileIssue({ issue, claims, evidence, isEngine, writers, spe
   // A modifier label: only a write user adds or removes it. The sweep's own
   // reversal of such a move is the label's next event after a recorded revert.
   for (const modifier of MODIFIER_LABELS) {
-    const reverted = (issue.comments ?? [])
-      .filter((c) => isEngine(c.author))
-      .map((c) => parseRevert(c.body))
-      .filter((r) => r?.label === modifier)
-      .map((r) => Date.parse(r.at));
-    const skip = new Set(
-      reverted.map(
-        (t) =>
-          (issue.timeline ?? [])
-            .filter((e) => e.label === modifier && Date.parse(e.at) > t)
-            .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0],
-      ),
-    );
-    const move = modifierMove(
-      (issue.timeline ?? []).filter((e) => !skip.has(e)),
-      modifier,
-    );
+    const move = judgedModifierMove(issue, modifier, isEngine);
     if (!move || isWriter(move.actor)) continue;
     const present = labels.includes(modifier);
     if (present && move.kind === "labeled") {
       // The engine's own pause, on the evidence of a Stage it saw refused or of a security hold's
       // record: the only cases where a label that is not a write user's stands.
-      if (modifier === PAUSED_LABEL && isEngine(move.actor) && (evidence.refusal || evidence.hold))
+      if (
+        modifier === PAUSED_LABEL &&
+        isEngine(move.actor) &&
+        (keepPaused || evidence.refusal || evidence.hold)
+      )
         continue;
       wrong({ label: modifier, actor: move.actor, at: move.at, add: [], remove: [modifier] });
       out.stop = true;

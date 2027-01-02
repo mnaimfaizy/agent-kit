@@ -7,6 +7,7 @@
 // are skipped, and the sweep goes on with the next issue. A Claim that is not
 // read back as the winner fails the same way, so the issue is never moved.
 
+import { SECURITY_CONTEXT } from "../checks/security.mjs";
 import { parseClaimBase, withClaimBase } from "./security-hold.mjs";
 import { SECURITY_START_NOTICES } from "./security-starts.mjs";
 import { budgetDayStart, effectiveCap } from "../budget/budget.mjs";
@@ -19,7 +20,7 @@ import { conflictEvent, renderRunEvent } from "../records/event.mjs";
 import { attachGateFacts } from "../gate/reads.mjs";
 import { attachTrip } from "../gate/trip-reads.mjs";
 import { moverLogins } from "../labels/timeline.mjs";
-import { renderVoidedClaim } from "./markers.mjs";
+import { ENGINE_REPORT_TITLE, renderVoidedClaim } from "./markers.mjs";
 import {
   isTendedSpec,
   needsSpecParent,
@@ -105,6 +106,7 @@ export function winningClaim(comments, engine, nowMs, stage) {
  *   log?: (line: string) => void,
  *   readTripEvidence?: () => { issues: object[] },
  *   securityStarts?: ReturnType<typeof import("./security-starts.mjs").securityStartsOf>,
+ *   evidenceReads?: ReturnType<typeof import("./evidence-reads.mjs").evidenceReadsOf>,
  * }} deps
  * @returns {{ actions: object[], results: Array<{ action: object, status: "done" | "failed" | "skipped" | "planned", error?: string }> }}
  */
@@ -121,6 +123,8 @@ export function runSweep({
   log = () => {},
   readTripEvidence,
   securityStarts = null,
+  evidenceReads = null,
+  repo,
 }) {
   // The Kill switch drains before any read: a sweep that is off reads nothing.
   const off = killSwitch !== "true";
@@ -170,21 +174,36 @@ export function runSweep({
   if (!off) attachFailedChecks(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
-  const planned = sweep({
-    read,
-    config,
-    killSwitch,
-    now: clock(),
-    ctx: {
-      engine: { name: engine.name, identity: engine.identity },
-      run,
-      nonce,
-      capabilities: securityStarts
-        ? { ...capabilities, securityStart: securityStarts.capability }
-        : capabilities,
-    },
-  });
-  const actions = withoutUnsupportedStages(planned, engine.stages);
+  const now = clock();
+  const nonces = sameNonces(nonce);
+  const sweepWith = (securityEvidence) =>
+    sweep({
+      read,
+      config,
+      killSwitch,
+      now,
+      ctx: {
+        engine: { name: engine.name, identity: engine.identity },
+        run,
+        nonce: nonces(),
+        capabilities: {
+          ...capabilities,
+          ...(securityStarts ? { securityStart: securityStarts.capability } : {}),
+          ...(securityEvidence ? { securityEvidence } : {}),
+        },
+      },
+    });
+  const capability = off ? undefined : evidenceReads?.capability(read);
+  let planned = sweepWith(capability);
+  const asks = planned.filter((a) => a.type === "ask-evidence");
+  // What the first run named is read, and the second run's plan alone is carried out.
+  if (asks.length && capability) {
+    planned = sweepWith(evidenceReads.answered(capability, { asks, read, now }));
+  }
+  const actions = withoutUnsupportedStages(
+    planned.filter((a) => a.type !== "ask-evidence"),
+    engine.stages,
+  );
 
   const results = [];
   const failed = new Set();
@@ -233,7 +252,7 @@ export function runSweep({
       continue;
     }
     try {
-      apply(action, { tracker, engine, clock, log, securityStarts });
+      apply(action, { tracker, engine, clock, log, securityStarts, repo });
       results.push({ action, status: "done" });
     } catch (err) {
       // A cancel that fails does not hold the Claim: the run may already be
@@ -248,6 +267,25 @@ export function runSweep({
     }
   }
   return { actions, results };
+}
+
+/**
+ * One source of nonces for both runs of a sweep: a run that asks for the same
+ * task's next Claim as the run before it gets the same nonce.
+ */
+function sameNonces(nonce) {
+  const made = new Map();
+  return () => {
+    const asked = new Map();
+    return (issue, attempt) => {
+      const key = `${issue}#${attempt}`;
+      const nth = asked.get(key) ?? 0;
+      asked.set(key, nth + 1);
+      const at = `${key}#${nth}`;
+      if (!made.has(at)) made.set(at, nonce(issue, attempt));
+      return made.get(at);
+    };
+  };
 }
 
 /**
@@ -272,7 +310,7 @@ function resumesForABase(actions, issues, engine) {
   return found;
 }
 
-function apply(action, { tracker, engine, clock, log, securityStarts }) {
+function apply(action, { tracker, engine, clock, log, securityStarts, repo }) {
   switch (action.type) {
     case "claim": {
       // Only a confidential start has a revision, checked right before this write.
@@ -338,6 +376,13 @@ function apply(action, { tracker, engine, clock, log, securityStarts }) {
         : tracker.postComment(action.pull, action.body);
     case "gate-update":
       return tracker.updateBranch(action.pull, action.head);
+    case "write-security-pass":
+      // The link names the Claim, so the next sweep reads the status as this Claim's.
+      return tracker.writeStageCheck(
+        action.head,
+        { context: SECURITY_CONTEXT, state: "success", description: "passed" },
+        `https://github.com/${repo}/issues/${action.issue}#${action.claim}`,
+      );
     case "copy-stage-checks":
       for (const check of action.checks) tracker.writeStageCheck(action.head, check);
       return;
@@ -478,8 +523,6 @@ function attachPullComments(read, tracker, log) {
     }
   }
 }
-
-const ENGINE_REPORT_TITLE = "**Agent-kit review report**";
 
 /**
  * Whether the declined Blocking threads are all that fails a review: for each open pull request

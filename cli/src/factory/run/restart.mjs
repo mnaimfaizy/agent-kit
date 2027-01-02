@@ -1,15 +1,13 @@
-// What the engine cleans up when it starts and when it stops (ADR 0039): the Launcher's
-// sandboxes it left behind, and its own open Claims. Everything is recovered from the
-// tracker and the container runtime alone.
-//
-//   - Sandboxes: every Docker resource the Launcher labels `agent-kit.deep-scan`
-//     (containers, networks, volumes). One engine runs per repository and the Launcher
-//     labels no sandbox by engine, so this is every Launcher sandbox on the machine:
-//     do not run `deep-scan` beside the engine.
-//   - Claims: a live Claim of this engine's name, written as its identity, is released
-//     with a reason: `engine-restart` at start (read by the sweep as an `error`, one free
-//     retry) and `stopped` at a drain (never an Attempt).
+// What the engine cleans up when it starts and stops, from the tracker and the
+// container runtime alone: the Launcher's sandboxes it left (every resource labelled
+// `agent-kit.deep-scan`, so run no `deep-scan` beside the engine), and its own open Claims,
+// released `engine-restart` at start (one free retry) and `stopped` at a drain (no Attempt).
+// A security Claim under confidential delivery is left to the sweep, which releases it by the
+// evidence of its run; a note keeps why the run ended.
 
+import { applyVoid } from "../labels/voided.mjs";
+import { renderEndingNote, securityEndingNote } from "../sweep/security-evidence.mjs";
+import { parseClaimBase } from "../sweep/security-hold.mjs";
 import { claimsOf } from "../sweep/sweep-core.mjs";
 
 const LABEL = "agent-kit.deep-scan";
@@ -58,25 +56,87 @@ export function removeSandboxes({ runner, log, keep = [] }) {
   return removed;
 }
 
+/** Whether a Claim's audit is delivered confidentially, as its comment or a run record says. */
+const inForce = (issue, claim, hasRecord) =>
+  claim.stage === "security" &&
+  (parseClaimBase((issue.comments ?? []).find((c) => c.id === claim.commentId)?.body) !==
+    undefined ||
+    hasRecord(claim.claim));
+
+/** Writes why a run ended, once for its Claim. */
+function noteEnding({ tracker, engine, issue, claim, why }) {
+  const isEngine = (login) => String(login).toLowerCase() === engine.identity.toLowerCase();
+  // A note that someone else edited counts for nothing, so it is written again.
+  if (securityEndingNote(applyVoid(issue, isEngine).comments, isEngine, claim.claim) !== null) {
+    return;
+  }
+  tracker.postComment(issue.number, renderEndingNote(why, claim.claim));
+}
+
+/**
+ * What the drain does right before it cancels a run. The engine holds no Claim without the
+ * lease, so it writes nothing without it. It never throws: the run is cancelled either way.
+ */
+export function noteStoppedRun({ tracker, engine, run, stillHeld, hasRecord, log }) {
+  try {
+    // Without confidential delivery the drain makes no request it did not make before: a
+    // confidential audit is started on a base, and a run record is read from this computer.
+    if (run.stage !== "security" || (run.base === undefined && !hasRecord(run.claim))) return;
+    if (!stillHeld()) return;
+    const issue = (tracker.readState().issues ?? []).find((i) => i.number === run.issue);
+    const claim = claimsOf(issue ?? { comments: [] }, engine).find(
+      (c) => c.claim === run.claim && c.released === undefined && !c.voided,
+    );
+    if (!claim || !inForce(issue, claim, hasRecord)) return;
+    noteEnding({ tracker, engine, issue, claim, why: "stopped" });
+  } catch (error) {
+    log(`drain: #${run.issue} could not note why Claim ${run.claim} ended: ${error.message}`);
+  }
+}
+
 /**
  * Releases this engine's live Claims. `only(claim)` narrows them (a drain spares the
- * Claims of runs that finished). Returns `[{ issue, claim, state }]` of those released.
+ * Claims of runs that finished). A security Claim in force is left, `left: true` in what is
+ * returned, and with `noteRestart` the restart is noted for it. Returns `[{ issue, claim,
+ * stage, attempt, labels, left? }]`.
  */
-export function releaseOwnClaims({ tracker, engine, reason, only = () => true, log }) {
+export function releaseOwnClaims({
+  tracker,
+  engine,
+  reason,
+  only = () => true,
+  hasRecord = () => false,
+  noteRestart = false,
+  log,
+}) {
   const released = [];
   const read = tracker.readState();
   for (const issue of read.issues ?? []) {
     for (const claim of claimsOf(issue, engine)) {
       if (claim.released !== undefined || claim.voided || !only(claim)) continue;
+      const entry = {
+        issue: issue.number,
+        claim: claim.claim,
+        stage: claim.stage,
+        attempt: claim.attempt,
+        labels: issue.labels ?? [],
+      };
+      if (inForce(issue, claim, hasRecord)) {
+        released.push({ ...entry, left: true });
+        try {
+          if (noteRestart) {
+            noteEnding({ tracker, engine, issue, claim, why: "engine-restart" });
+          }
+        } catch (error) {
+          log(
+            `#${issue.number} could not note the restart for Claim ${claim.claim}: ${error.message}`,
+          );
+        }
+        continue;
+      }
       try {
         tracker.release(claim.commentId, reason);
-        released.push({
-          issue: issue.number,
-          claim: claim.claim,
-          stage: claim.stage,
-          attempt: claim.attempt,
-          labels: issue.labels ?? [],
-        });
+        released.push(entry);
       } catch (error) {
         log(`#${issue.number} could not release Claim ${claim.claim}: ${error.message}`);
       }

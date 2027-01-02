@@ -85,7 +85,7 @@ const PASS = {
   authority: "attributed",
   delivery: "confirmed",
   completed: true,
-  executed: null,
+  executed: true,
   result: "pass",
   reason: "progress",
 };
@@ -142,7 +142,7 @@ describe("a delivered run whose archive is not proven", () => {
     it(`${what}: waited for two hours, and then no pass`, (t) => {
       const made = makeHost(t);
       spoil(made);
-      const waits = { state: "wait", running: false, reached: true };
+      const waits = { state: "wait", running: false, reached: true, overdue: false };
       assert.deepEqual(judged(made), waits);
       assert.deepEqual(judged(made, { now: AT + TWO_HOURS - 1 }), waits);
       assert.deepEqual(judged(made, { now: AT + TWO_HOURS }), UNPROVEN);

@@ -202,3 +202,6 @@ export function parseRepairSettled(body) {
   const match = SETTLED_NOTE.exec(String(body ?? ""));
   return match ? { claim: match[1], repair: match[2] } : null;
 }
+
+/** What a Review report's comment opens with. */
+export const ENGINE_REPORT_TITLE = "**Agent-kit review report**";

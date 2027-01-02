@@ -29,6 +29,7 @@ import { join } from "node:path";
 
 import { startedByTool, watchStarter } from "../../host-starter.mjs";
 import { createLocalEngine, LOCAL_ENGINE_NAME } from "../engine/local-engine.mjs";
+import { readHostRun } from "../security/host-run.mjs";
 import { acquireLease, leaseMs, releaseLease, renewLease } from "../engine/lease.mjs";
 import { acquireLock, stateDirOf } from "../engine/lockfile.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
@@ -37,11 +38,12 @@ import { claimsOf } from "../sweep/sweep-core.mjs";
 import { createS3 } from "./s3.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { createKeepAwake } from "./awake.mjs";
-import { createConfidential, HOST_SETTING } from "./confidential-handover.mjs";
+import { createConfidential, HOST_SETTING, readHostSettings } from "./confidential-handover.mjs";
+import { present, runFolder } from "./confidential-record.mjs";
 import { createGh, gitPushEnv } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
 import { createPipelines } from "./pipelines.mjs";
-import { moveBack, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
+import { moveBack, noteStoppedRun, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
 import { describeStageGaps, stageStartupGaps, readSecrets, readSinks } from "./secrets.mjs";
 import { createTeardown } from "./teardown.mjs";
 import { checkToken } from "./token.mjs";
@@ -89,6 +91,45 @@ const alivePid = (pid) => {
     return error?.code === "EPERM";
   }
 };
+
+/**
+ * What the sweep's security evidence reads of this computer. The settings hash a
+ * program, so they are read only when the reader is really called.
+ * @param {{ engine: { running: () => Array<{ claim: string }> }, stateDir: string,
+ *   env: Record<string, string | undefined>,
+ *   accounts?: import("./confidential-handover.mjs").Accounts }} deps
+ */
+export function evidenceHostOf({ engine, stateDir, env, accounts }) {
+  return {
+    read: (given) => readHostRun(given, accounts),
+    recorded: (claim) => hasRunRecord(stateDir, claim),
+    running: (claim) => engine.running().some((run) => run.claim === claim),
+    stateDir,
+    get settings() {
+      const { settings } = readHostSettings(env, accounts);
+      if (!settings) throw new Error("the host's settings are not valid");
+      return settings;
+    },
+  };
+}
+
+/**
+ * Whether the engine has a Host run record for a Claim. One that cannot be read
+ * counts as one, and a Claim that names no folder has none.
+ */
+function hasRunRecord(stateDir, claim) {
+  let folder;
+  try {
+    folder = runFolder(stateDir, claim);
+  } catch {
+    return false;
+  }
+  try {
+    return present(folder);
+  } catch {
+    return true;
+  }
+}
 
 /**
  * @param {{
@@ -492,6 +533,7 @@ async function runEngine(
     log,
   });
   ctl.engine = engine;
+  const evidenceHost = evidenceHostOf({ engine, stateDir, env, accounts });
   const claimEngine = { name: LOCAL_ENGINE_NAME, identity };
 
   const letGo = () => {
@@ -565,9 +607,22 @@ async function runEngine(
 
   // Start-up clean-up: sandboxes a dead run left, and its own open Claims.
   removeSandboxes({ runner, log, keep: confidential.openSandboxes() });
-  const left = releaseOwnClaims({ tracker, engine: claimEngine, reason: "engine-restart", log });
-  for (const r of left)
-    log(`restart: released ${r.stage} Claim ${r.claim} on #${r.issue} (engine-restart)`);
+  const hasRecord = (claim) => hasRunRecord(stateDir, claim);
+  const left = releaseOwnClaims({
+    tracker,
+    engine: claimEngine,
+    reason: "engine-restart",
+    hasRecord,
+    noteRestart: true,
+    log,
+  });
+  for (const r of left) {
+    log(
+      r.left
+        ? `restart: ${r.stage} Claim ${r.claim} on #${r.issue} is left to the sweep`
+        : `restart: released ${r.stage} Claim ${r.claim} on #${r.issue} (engine-restart)`,
+    );
+  }
   // Its run folders are collected too, and each Stage's record written as `no-result`.
   await teardown.restart({ left });
 
@@ -637,6 +692,7 @@ async function runEngine(
           ...(nonce ? { nonce } : {}),
           tracker,
           engine,
+          host: evidenceHost,
           out,
           err,
         });
@@ -671,7 +727,23 @@ async function runEngine(
             }
           }
         })();
-        await engine.drain({ timeoutMs: drainMs, wait: (ms, signal) => sleep(ms, signal) });
+        await engine.drain({
+          timeoutMs: drainMs,
+          wait: (ms, signal) => sleep(ms, signal),
+          // Only here: the second signal writes nothing to the tracker.
+          beforeCancel: (run) => {
+            if (ctl.stops >= 2) return;
+            noteStoppedRun({
+              tracker,
+              engine: claimEngine,
+              run,
+              // A lost lease is not taken up again just to write a note.
+              stillHeld: () => !isLeaseLost && stillHeld(),
+              hasRecord,
+              log,
+            });
+          },
+        });
         keepAlive.abort();
         await keeping;
       } else {
@@ -689,11 +761,17 @@ async function runEngine(
           engine: claimEngine,
           reason: "stopped",
           only: (c) => !engine.finished.has(c.claim),
+          hasRecord,
           log,
         });
-        moveBack({ tracker, released: cut, log });
-        for (const r of cut)
-          log(`drain: released ${r.stage} Claim ${r.claim} on #${r.issue} (stopped)`);
+        moveBack({ tracker, released: cut.filter((r) => !r.left), log });
+        for (const r of cut) {
+          log(
+            r.left
+              ? `drain: ${r.stage} Claim ${r.claim} on #${r.issue} is left to the sweep`
+              : `drain: released ${r.stage} Claim ${r.claim} on #${r.issue} (stopped)`,
+          );
+        }
       }
       if (ctl.checkFailed) exit = 1;
       if (ctl.stops >= 2) exit = 130;

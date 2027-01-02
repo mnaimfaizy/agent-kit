@@ -39,7 +39,8 @@ export function createLocalEngine({
   classifyCancel = () => "cancel",
   log = () => {},
 }) {
-  /** @type {Map<string, { issue: number, stage: string, claim: string, controller: AbortController, done: Promise<void> }>} */
+  /** @type {Map<string, { issue: number, stage: string, claim: string, base?: string,
+   *   controller: AbortController, done: Promise<void> }>} */
   const runs = new Map();
   /** Nonces of runs that ended on their own (their Claims are read by the next sweep). */
   const finished = new Set();
@@ -114,7 +115,7 @@ export function createLocalEngine({
           if (!controller.signal.aborted) finished.add(claim);
           onRunsChanged(runs.size);
         });
-      runs.set(claim, { issue: Number(issue), stage, claim, controller, done });
+      runs.set(claim, { issue: Number(issue), stage, claim, base, controller, done });
       onRunsChanged(runs.size);
     },
 
@@ -154,9 +155,11 @@ export function createLocalEngine({
     /**
      * The drain: running Stages finish for up to `timeoutMs` (as `wait` measures it),
      * and the rest are cancelled and torn down. Returns the nonces it cancelled.
-     * @param {{ timeoutMs: number, wait: (ms: number, signal?: AbortSignal) => Promise<void> }} opts
+     * `beforeCancel` runs right before each of them is.
+     * @param {{ timeoutMs: number, wait: (ms: number, signal?: AbortSignal) => Promise<void>,
+     *   beforeCancel?: (run: { issue: number, stage: string, claim: string, base?: string }) => void }} opts
      */
-    async drain({ timeoutMs, wait }) {
+    async drain({ timeoutMs, wait, beforeCancel = () => {} }) {
       let expired = false;
       const stopTimer = new AbortController();
       const timer = wait(timeoutMs, stopTimer.signal).then(() => {
@@ -166,7 +169,16 @@ export function createLocalEngine({
       stopTimer.abort();
       const stopped = [];
       if (expired && runs.size) {
-        for (const run of [...runs.values()]) stopped.push(...engine.cancelStage(run, "drain"));
+        for (const run of [...runs.values()]) {
+          try {
+            beforeCancel(run);
+          } catch (error) {
+            log(
+              `#${run.issue} ${run.stage} could not be noted before its cancel: ${error.message}`,
+            );
+          }
+          stopped.push(...engine.cancelStage(run, "drain"));
+        }
         await engine.idle();
       }
       return stopped;

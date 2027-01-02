@@ -78,10 +78,18 @@ const RECEIPT = {
 };
 const assertFound = (
   { answer },
-  { result = "pass", ended = true, receipt = RECEIPT, commit = MIDDLE, ...item } = {},
+  {
+    result = "pass",
+    ended = true,
+    receipt = RECEIPT,
+    commit = MIDDLE,
+    executed = ended ? true : null,
+    ...item
+  } = {},
   label,
 ) => {
-  const expected = { state: "found", item: { ...ITEM, ...item }, ended, result, receipt, commit };
+  const given = { ended, result, receipt, commit, executed };
+  const expected = { state: "found", item: { ...ITEM, ...item }, ...given };
   assert.deepEqual(answer, expected, label);
   assert.ok(Object.isFrozen(answer.item));
   if (answer.receipt !== null) {
@@ -125,7 +133,9 @@ test("each job's end gives the item's `completed` and the result", () => {
           auditJob(s, name).conclusion = conclusion;
         });
         const completed = name === "publish" || name === "result";
-        assertFound(read, { result: "no-pass", completed }, `${name} ${conclusion} ${whole}`);
+        const executed = !(name === "publish" && conclusion === "skipped");
+        const expected = { result: "no-pass", completed, executed };
+        assertFound(read, expected, `${name} ${conclusion} ${whole}`);
       }
     }
   }
@@ -139,7 +149,7 @@ test("a publish job that was skipped, so that no machine ran it, still counts as
     s.run.jobs[1][at] = unrun(name, { id, conclusion: "skipped", completed_at });
     auditJob(s, "result").conclusion = "failure";
   });
-  assertFound(read, { result: "no-pass" });
+  assertFound(read, { result: "no-pass", executed: false });
 });
 
 test("a run that was cancelled, never started up, or ended in an unknown word is not completed", () => {

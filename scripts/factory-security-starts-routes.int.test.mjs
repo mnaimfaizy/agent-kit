@@ -15,6 +15,7 @@ import {
 } from "../cli/src/factory/sweep/security-hold.mjs";
 import { SECURITY_START_NOTICES as NOTICES } from "../cli/src/factory/sweep/security-starts.mjs";
 import { RECORDED_CASES, securityClaim, sweepBy } from "./factory-sweep-routes.mjs";
+import { HOST_WITHOUT_RECORDS } from "./factory-sweep-unchanged-cases.mjs";
 import { policyText, PRIVATE_TEXT } from "./reporting-eligibility-fixtures.mjs";
 import { BROKEN, fileAnswer, POLICY_AT } from "./trusted-reads-fixtures.mjs";
 
@@ -162,14 +163,17 @@ describe("a security Claim that is not resumed", () => {
     ]) {
       it(`is held after its expiry on the ${route} route under ${kind}, and nothing starts`, () => {
         const edit = securityClaim({ head: HEAD, base: BASE, expires: "2026-12-02T09:30:00Z" });
-        const got = onRoute(route, policy, { edit });
+        // The Orchestrate engine reads its computer, which holds no record of this Claim.
+        const host = route === "engine" ? HOST_WITHOUT_RECORDS : undefined;
+        const got = onRoute(route, policy, { edit, host });
         assert.deepEqual(got.unknown, []);
         assert.equal(started(got), 0);
         assert.deepEqual(fields(got, "labels[]="), ["labels[]=factory:paused"]);
         const records = fields(got, "body=<!-- factory:hold ");
         assert.deepEqual(
           records.map((body) => / kind=(\w+) /.exec(body)?.[1]),
-          ["technical", "usage"],
+          // The third line puts the Claim in force, and nothing shows how its run ended.
+          ["delivery", "unattributed", "usage"],
         );
       });
     }

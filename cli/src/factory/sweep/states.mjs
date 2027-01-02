@@ -115,6 +115,11 @@ export const DEFAULT_CONFIG = Object.freeze({
 
 export const CLAIM_GRACE_MINUTES = 15;
 
+// What a security Claim written under a confidential policy lasts beyond the grace. The
+// confidential workflow's jobs `start` 5, `audit` 70, `publish` 20 and `result` 5 make 100
+// minutes; the rest is for a Caller's own jobs and the wait for each job's machine.
+export const CONFIDENTIAL_CLAIM_EXTRA_MINUTES = 120;
+
 /**
  * The branch a build Stage's Attempt pushes to. The `factory-build` Caller names
  * it by this rule (its `branch_name_template`), so the sweep can tell one
